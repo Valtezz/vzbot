@@ -10,8 +10,12 @@ import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { state } from './src/state.js';
+import { initCrypto } from './src/crypto.js';
 
 async function main() {
+  // Инициализируем модуль шифрования
+  initCrypto();
+  
   const CONFIG = loadDb();
   state.config = CONFIG;
   setObsConfig(CONFIG);

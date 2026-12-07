@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { state } from './state.js';
+import { encryptSecretFields, decryptSecretFields, isEncrypted } from './crypto.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -71,17 +72,20 @@ export function loadDb(cfg) {
       const raw = fs.readFileSync(dbPath, 'utf8');
       const parsed = JSON.parse(raw);
 
-      // Собираем CONFIG: дефолты + данные из db.json (parsed переопределяет DEFAULTS)
-      const config = deepMerge(DEFAULTS, parsed);
+      // Расшифровываем секретные поля из файла
+      const decrypted = decryptSecretFields(parsed);
+
+      // Собираем CONFIG: дефолты + данные из db.json (decrypted переопределяет DEFAULTS)
+      const config = deepMerge(DEFAULTS, decrypted);
 
       // Заполняем state.db из merged config (не из raw parsed)
       state.db = {
-        users: parsed.users || {},
-        likes: parsed.likes || 0,
-        lastSoundLikeMilestone: parsed.lastSoundLikeMilestone || 0,
-        lastGiveawayLikeMilestone: parsed.lastGiveawayLikeMilestone || 0,
-        widgetStyle: parsed.widgetStyle || '',
-        obsSources: parsed.obsSources || {},
+        users: decrypted.users || {},
+        likes: decrypted.likes || 0,
+        lastSoundLikeMilestone: decrypted.lastSoundLikeMilestone || 0,
+        lastGiveawayLikeMilestone: decrypted.lastGiveawayLikeMilestone || 0,
+        widgetStyle: decrypted.widgetStyle || '',
+        obsSources: decrypted.obsSources || {},
         // Загружаем все ключи из merged config (дефолты + данные из файла)
         TEST_MODE: config.TEST_MODE,
         AUTO_OPEN_ADMIN: config.AUTO_OPEN_ADMIN,
@@ -199,7 +203,10 @@ function _saveDb() {
       }
     }
 
-    fs.writeFileSync(DB_PATH, JSON.stringify(db, null, 2), 'utf8');
+    // Шифруем секретные поля перед сохранением
+    const encryptedDb = encryptSecretFields(db);
+
+    fs.writeFileSync(DB_PATH, JSON.stringify(encryptedDb, null, 2), 'utf8');
   } catch (e) {
     console.error('Ошибка сохранения db.json:', e.message);
   }

@@ -32,6 +32,15 @@ nwjs_stderr.log
 .env
 .env.local
 
+# Database
+src/db.json
+*.db
+*.json.bak
+
+# Encryption key
+encryption.key
+*.key
+
 # Build output
 dist/
 build/
