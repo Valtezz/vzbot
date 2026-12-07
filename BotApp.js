@@ -79,37 +79,16 @@ async function main() {
   startTimers(CONFIG);
   addLog('Таймеры запущены', 'success');
 
-  // === Автоматический запуск Electron десктопного окна ===
+  // === Автоматическое открытие панели управления ===
   const adminUrl = `http://localhost:${CONFIG.WEB_PORT || 3456}/admin`;
-  addLog(`Запуск десктопного окна: ${adminUrl}`, 'info');
+  addLog(`Панель управления: ${adminUrl}`, 'info');
   
   try {
-    // Путь к Electron бинарнику (прямо electron.exe, не через .cmd)
-    const electronDist = path.join(process.cwd(), 'node_modules', 'electron', 'dist', 'electron.exe');
-    const electronMain = path.join(process.cwd(), 'electron-main.js');
-    
-    if (fs.existsSync(electronDist)) {
-      const electronProcess = spawn(electronDist, [electronMain], {
-        detached: true,
-        stdio: 'ignore',
-        windowsHide: true
-      });
-      
-      electronProcess.on('error', (err) => {
-        addLog(`Ошибка запуска Electron: ${err.message}`, 'warn');
-        addLog(`Откройте вручную: ${adminUrl}`, 'info');
-      });
-      
-      electronProcess.unref();
-      addLog('Десктопное окно открыто', 'success');
-    } else {
-      // Fallback: Electron бинарник ещё не скачан
-      addLog(`Electron бинарник не найден: ${electronDist}`, 'warn');
-      addLog(`Сначала запустите: npm install`, 'info');
-      addLog(`Или откройте вручную: ${adminUrl}`, 'info');
-    }
+    const open = (await import('open')).default;
+    await open(adminUrl);
+    addLog('Панель управления открыта', 'success');
   } catch (err) {
-    addLog(`Не удалось открыть десктопное окно: ${err.message}`, 'warn');
+    addLog(`Не удалось открыть браузер: ${err.message}`, 'warn');
     addLog(`Откройте вручную: ${adminUrl}`, 'info');
   }
 }

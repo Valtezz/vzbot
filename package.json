@@ -16,8 +16,5 @@
     "tmi.js": "^1.8.5",
     "tslib": "^2.6.3",
     "youtube-chat": "^2.2.0"
-  },
-  "devDependencies": {
-    "electron": "^45.6.1"
   }
 }
