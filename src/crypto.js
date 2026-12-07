@@ -20,7 +20,8 @@ const SECRET_FIELDS = [
   'OBS_PASSWORD',
   'STREAMER_REFRESH_TOKEN',
   'BOT_REFRESH_TOKEN',
-  'CLIENT_SECRET'
+  'CLIENT_SECRET',
+  'TWITCH_OAUTH'
 ];
 
 // === Кэш ключа ===

@@ -2,6 +2,7 @@ import { loadDb } from './src/storage.js';
 import { addLog } from './src/utils.js';
 import { connectObs, setObsConfig } from './src/obs.js';
 import { initYouTube, stopYouTube, setYoutubeConfig } from './src/youtube.js';
+import { initTwitch, stopTwitch, setTwitchConfig } from './src/twitch.js';
 import { startTimers } from './src/commands.js';
 import { startServer } from './src/routes.js';
 import { spawn, exec } from 'child_process';
@@ -20,7 +21,8 @@ async function main() {
   state.config = CONFIG;
   setObsConfig(CONFIG);
   setYoutubeConfig(CONFIG);
-  addLog('Запуск бота...');
+  setTwitchConfig(CONFIG);
+  addLog('Запуск бота...', 'info');
 
   await startServer(CONFIG);
   addLog('Сервер запущен', 'success');
@@ -52,6 +54,15 @@ async function main() {
     addLog('YouTube чат подключён', 'success');
   } else {
     addLog('YouTube чат отключён — нет MANUAL_VIDEO_ID', 'info');
+  }
+
+  // Twitch чат подключается, если есть TWITCH_CHANNEL и TWITCH_OAUTH
+  if (CONFIG.TWITCH_CHANNEL && CONFIG.TWITCH_OAUTH) {
+    await initTwitch(CONFIG);
+    state.twitchConnected = true;
+    addLog('Twitch чат подключён', 'success');
+  } else {
+    addLog('Twitch чат отключён — нет TWITCH_CHANNEL или TWITCH_OAUTH', 'info');
   }
 
   startTimers(CONFIG);

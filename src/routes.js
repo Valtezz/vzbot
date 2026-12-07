@@ -1229,6 +1229,100 @@ export function startServer(cfg) {
     res.json({ ok: true });
   });
 
+  // === OAuth авторизация Twitch ===
+  const TWITCH_CLIENT_ID = CONFIG.TWITCH_CLIENT_ID || '';
+  const TWITCH_CLIENT_SECRET = CONFIG.TWITCH_CLIENT_SECRET || '';
+  const TWITCH_REDIRECT_URI = CONFIG.TWITCH_REDIRECT_URI || 'http://localhost:3456/api/twitch/callback';
+  
+  // Храним pending state для Twitch
+  const twitchOauthPending = {};
+  
+  app.get('/api/twitch/oauth', (req, res) => {
+    if (!TWITCH_CLIENT_ID || !TWITCH_CLIENT_SECRET) {
+      return res.status(400).json({ ok: false, error: 'Не настроен TWITCH_CLIENT_ID или TWITCH_CLIENT_SECRET' });
+    }
+    
+    const state = crypto.randomUUID();
+    twitchOauthPending[state] = { createdAt: Date.now() };
+    
+    const authUrl = `https://id.twitch.tv/oauth2/authorize?client_id=${TWITCH_CLIENT_ID}&redirect_uri=${encodeURIComponent(TWITCH_REDIRECT_URI)}&response_type=code&scope=chat%3Aread+chat%3edit&state=${state}`;
+    
+    res.json({ ok: true, authUrl, state });
+  });
+  
+  app.get('/api/twitch/callback', async (req, res) => {
+    const { code, state } = req.query;
+    
+    if (!code || !state) {
+      return res.send(`<html><body style="background:#0b0d12;color:#fff;font-family:sans-serif;text-align:center;padding:40px;"><h2>❌ Ошибка авторизации</h2><p>Не получен code или state</p></body></html>`);
+    }
+    
+    const pending = twitchOauthPending[state];
+    if (!pending) {
+      return res.send(`<html><body style="background:#0b0d12;color:#fff;font-family:sans-serif;text-align:center;padding:40px;"><h2>❌ Ошибка авторизации</h2><p>State истек или недействителен</p></body></html>`);
+    }
+    
+    if (Date.now() - pending.createdAt > 600000) {
+      delete twitchOauthPending[state];
+      return res.send(`<html><body style="background:#0b0d12;color:#fff;font-family:sans-serif;text-align:center;padding:40px;"><h2>❌ Ошибка авторизации</h2><p>State истек</p></body></html>`);
+    }
+    
+    try {
+      const response = await fetch('https://id.twitch.tv/oauth2/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          client_id: TWITCH_CLIENT_ID,
+          client_secret: TWITCH_CLIENT_SECRET,
+          code,
+          grant_type: 'authorization_code',
+          redirect_uri: TWITCH_REDIRECT_URI
+        })
+      });
+      
+      const data = await response.json();
+      
+      if (!data.access_token) {
+        return res.send(`<html><body style="background:#0b0d12;color:#fff;font-family:sans-serif;text-align:center;padding:40px;"><h2>❌ Ошибка</h2><p>Нет access_token</p></body></html>`);
+      }
+      
+      // Сохраняем token
+      CONFIG.TWITCH_OAUTH = data.access_token;
+      updateConfig({ TWITCH_OAUTH: data.access_token });
+      
+      addLog('Twitch токен сохранен', 'success');
+      
+      // Перезапускаем Twitch если нужно
+      if (state.twitchConnected) {
+        const { stopTwitch, initTwitch } = await import('./twitch.js');
+        await stopTwitch();
+        await initTwitch(CONFIG);
+      }
+      
+      return res.send(`<html><body style="background:#0b0d12;color:#fff;font-family:sans-serif;text-align:center;padding:40px;"><h2>✅ Авторизация Twitch успешна!</h2><p>Можете закрыть эту вкладку</p></body></html>`);
+    } catch (err) {
+      addLog(`Ошибка Twitch OAuth callback: ${err.message}`, 'error');
+      return res.send(`<html><body style="background:#0b0d12;color:#fff;font-family:sans-serif;text-align:center;padding:40px;"><h2>❌ Ошибка</h2><p>${err.message}</p></body></html>`);
+    }
+  });
+  
+  app.post('/api/twitch/save-config', (req, res) => {
+    const { TWITCH_CHANNEL, TWITCH_CLIENT_ID, TWITCH_CLIENT_SECRET, TWITCH_REDIRECT_URI } = req.body || {};
+    if (TWITCH_CHANNEL !== undefined) CONFIG.TWITCH_CHANNEL = TWITCH_CHANNEL;
+    if (TWITCH_CLIENT_ID !== undefined) CONFIG.TWITCH_CLIENT_ID = TWITCH_CLIENT_ID;
+    if (TWITCH_CLIENT_SECRET !== undefined) CONFIG.TWITCH_CLIENT_SECRET = TWITCH_CLIENT_SECRET;
+    if (TWITCH_REDIRECT_URI !== undefined) CONFIG.TWITCH_REDIRECT_URI = TWITCH_REDIRECT_URI;
+    updateConfig({ TWITCH_CHANNEL, TWITCH_CLIENT_ID, TWITCH_CLIENT_SECRET, TWITCH_REDIRECT_URI });
+    respond(res, { ok: true }, 'Twitch настройки сохранены');
+  });
+  
+  app.post('/api/twitch/revoke', (req, res) => {
+    CONFIG.TWITCH_OAUTH = '';
+    updateConfig({ TWITCH_OAUTH: '' });
+    addLog('Twitch токен удалён', 'warn');
+    res.json({ ok: true });
+  });
+
   return new Promise((resolve) => {
     app.listen(CONFIG.WEB_PORT, () => {
       addLog(`Веб-сервер запущен: http://localhost:${CONFIG.WEB_PORT}/admin`, 'success');

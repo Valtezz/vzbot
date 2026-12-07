@@ -963,6 +963,9 @@
     const yt = document.getElementById('st-yt');
     yt.textContent = st.ytConnected ? 'YouTube: Онлайн' : 'YouTube: Офлайн';
     yt.className = 'badge ' + (st.ytConnected ? 'ok' : '');
+    const tw = document.getElementById('st-twitch');
+    tw.textContent = st.twitchConnected ? 'Twitch: Онлайн' : 'Twitch: Офлайн';
+    tw.className = 'badge ' + (st.twitchConnected ? 'ok' : '');
     const obs = document.getElementById('st-obs');
     obs.textContent = st.obsConnected ? 'OBS: Подключен' : 'OBS: Нет связи';
     obs.className = 'badge ' + (st.obsConnected ? 'ok' : '');
@@ -1968,6 +1971,90 @@
         btn.disabled = false;
         btn.textContent = '🔄 Обновить';
       }
+    }
+  }
+
+  // ==========================================
+  // TWITCH OAUTH
+  // ==========================================
+
+  async function startTwitchOAuth() {
+    try {
+      const res = await fetch('/api/twitch/oauth');
+      const data = await res.json();
+      
+      if (!data.ok || !data.authUrl) {
+        showToast('Ошибка получения URL авторизации', true);
+        return;
+      }
+
+      const statusEl = document.getElementById('twitch-oauth-status');
+      statusEl.innerHTML = '✅ Авторизован';
+      statusEl.style.color = '#f97316';
+
+      // Открываем OAuth URL в системном браузере
+      await fetch('/api/youtube/open-url', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: data.authUrl })
+      });
+
+      showToast('Открываю Twitch авторизацию...', false);
+      
+      // Проверяем статус
+      const checkStatus = setInterval(async () => {
+        try {
+          const configRes = await fetch('/api/config');
+          const configData = await configRes.json();
+          const hasToken = configData.config.TWITCH_OAUTH;
+          
+          if (hasToken && hasToken.length > 10) {
+            statusEl.innerHTML = '✅ Авторизован';
+            statusEl.style.color = '#f97316';
+            clearInterval(checkStatus);
+            showToast('Twitch авторизован!', false);
+            document.getElementById('btn-revoke-twitch').style.display = '';
+          }
+        } catch (e) {}
+      }, 2000);
+
+      setTimeout(() => clearInterval(checkStatus), 300000);
+
+    } catch (e) {
+      showToast('Ошибка: ' + e.message, true);
+    }
+  }
+
+  async function revokeTwitch() {
+    if (!confirm('Отключить Twitch?')) return;
+    try {
+      await fetch('/api/twitch/revoke', { method: 'POST' });
+      document.getElementById('twitch-oauth-status').innerHTML = 'Не авторизован';
+      document.getElementById('twitch-oauth-status').style.color = '#555';
+      document.getElementById('btn-revoke-twitch').style.display = 'none';
+      showToast('Twitch отключён', false);
+    } catch (e) {
+      showToast('Ошибка: ' + e.message, true);
+    }
+  }
+
+  async function saveTwitchConfig() {
+    const updates = {
+      TWITCH_CHANNEL: document.getElementById('twitch-channel')?.value || '',
+      TWITCH_CLIENT_ID: document.getElementById('twitch-client-id')?.value || '',
+      TWITCH_CLIENT_SECRET: document.getElementById('twitch-client-secret')?.value || '',
+      TWITCH_REDIRECT_URI: document.getElementById('twitch-redirect-uri')?.value || ''
+    };
+    
+    try {
+      await fetch('/api/twitch/save-config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updates)
+      });
+      showToast('Twitch настройки сохранены', false);
+    } catch (e) {
+      showToast('Ошибка: ' + e.message, true);
     }
   }
 

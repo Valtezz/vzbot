@@ -20,6 +20,7 @@
       </div>
       <div class="badges">
         <span id="st-yt" class="badge">YouTube: —</span>
+        <span id="st-twitch" class="badge">Twitch: —</span>
         <span id="st-obs" class="badge">OBS: —</span>
         <span id="st-likes" class="badge">Лайки: 0</span>
         <span id="st-update" class="badge" onclick="checkForUpdates()" style="cursor:pointer;" title="Нажмите для проверки обновлений">🔄 Обновления</span>
@@ -50,6 +51,7 @@
     <button class="tab-btn active" data-tab="main">Основное</button>
     <button class="tab-btn" data-tab="obs">OBS</button>
     <button class="tab-btn" data-tab="youtube">YouTube</button>
+    <button class="tab-btn" data-tab="twitch">Twitch</button>
     <button class="tab-btn" data-tab="settings">Настройки</button>
   </div>
 
@@ -226,6 +228,41 @@
           <input type="text" id="redirect-uri" placeholder="http://localhost:3456/callback" />
         </div>
         <button class="btn" onclick="saveYouTubeConfig()">💾 Сохранить</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB: TWITCH -->
+  <div class="tab-content" id="tab-twitch">
+    <div class="grid2">
+      <div class="card">
+        <h3>🔑 Авторизация</h3>
+        <div id="twitch-oauth-status">
+          <p class="text-muted">Не авторизован</p>
+        </div>
+        <button class="btn" onclick="startTwitchOAuth()">🔐 Авторизовать Twitch</button>
+        <button class="btn danger" onclick="revokeTwitch()" style="display:none;" id="btn-revoke-twitch">Отключить</button>
+      </div>
+
+      <div class="card">
+        <h3>⚙️ Настройки Twitch</h3>
+        <div class="field">
+          <label>Twitch Client ID</label>
+          <input type="text" id="twitch-client-id" placeholder="Client ID" />
+        </div>
+        <div class="field">
+          <label>Twitch Client Secret</label>
+          <input type="text" id="twitch-client-secret" placeholder="Client Secret" />
+        </div>
+        <div class="field">
+          <label>Канал (никнейм)</label>
+          <input type="text" id="twitch-channel" placeholder="например: xqc" />
+        </div>
+        <div class="field">
+          <label>Redirect URI</label>
+          <input type="text" id="twitch-redirect-uri" placeholder="http://localhost:3456/api/twitch/callback" />
+        </div>
+        <button class="btn" onclick="saveTwitchConfig()">💾 Сохранить</button>
       </div>
     </div>
   </div>
