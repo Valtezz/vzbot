@@ -1,0 +1,275 @@
+import { addLog, broadcastChat, broadcastAdmin, broadcastWidgetState, shouldShowInChatWidget, getStatusSnapshot } from './utils.js';
+import { state } from './state.js';
+import { enqueueSound, playSoundInOBS } from './obs.js';
+import { getOrCreateUser, saveDb } from './storage.js';
+import { checkCooldown, handleGiveawayTrigger } from './chat-processor.js';
+import { sendChatMessage as ytSendChatMessage } from './youtube.js';
+
+export function startTimers(cfg) {
+  state.config = cfg;
+  
+  // Инициализируем lastChatActivity если не установлено
+  if (!state.lastChatActivity) {
+    state.lastChatActivity = Date.now();
+  }
+
+  // Проверка лайков (только в боевом режиме, нужен BOT_REFRESH_TOKEN)
+  const likeCheckInterval = setInterval(async () => {
+    if (state.config.TEST_MODE || !state.config.MANUAL_VIDEO_ID) return;
+
+    try {
+      const { google } = await import('googleapis');
+      const oauth2 = new google.auth.OAuth2();
+      oauth2.setCredentials({ refresh_token: state.config.BOT_REFRESH_TOKEN });
+      const yt = google.youtube({ version: 'v3', auth: oauth2 });
+      const vidRes = await yt.videos.list({ part: ['statistics'], id: [state.config.MANUAL_VIDEO_ID] });
+      const ytLikes = Number(vidRes.data.items?.[0]?.statistics?.likeCount || 0);
+      if (ytLikes > state.db.likes) {
+        state.db.likes = ytLikes;
+        saveDb();
+        broadcastAdmin('status', getStatusSnapshot());
+        broadcastWidgetState();
+      }
+    } catch (e) {
+      console.error('Ошибка проверки лайков:', e.message);
+    }
+  }, state.config.LIKE_CHECK_INTERVAL_MS);
+
+  // Проверка неактивности
+  const inactivityCheck = setInterval(() => {
+    if (state.config.INACTIVITY_LIMIT_MS <= 0) return;
+    const lastActivity = state.lastActivity || Date.now();
+    if (Date.now() - lastActivity > state.config.INACTIVITY_LIMIT_MS) {
+      addLog('Превышен лимит неактивности', 'warn');
+    }
+  }, 60000);
+
+  // Постинг ссылок (только в боевом режиме)
+  let postPaused = false;
+  const postInterval = setInterval(() => {
+    if (state.config.TEST_MODE) return;
+    if (!state.config.LINKS || state.config.LINKS.length === 0) return;
+    
+    // Проверяем неактивность чата
+    const lastActivity = state.lastChatActivity || Date.now();
+    const timeSinceActivity = Date.now() - lastActivity;
+    
+    if (state.config.INACTIVITY_LIMIT_MS > 0 && timeSinceActivity > state.config.INACTIVITY_LIMIT_MS) {
+      if (!postPaused) {
+        addLog('Автопостинг приостановлен — чат неактивен', 'warn');
+        postPaused = true;
+      }
+      return;
+    }
+    
+    // Чат активен — возобновляем постинг если был приостановлен
+    if (postPaused) {
+      addLog('Автопостинг возобновлён — чат активен', 'info');
+      postPaused = false;
+    }
+    
+    const link = state.config.LINKS[Math.floor(Math.random() * state.config.LINKS.length)];
+    sendChatMessage(link);
+  }, state.config.POST_INTERVAL_MS);
+
+  addLog(`Таймеры запущены (лайки: ${state.config.LIKE_CHECK_INTERVAL_MS / 1000}с, посты: ${state.config.POST_INTERVAL_MS / 60000}м, неактивность: ${state.config.INACTIVITY_LIMIT_MS / 1000}с)`, 'info');
+}
+
+async function initYouTube(cfg) {
+  const config = cfg || state.config;
+  if (!config.MANUAL_VIDEO_ID || config.TEST_MODE) return;
+
+  try {
+    const { default: initChat } = await import('./youtube.js');
+    await initChat(config);
+    state.ytConnected = true;
+    addLog('YouTube чат подключён', 'success');
+  } catch (e) {
+    addLog(`Ошибка подключения YouTube: ${e.message}`, 'error');
+  }
+}
+
+export async function stopYouTube() {
+  try {
+    const { default: stopChat } = await import('./youtube.js');
+    await stopChat();
+    state.ytConnected = false;
+    addLog('YouTube чат отключён', 'info');
+  } catch (e) {
+    addLog(`Ошибка отключения YouTube: ${e.message}`, 'error');
+  }
+}
+
+// === Обработка команд из чата ===
+export function handleIncomingMessage(chatItem) {
+  const config = state.config;
+  const userId = chatItem.userId || chatItem.externalChannelId;
+  const author = chatItem.author || 'Unknown';
+  const text = chatItem.text || '';
+  const isOwner = chatItem.isOwner || false;
+  const isMod = chatItem.isMod || false;
+  const isVip = state.db.users[userId]?.isVip || false;
+
+  const user = getOrCreateUser(userId, author, { isOwner, isMod, isVip });
+  user.messages += 1;
+  user.coins += Number(config.COINS_PER_MESSAGE || 0);
+  saveDb();
+  
+  // Отправляем обновлённых пользователей в админ-панель
+  broadcastAdmin('users', state.db.users);
+  
+  // Обновляем время активности чата
+  state.lastChatActivity = Date.now();
+
+  // Вывод в прозрачный виджет чата OBS (исключая команды и триггер раздачи)
+  if (shouldShowInChatWidget(text)) {
+    broadcastChat('message', {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      author: user.name,
+      text,
+      isOwner: user.isOwner,
+      isMod: user.isMod,
+      isVip: user.isVip,
+      hideMs: Number(config.CHAT_MESSAGE_HIDE_MS ?? 15000)
+    });
+    // Отправляем в админ-панель
+    broadcastAdmin('chat', {
+      author: user.name,
+      text,
+      isOwner: user.isOwner,
+      isMod: user.isMod
+    });
+  }
+
+  const trimmed = text.trim();
+
+  // Участие в раздаче (только если раздача активна)
+  if (handleGiveawayTrigger(userId, user, trimmed)) return;
+
+  if (!trimmed.startsWith('!')) return;
+
+  const parts = trimmed.split(/\s+/);
+  const cmd = parts[0].toLowerCase();
+
+  // Встроенные команды
+  if (cmd === '!баланс' || cmd === '!коины') {
+    ytSendChatMessage(`@${user.name}, у вас ${user.coins} ${config.CURRENCY_NAME}.`);
+    return;
+  }
+
+  if (cmd === '!команды' || cmd === '!звуки') {
+    const sounds = Object.keys(config.SOUND_COMMANDS || {}).join(', ');
+    const texts = Object.keys(config.TEXT_COMMANDS || {}).join(', ');
+    ytSendChatMessage(`Звуки (${config.SOUND_PRICE} ${config.CURRENCY_NAME}): ${sounds || 'нет'} | Инфо: ${texts || 'нет'}`);
+    return;
+  }
+
+  // Текстовые команды
+  if (config.TEXT_COMMANDS && config.TEXT_COMMANDS[cmd]) {
+    if (checkCooldown(userId, cmd, user)) return;
+    ytSendChatMessage(config.TEXT_COMMANDS[cmd]);
+    return;
+  }
+
+  // Обычные звуковые команды (за коины)
+  const soundCmd = config.SOUND_COMMANDS[cmd];
+  if (soundCmd) {
+    if (checkCooldown(userId, cmd, user)) return;
+    if (user.coins >= config.SOUND_PRICE) {
+      user.coins -= config.SOUND_PRICE;
+      saveDb();
+      broadcastAdmin('users', state.db.users);
+      playSound(soundCmd);
+      ytSendChatMessage(`🔊 ${user.name} активировал "${cmd}" (-${config.SOUND_PRICE} ${config.CURRENCY_NAME})`);
+    } else {
+      ytSendChatMessage(`@${user.name}, нужно ${config.SOUND_PRICE} ${config.CURRENCY_NAME} для "${cmd}". У вас: ${user.coins}`);
+    }
+    return;
+  }
+
+  // VIP звуковые команды (за коины, только для VIP)
+  const vipSoundCmd = config.VIP_SOUND_COMMANDS ? config.VIP_SOUND_COMMANDS[cmd] : null;
+  if (vipSoundCmd && isVip) {
+    if (checkCooldown(userId, cmd, user)) return;
+    const vipPrice = config.VIP_SOUND_PRICE || 20;
+    if (user.coins >= vipPrice) {
+      user.coins -= vipPrice;
+      saveDb();
+      broadcastAdmin('users', state.db.users);
+      playSound(vipSoundCmd);
+      ytSendChatMessage(`⭐ ${user.name} активировал VIP-команду "${cmd}" (-${vipPrice} ${config.CURRENCY_NAME})`);
+    } else {
+      ytSendChatMessage(`@${user.name}, нужно ${vipPrice} ${config.CURRENCY_NAME} для VIP-команды "${cmd}". У вас: ${user.coins}`);
+    }
+    return;
+  }
+
+  // Модераторские звуковые команды (бесплатно, только для модеров)
+  const modCmd = config.MOD_SOUND_COMMANDS ? config.MOD_SOUND_COMMANDS[cmd] : null;
+  if (modCmd && (isOwner || isMod)) {
+    playSound(modCmd);
+    ytSendChatMessage(`🛡️ ${user.name} активировал мод-команду "${cmd}"`);
+    return;
+  }
+}
+
+function playSound(path) {
+  try {
+    playSoundInOBS(path);
+  } catch (e) {
+    addLog(`Ошибка звука: ${e.message}`, 'warn');
+  }
+}
+
+// === Раздачи ===
+export function startGiveaway(prize, durationMs) {
+  const config = state.config;
+  state.giveaway.active = true;
+  state.giveaway.prize = prize;
+  state.giveaway.duration = durationMs || 60000;
+  state.giveaway.participants = new Set();
+  state.giveaway.startTime = Date.now();
+
+  addLog(`🎉 Раздача на ${prize} ${config.CURRENCY_NAME}! Триггер: "${config.GIVEAWAY_TRIGGER}" (${Math.round((durationMs || 60000) / 1000)} сек)`, 'success');
+  addLog(`[startGiveaway] GIVEAWAY_SOUND_FILE: "${config.GIVEAWAY_SOUND_FILE}"`, 'info');
+  addLog(`[startGiveaway] state.obsConnected: ${state.obsConnected}`, 'info');
+  enqueueSound(config.GIVEAWAY_SOUND_FILE, 'Старт раздачи', true);
+  ytSendChatMessage(`🎉 РАЗДАЧА на ${prize} ${config.CURRENCY_NAME}! Пишите "${config.GIVEAWAY_TRIGGER}" в чат (${Math.round((durationMs || 60000) / 1000)} сек)!`);
+  broadcastAdmin('status', getStatusSnapshot());
+  broadcastWidgetState();
+}
+
+export function finishGiveaway() {
+  const config = state.config;
+  state.giveaway.active = false;
+  state.giveaway.participants.clear();
+  state.giveaway.prize = 0;
+  addLog(`[finishGiveaway] GIVEAWAY_END_SOUND_FILE: "${config.GIVEAWAY_END_SOUND_FILE}"`, 'info');
+  addLog(`[finishGiveaway] state.obsConnected: ${state.obsConnected}`, 'info');
+  enqueueSound(config.GIVEAWAY_END_SOUND_FILE, 'Конец раздачи', true);
+  ytSendChatMessage(`🏁 Раздача завершена! Победитель определён.`);
+  broadcastAdmin('status', getStatusSnapshot());
+  broadcastWidgetState();
+}
+
+// === Обновление лайков ===
+export function handleLikeUpdate(newLikes) {
+  const config = state.config;
+  if (newLikes > state.db.likes) {
+    const delta = newLikes - state.db.likes;
+    state.db.likes = newLikes;
+    saveDb();
+
+    // Звук при наборе лайков
+    const milestone = Math.floor(newLikes / config.LIKE_MILESTONE_STEP);
+    if (milestone > state.db.lastSoundLikeMilestone) {
+      state.db.lastSoundLikeMilestone = milestone;
+      saveDb();
+      playSoundInOBS(config.LIKE_SOUND_FILE);
+      ytSendChatMessage(`🔥 ${newLikes} лайков! (+${delta})`);
+    }
+
+    broadcastAdmin('status', getStatusSnapshot());
+    broadcastWidgetState();
+  }
+}

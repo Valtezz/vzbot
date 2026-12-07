@@ -1,0 +1,49 @@
+export const state = {
+  config: {},
+  db: {
+    users: {},
+    likes: 0,
+    lastSoundLikeMilestone: 0,
+    lastGiveawayLikeMilestone: 0
+  },
+  obsConnected: false,
+  ytConnected: false,
+  liveChatId: null,
+  soundQueue: [],
+  isPlayingSound: false,
+  cooldowns: new Map(),
+  lastChatActivity: Date.now(),
+  linkIndex: 0,
+  giveaway: {
+    active: false,
+    participants: new Map(),
+    prize: 0,
+    timer: null,
+    endTime: 0
+  },
+  adminClients: new Set(),
+  chatClients: new Set(),
+  likeClients: new Set(),
+  widgetClients: new Set(),
+  logs: []
+};
+
+// Принудительная инициализация объектов, которые могут не инициализироваться при импорте
+if (!(state.giveaway.participants instanceof Map)) {
+  state.giveaway.participants = new Map();
+}
+if (!(state.cooldowns instanceof Map)) {
+  state.cooldowns = new Map();
+}
+if (!(state.adminClients instanceof Set)) {
+  state.adminClients = new Set();
+}
+if (!(state.chatClients instanceof Set)) {
+  state.chatClients = new Set();
+}
+if (!(state.likeClients instanceof Set)) {
+  state.likeClients = new Set();
+}
+if (!(state.widgetClients instanceof Set)) {
+  state.widgetClients = new Set();
+}

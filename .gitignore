@@ -1,0 +1,41 @@
+# Dependencies
+node_modules/
+
+# Neutralinojs SDK
+src/nl/
+neutralino-sdk.zip
+neutralino-extract/
+
+# NW.js SDK
+nwjs-sdk*/
+nwjs*/
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs
+*.log
+bot_output.log
+nwjs_stdout.log
+nwjs_stderr.log
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Environment
+.env
+.env.local
+
+# Build output
+dist/
+build/
+
+# Database backups
+*.db.bak
+*.json.bak

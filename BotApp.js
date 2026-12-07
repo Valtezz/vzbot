@@ -1,0 +1,77 @@
+import { loadDb } from './src/storage.js';
+import { addLog } from './src/utils.js';
+import { connectObs, setObsConfig } from './src/obs.js';
+import { initYouTube, stopYouTube, setYoutubeConfig } from './src/youtube.js';
+import { startTimers } from './src/commands.js';
+import { startServer } from './src/routes.js';
+import { spawn, exec } from 'child_process';
+import http from 'http';
+import path from 'path';
+import fs from 'fs';
+import { fileURLToPath } from 'url';
+import { state } from './src/state.js';
+
+async function main() {
+  const CONFIG = loadDb();
+  state.config = CONFIG;
+  setObsConfig(CONFIG);
+  setYoutubeConfig(CONFIG);
+  addLog('Запуск бота...');
+
+  await startServer(CONFIG);
+  addLog('Сервер запущен', 'success');
+  
+  // Подождать пока сервер начнёт отвечать
+  await new Promise((resolve) => {
+    const timeout = setTimeout(() => {
+      clearTimeout(timeout);
+      resolve();
+    }, 3000);
+    
+    const options = { hostname: 'localhost', port: CONFIG.WEB_PORT || 3456, path: '/admin' };
+    const req = http.get(options, (res) => {
+      clearTimeout(timeout);
+      resolve();
+      req.destroy();
+    }).on('error', () => {});
+  });
+  
+  addLog('Сервер готов к приёму соединений', 'success');
+
+  await connectObs(CONFIG);
+  addLog('OBS подключён', 'success');
+
+  // YouTube чат подключается всегда, если есть MANUAL_VIDEO_ID
+  if (CONFIG.MANUAL_VIDEO_ID) {
+    await initYouTube(CONFIG);
+    state.ytConnected = true;
+    addLog('YouTube чат подключён', 'success');
+  } else {
+    addLog('YouTube чат отключён — нет MANUAL_VIDEO_ID', 'info');
+  }
+
+  startTimers(CONFIG);
+  addLog('Таймеры запущены', 'success');
+
+  // === Открываем панель управления в браузере ===
+  const adminUrl = `http://localhost:${CONFIG.WEB_PORT || 3456}/admin`;
+  addLog(`Открытие панели управления: ${adminUrl}`, 'info');
+  
+  try {
+    const open = (await import('open')).default;
+    await open(adminUrl);
+    addLog('Панель управления открыта в браузере', 'success');
+  } catch (err) {
+    addLog(`Не удалось открыть браузер: ${err.message}`, 'warn');
+    addLog(`Откройте вручную: ${adminUrl}`, 'info');
+  }
+}
+
+// Держим процесс живым
+const keepAliveTimer = setInterval(() => {}, 1000 * 60);
+
+main().catch((err) => {
+  console.error('Критическая ошибка запуска:', err);
+  clearInterval(keepAliveTimer);
+  process.exit(1);
+});

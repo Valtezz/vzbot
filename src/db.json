@@ -1,0 +1,97 @@
+{
+  "users": {
+    "sim_Bot": {
+      "id": "sim_Bot",
+      "name": "Bot",
+      "coins": 6,
+      "messages": 6,
+      "isMod": false,
+      "isOwner": false,
+      "isVip": false
+    }
+  },
+  "likes": 0,
+  "lastSoundLikeMilestone": 0,
+  "lastGiveawayLikeMilestone": 0,
+  "widgetStyle": "gothic_classic",
+  "obsSources": {
+    "SOUND": {
+      "name": "BotSound"
+    },
+    "WIDGET_LIKES": {
+      "name": "BotLikesWidget",
+      "scenes": [
+        "Pholder",
+        "Игровая сцена"
+      ],
+      "width": 350,
+      "height": 110
+    },
+    "WIDGET_CHAT": {
+      "name": "BotChatWidget",
+      "scenes": [
+        "Pholder"
+      ],
+      "width": 800,
+      "height": 600
+    }
+  },
+  "TEST_MODE": true,
+  "AUTO_OPEN_ADMIN": true,
+  "WEB_PORT": 3456,
+  "OBS_URL": "ws://localhost:4455",
+  "OBS_PASSWORD": "ACfZplXLvUPBTuI8",
+  "MANUAL_VIDEO_ID": "",
+  "CHAT_MESSAGE_HIDE_MS": 15000,
+  "CLIENT_ID": "64384743200-hkl8a2g5sqsp0t170lhcssidqack0vv6.apps.googleusercontent.com",
+  "CLIENT_SECRET": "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",
+  "REDIRECT_URI": "http://localhost:3456/api/youtube/callback",
+  "STREAMER_REFRESH_TOKEN": "",
+  "BOT_REFRESH_TOKEN": "1//09S1RqEfI1j_zCgYIARAAGAkSSQF-L9Ir_vB_tAehlfW2z5CrB1SZtZbQdTfZ1ljlB0fjiW83EPa3CCoBr_VWkuJn44ayfPfQqpAW4EfoVRG9aRh81jfebreV3DU",
+  "CURRENCY_NAME": "коины",
+  "COINS_PER_MESSAGE": 1,
+  "SOUND_PRICE": 10,
+  "VIP_SOUND_PRICE": 20,
+  "MOD_SOUND_PRICE": 15,
+  "SOUND_COMMANDS": {},
+  "MOD_SOUND_COMMANDS": {},
+  "VIP_SOUND_COMMANDS": {},
+  "LIKE_SOUND_STEP": 10,
+  "LIKE_SOUND_FILE": "",
+  "LIKE_MILESTONE_STEP": 100,
+  "GIVEAWAY_TRIGGER": "+",
+  "GIVEAWAY_SOUND_FILE": "",
+  "GIVEAWAY_END_SOUND_FILE": "",
+  "LIKE_MULTIPLIER": 10,
+  "GIVEAWAY_DURATION_MS": 60000,
+  "LIKE_CHECK_INTERVAL_MS": 15000,
+  "POST_INTERVAL_MS": 180000,
+  "INACTIVITY_LIMIT_MS": 240000,
+  "COMMAND_COOLDOWN_MS": 5000,
+  "TEXT_COMMANDS": {},
+  "LINKS": [],
+  "OBS_SOURCES": {
+    "SOUND": {
+      "name": "BotSound"
+    },
+    "WIDGET_LIKES": {
+      "name": "BotLikesWidget",
+      "scenes": [
+        "Pholder",
+        "Игровая сцена"
+      ],
+      "width": 350,
+      "height": 110
+    },
+    "WIDGET_CHAT": {
+      "name": "BotChatWidget",
+      "scenes": [
+        "Pholder"
+      ],
+      "width": 800,
+      "height": 600
+    }
+  },
+  "OBS_AUTO_ADD_SOURCES": true,
+  "OBS_SCENES": []
+}

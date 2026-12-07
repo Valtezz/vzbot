@@ -1,0 +1,1221 @@
+import express from 'express';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import crypto from 'node:crypto';
+import { google } from 'googleapis';
+import { state } from './state.js';
+import { saveDb, getOrCreateUser, updateConfig } from './storage.js';
+import { addLog, broadcastAdmin, broadcastChat, getStatusSnapshot } from './utils.js';
+import { enqueueSound, playSoundInOBS, getScenes, getSceneStatus, restartSource, getSceneSources, connectObs, getObsInstance } from './obs.js';
+import {
+  handleIncomingMessage,
+  handleLikeUpdate,
+  startGiveaway,
+  finishGiveaway
+} from './commands.js';
+import { initYouTube, stopYouTube } from './youtube.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+// === Хелперы ===
+
+/** Отправить JSON-ответ с логированием */
+function respond(res, data, logMsg, logType = 'info') {
+  if (logMsg) addLog(logMsg, logType);
+  return res.json(data);
+}
+
+/** Экранировать обратные слеши в путях файлов (для записи в JS) */
+function escapePath(p) {
+  if (!p) return p;
+  return p.replace(/\\/g, '\\\\');
+}
+
+/** Глобальный конфиг роутов (заполняется в startServer) */
+let CONFIG = { WEB_PORT: 3456 };
+
+/** POST-маршрут с автоматическим логированием */
+function postWithLog(path, handler) {
+  app.post(path, (req, res) => {
+    try {
+      const result = handler(req, res);
+      return Promise.resolve(result);
+    } catch (err) {
+      addLog(`Ошибка ${path}: ${err.message}`, 'error');
+      res.status(500).json({ ok: false, error: err.message });
+    }
+  });
+}
+
+export function startServer(cfg) {
+  CONFIG = cfg || { WEB_PORT: 3456 };
+  const app = express();
+  app.use(express.json());
+
+  // Middleware: отключаем кэширование для всех HTML
+  app.use((req, res, next) => {
+    if (req.path.endsWith('.html') || req.path === '/' || req.path === '/admin') {
+      res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
+      res.set('Pragma', 'no-cache');
+      res.set('Expires', '0');
+    }
+    next();
+  });
+
+  // Страница админ-панели
+  app.get(['/', '/admin'], (req, res) => {
+    res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.set('Pragma', 'no-cache');
+    res.set('Expires', '0');
+    res.sendFile(path.join(__dirname, 'app.nw', 'dashboard.html'));
+  });
+
+  // Статический CSS дашборда
+  app.get('/dashboard.css', (req, res) => {
+    res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.sendFile(path.join(__dirname, 'app.nw', 'dashboard.css'));
+  });
+
+  // Статический JS дашборда
+  app.get('/dashboard.js', (req, res) => {
+    res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.sendFile(path.join(__dirname, 'app.nw', 'dashboard.js'));
+  });
+
+  // Favicon (праздничная иконка)
+  app.get('/favicon.ico', (req, res) => {
+    const faviconPath = path.join(__dirname, 'app.nw', 'favicon.ico');
+    if (fs.existsSync(faviconPath)) {
+      res.sendFile(faviconPath);
+    } else {
+      res.status(404).end();
+    }
+  });
+
+  // Виджет чата OBS
+  app.get('/chat', (req, res) => {
+    res.sendFile(path.join(__dirname, 'app.nw', 'chat-widget.html'));
+  });
+
+  // Статические файлы виджетов
+  app.get('/widget-core.js', (req, res) => {
+    res.sendFile(path.join(__dirname, 'app.nw', 'widgets', 'widget-core.js'));
+  });
+  app.get('/widget-config.css', (req, res) => {
+    res.sendFile(path.join(__dirname, 'app.nw', 'widgets', 'widget-config.css'));
+  });
+
+  // Neutralinojs proxy (управляет окном через Neutralinojs API)
+  app.get('/nl-proxy', (req, res) => {
+    res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.set('Pragma', 'no-cache');
+    res.set('Expires', '0');
+    res.sendFile(path.join(__dirname, 'app.nw', 'nl-proxy.html'));
+  });
+
+  // Виджет лайков OBS
+  app.get('/likes', (req, res) => {
+    // Приоритет: CONFIG.WIDGET_FILE > state.db.widgetStyle > fallback
+    let widgetFile = null;
+    
+    if (CONFIG.WIDGET_FILE && fs.existsSync(CONFIG.WIDGET_FILE)) {
+      widgetFile = CONFIG.WIDGET_FILE;
+    } else if (state.db.widgetStyle) {
+      // style = "gothic_minimal" → ищем 01_gothic_minimal.html
+      const parts = state.db.widgetStyle.split('_');
+      const slug = parts.slice(0, -1).join('_');
+      const mode = parts[parts.length - 1];
+      const widgetsDir = path.join(__dirname, 'app.nw', 'widgets');
+      const files = fs.readdirSync(widgetsDir);
+      const matchingFile = files.find(f => f.match(new RegExp(`^\\d{2}_${slug}_${mode}\\.html$`)));
+      if (matchingFile) {
+        widgetFile = path.join(widgetsDir, matchingFile);
+      }
+    }
+    
+    if (widgetFile && fs.existsSync(widgetFile)) {
+      res.sendFile(widgetFile);
+    } else {
+      res.send(`<html><body style="background:transparent;color:#fff;font-family:sans-serif;">Likes: <span id="c">${state.db.likes}</span><script>new EventSource('/api/likes-stream').onmessage=e=>document.getElementById('c').textContent=JSON.parse(e.data).likes</script></body></html>`);
+    }
+  });
+
+  // SSE поток админ-панели
+  app.get('/api/stream', async (req, res) => {
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.flushHeaders();
+
+    state.adminClients.add(res);
+
+    // При первом подключении сразу получаем актуальные лайки с YouTube (только в боевом режиме)
+    let snapshot = getStatusSnapshot();
+    if (!CONFIG.TEST_MODE && CONFIG.MANUAL_VIDEO_ID) {
+      try {
+        const { google } = await import('googleapis');
+        const oauth2 = new google.auth.OAuth2();
+        oauth2.setCredentials({ refresh_token: CONFIG.BOT_REFRESH_TOKEN });
+        const yt = google.youtube({ version: 'v3', auth: oauth2 });
+        const vidRes = await yt.videos.list({ part: ['statistics'], id: [CONFIG.MANUAL_VIDEO_ID] });
+        const ytLikes = Number(vidRes.data.items?.[0]?.statistics?.likeCount || 0);
+        if (ytLikes > snapshot.likes) {
+          state.db.likes = ytLikes;
+          snapshot = getStatusSnapshot();
+        }
+      } catch (e) {
+        // Не критично — отправим текущее значение
+      }
+    }
+
+    // Синхронизируем CONFIG с state.db (все изменения идут в state.db)
+    const syncKeys = ['TEST_MODE', 'WEB_PORT', 'OBS_URL', 'OBS_PASSWORD', 'MANUAL_VIDEO_ID', 'STREAMER_CHANNEL_ID',
+      'CHAT_MESSAGE_HIDE_MS', 'CLIENT_ID', 'CLIENT_SECRET', 'REDIRECT_URI',
+      'STREAMER_REFRESH_TOKEN', 'BOT_REFRESH_TOKEN', 'CURRENCY_NAME', 'COINS_PER_MESSAGE',
+      'SOUND_PRICE', 'VIP_SOUND_PRICE', 'MOD_SOUND_PRICE',
+      'SOUND_COMMANDS', 'MOD_SOUND_COMMANDS', 'VIP_SOUND_COMMANDS',
+      'LIKE_SOUND_STEP', 'LIKE_SOUND_FILE', 'LIKE_MILESTONE_STEP', 'GIVEAWAY_TRIGGER',
+      'GIVEAWAY_SOUND_FILE', 'GIVEAWAY_END_SOUND_FILE', 'LIKE_MULTIPLIER',
+      'GIVEAWAY_DURATION_MS', 'LIKE_CHECK_INTERVAL_MS', 'POST_INTERVAL_MS',
+      'INACTIVITY_LIMIT_MS', 'COMMAND_COOLDOWN_MS', 'TEXT_COMMANDS', 'LINKS',
+      'OBS_SOURCES', 'OBS_AUTO_ADD_SOURCES', 'OBS_SCENES', 'WIDGET_FILE'];
+    for (let i = 0; i < syncKeys.length; i++) {
+      const k = syncKeys[i];
+      if (state.db[k] !== undefined) CONFIG[k] = state.db[k];
+    }
+    // Восстанавливаем WIDGET_FILE из widgetStyle
+    if (state.db.widgetStyle) {
+      const parts = state.db.widgetStyle.split('_');
+      const slug = parts.slice(0, -1).join('_');
+      const mode = parts[parts.length - 1];
+      const widgetsDir = path.join(__dirname, 'app.nw', 'widgets');
+      const files = fs.readdirSync(widgetsDir);
+      const matchingFile = files.find(f => f.match(new RegExp(`^\\d{2}_${slug}_${mode}\\.html$`)));
+      if (matchingFile) {
+        CONFIG.WIDGET_FILE = path.join(widgetsDir, matchingFile);
+      }
+    }
+    if (state.db.obsSources && Object.keys(state.db.obsSources).length > 0) {
+      CONFIG.OBS_SOURCES = state.db.obsSources;
+    }
+
+    // Debug: логирование отправляемых данных
+    // addLog(`SSE init: SOUND_COMMANDS=${JSON.stringify(CONFIG.SOUND_COMMANDS)}, TEXT_COMMANDS=${JSON.stringify(CONFIG.TEXT_COMMANDS)}, users=${Object.keys(state.db.users || {}).length}`, 'info');
+
+    res.write(`event: init\ndata: ${JSON.stringify({
+      status: snapshot,
+      config: CONFIG,
+      logs: state.logs,
+      users: state.db.users,
+      widgetStyle: state.db.widgetStyle || '',
+      obsSources: state.db.obsSources || {}
+    })}\n\n`);
+
+    req.on('close', () => state.adminClients.delete(res));
+  });
+
+  // SSE поток виджета чата OBS
+  app.get('/api/chat-stream', (req, res) => {
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.flushHeaders();
+
+    state.chatClients.add(res);
+    res.write(`event: config\ndata: ${JSON.stringify({
+      hideMs: Number(CONFIG.CHAT_MESSAGE_HIDE_MS ?? 15000)
+    })}\n\n`);
+
+    req.on('close', () => state.chatClients.delete(res));
+  });
+
+  // SSE поток виджета лайков
+  app.get('/api/likes-stream', (req, res) => {
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.flushHeaders();
+
+    state.likeClients.add(res);
+    res.write(`data: ${JSON.stringify({ likes: state.db.likes })}\n\n`);
+    req.on('close', () => state.likeClients.delete(res));
+  });
+
+  // SSE поток данных виджета (лайки + раздачи)
+  state.widgetClients = new Set();
+  app.get('/events', (req, res) => {
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.flushHeaders();
+
+    state.widgetClients.add(res);
+    
+    function sendSnapshot() {
+      const gw = state.giveaway;
+      const data = {
+        likes: state.db.likes,
+        giveawayActive: gw.active,
+        giveawayTrigger: CONFIG.GIVEAWAY_TRIGGER,
+        giveawayReward: gw.prize,
+        currencyName: CONFIG.CURRENCY_NAME,
+        claimedCount: gw.participants?.size || 0
+      };
+      res.write(`data: ${JSON.stringify(data)}\n\n`);
+    }
+    
+    sendSnapshot();
+    req.on('close', () => state.widgetClients.delete(res));
+  });
+
+  // Получение настроек
+  app.get('/api/config', (req, res) => {
+    // Синхронизируем CONFIG с state.db перед ответом
+    const syncKeys = ['SOUND_PRICE', 'VIP_SOUND_PRICE', 'MOD_SOUND_PRICE', 'COINS_PER_MESSAGE', 'CURRENCY_NAME',
+      'TEST_MODE', 'WEB_PORT', 'OBS_URL', 'OBS_PASSWORD', 'MANUAL_VIDEO_ID', 'STREAMER_CHANNEL_ID',
+      'CHAT_MESSAGE_HIDE_MS', 'CLIENT_ID', 'CLIENT_SECRET', 'REDIRECT_URI',
+      'STREAMER_REFRESH_TOKEN', 'BOT_REFRESH_TOKEN',
+      'SOUND_COMMANDS', 'MOD_SOUND_COMMANDS', 'VIP_SOUND_COMMANDS',
+      'LIKE_SOUND_STEP', 'LIKE_SOUND_FILE', 'LIKE_MILESTONE_STEP',
+      'GIVEAWAY_TRIGGER', 'GIVEAWAY_SOUND_FILE', 'GIVEAWAY_END_SOUND_FILE',
+      'LIKE_MULTIPLIER', 'GIVEAWAY_DURATION_MS', 'LIKE_CHECK_INTERVAL_MS',
+      'POST_INTERVAL_MS', 'INACTIVITY_LIMIT_MS', 'COMMAND_COOLDOWN_MS',
+      'TEXT_COMMANDS', 'LINKS', 'OBS_SOURCES', 'OBS_AUTO_ADD_SOURCES', 'OBS_SCENES'];
+    for (const key of syncKeys) {
+      if (state.db[key] !== undefined) {
+        CONFIG[key] = state.db[key];
+      }
+    }
+    res.json({
+      config: CONFIG,
+      widgetStyle: state.db.widgetStyle || '',
+      obsSources: state.db.obsSources || {},
+      users: state.db.users || {},
+      logs: state.logs || []
+    });
+  });
+
+  // Обновление настроек
+  app.post('/api/config', (req, res) => {
+    const updates = req.body || {};
+    
+    // Merge obsSources from updates
+    if (updates.obsSources) {
+      const existing = state.db.obsSources || {};
+      for (const key of Object.keys(updates.obsSources)) {
+        existing[key] = { ...existing[key], ...updates.obsSources[key] };
+      }
+      state.db.obsSources = existing;
+      updates.obsSources = existing;
+      saveDb();
+    }
+    
+    updateConfig(updates);
+    
+    // Синхронизируем CONFIG и state.config с обновлениями
+    for (const key of Object.keys(updates)) {
+      CONFIG[key] = updates[key];
+      state.config[key] = updates[key];
+    }
+    
+    if (updates.CHAT_MESSAGE_HIDE_MS !== undefined) {
+      broadcastChat('config', { hideMs: Number(updates.CHAT_MESSAGE_HIDE_MS ?? 15000) });
+    }
+    respond(res, { ok: true, config: CONFIG }, 'Настройки сохранены в db.json');
+    broadcastAdmin('status', getStatusSnapshot());
+    broadcastAdmin('users', state.db.users);
+    broadcastAdmin('config', CONFIG);
+  });
+
+  // Симуляция сообщения из чата
+  app.post('/api/simulate/message', (req, res) => {
+    const { author = 'TestUser', text = 'Привет!', isMod = false, isOwner = false } = req.body || {};
+    handleIncomingMessage({ userId: `sim_${author}`, author, text, isMod, isOwner });
+    respond(res, { ok: true }, 'Симуляция сообщения', 'info');
+  });
+
+  // Симуляция лайков
+  app.post('/api/simulate/likes', (req, res) => {
+    const count = Number(req.body?.likes ?? (state.db.likes + 10));
+    handleLikeUpdate(count);
+    respond(res, { ok: true, likes: state.db.likes }, 'Симуляция лайков', 'info');
+  });
+
+  // Ручной запуск звука по команде
+  app.post('/api/sound/play', (req, res) => {
+    const { cmd } = req.body || {};
+    const file = CONFIG.SOUND_COMMANDS?.[cmd] || CONFIG.MOD_SOUND_COMMANDS?.[cmd];
+    if (file) playSoundInOBS(file);
+    respond(res, { ok: true }, `Тест звука: ${cmd}`, 'info');
+  });
+
+  // Ручной запуск звука по пути к файлу
+  app.post('/api/sound/play-file', (req, res) => {
+    const { file } = req.body || {};
+    if (file) playSoundInOBS(file);
+    respond(res, { ok: true }, 'Тест звука по файлу', 'info');
+  });
+
+  // Воспроизведение звука события (giveaway_start, giveaway_end, like_sound)
+  app.post('/api/sound/play-event', (req, res) => {
+    const { eventKey } = req.body || {};
+    const eventSounds = {
+      giveaway_start: state.config.GIVEAWAY_SOUND_FILE,
+      giveaway_end: state.config.GIVEAWAY_END_SOUND_FILE,
+      like_sound: state.config.LIKE_SOUND_FILE
+    };
+    const file = eventSounds[eventKey];
+    if (file) {
+      // giveaway_start и giveaway_end — приоритетные (прерывают текущий звук)
+      const isPriority = (eventKey === 'giveaway_start' || eventKey === 'giveaway_end');
+      enqueueSound(file, `Событие: ${eventKey}`, isPriority);
+    }
+    respond(res, { ok: true }, `Тест звука события: ${eventKey}`, 'info');
+  });
+
+  // Управление раздачей
+  app.post('/api/giveaway/start', (req, res) => {
+    const { prize } = req.body || {};
+    startGiveaway(prize || 10, 60000);
+    respond(res, { ok: true }, 'Раздача запущена вручную', 'success');
+  });
+
+  app.post('/api/giveaway/stop', (req, res) => {
+    finishGiveaway();
+    respond(res, { ok: true }, 'Раздача остановлена вручную', 'info');
+  });
+
+  // Очистка виджета чата в OBS
+  app.post('/api/chat/clear', (req, res) => {
+    broadcastChat('clear', {});
+    respond(res, { ok: true }, 'Экран виджета чата OBS очищен.');
+  });
+
+  // === Управление пользователями ===
+
+  // Получить всех пользователей
+  app.get('/api/users', (req, res) => {
+    res.json({ users: state.db.users });
+  });
+
+  // Изменение баланса пользователя
+  app.post('/api/users/coins', (req, res) => {
+    const { userId, name, delta = 0 } = req.body || {};
+    const u = getOrCreateUser(userId || `sim_${name}`, name || userId);
+    u.isTestUser = true;
+    u.coins = Math.max(0, u.coins + Number(delta));
+    saveDb();
+    broadcastAdmin('users', state.db.users);
+    respond(res, { ok: true, users: state.db.users }, `Баланс ${name}: +${delta}`, 'info');
+  });
+
+  // Установить точное количество баллов
+  app.post('/api/users/set-coins', (req, res) => {
+    const { userId, name, coins = 0 } = req.body || {};
+    const u = getOrCreateUser(userId || `sim_${name}`, name || userId);
+    u.isTestUser = true;
+    u.coins = Math.max(0, Number(coins));
+    saveDb();
+    broadcastAdmin('users', state.db.users);
+    respond(res, { ok: true, users: state.db.users }, `Баланс ${name}: ${coins}`, 'info');
+  });
+
+  // Изменение ролей пользователя
+  app.post('/api/users/set-role', (req, res) => {
+    const { userId, name, isMod, isOwner, isVip } = req.body || {};
+    const u = getOrCreateUser(userId || `sim_${name}`, name || userId);
+    u.isTestUser = true;
+    if (isMod !== undefined) u.isMod = !!isMod;
+    if (isOwner !== undefined) u.isOwner = !!isOwner;
+    if (isVip !== undefined) u.isVip = !!isVip;
+    saveDb();
+    broadcastAdmin('users', state.db.users);
+    respond(res, { ok: true, users: state.db.users }, `Роли ${name} обновлены`, 'info');
+  });
+
+  // Удаление пользователя
+  app.post('/api/users/delete', (req, res) => {
+    const { userId } = req.body || {};
+    if (userId && state.db.users[userId]) {
+      const name = state.db.users[userId].name;
+      delete state.db.users[userId];
+      saveDb();
+      addLog(`Пользователь "${name}" удалён`, 'info');
+      broadcastAdmin('status', getStatusSnapshot());
+      broadcastAdmin('users', state.db.users);
+    }
+    respond(res, { ok: true, users: state.db.users }, 'Пользователь удалён');
+  });
+
+  // === Управление командами ===
+
+  /** Сохранить CONFIG в state.db и на диск */
+  function saveConfigFile() {
+    const keys = Object.keys(CONFIG);
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      if (k !== 'WIDGET_FILE' && k !== 'OBS_SOURCES' && CONFIG[k] !== undefined) {
+        state.db[k] = CONFIG[k];
+      }
+    }
+    saveDb();
+  }
+
+  // Добавить звуковую команду
+  app.post('/api/commands/sound/add', (req, res) => {
+    const { cmd, file } = req.body || {};
+    if (cmd && file) {
+      CONFIG.SOUND_COMMANDS[cmd] = escapePath(file);
+      state.db.SOUND_COMMANDS[cmd] = escapePath(file);
+      saveDb();
+      broadcastAdmin('status', getStatusSnapshot());
+      broadcastAdmin('config', CONFIG);
+    }
+    respond(res, { ok: true, config: CONFIG }, `Звуковая команда добавлена: ${cmd}`, 'success');
+  });
+
+  // Удалить звуковую команду
+  app.post('/api/commands/sound/delete', (req, res) => {
+    const { cmd } = req.body || {};
+    if (cmd && CONFIG.SOUND_COMMANDS[cmd]) {
+      delete CONFIG.SOUND_COMMANDS[cmd];
+      if (state.db.SOUND_COMMANDS) delete state.db.SOUND_COMMANDS[cmd];
+      saveDb();
+      broadcastAdmin('status', getStatusSnapshot());
+      broadcastAdmin('config', CONFIG);
+    }
+    respond(res, { ok: true, config: CONFIG }, `Звуковая команда удалена: ${cmd}`);
+  });
+
+  // Добавить текстовую команду
+  app.post('/api/commands/text/add', (req, res) => {
+    const { cmd, text } = req.body || {};
+    if (cmd && text) {
+      CONFIG.TEXT_COMMANDS[cmd] = text;
+      state.db.TEXT_COMMANDS[cmd] = text;
+      saveDb();
+      broadcastAdmin('status', getStatusSnapshot());
+      broadcastAdmin('config', CONFIG);
+    }
+    respond(res, { ok: true, config: CONFIG }, `Текстовая команда добавлена: ${cmd}`, 'success');
+  });
+
+  // Удалить текстовую команду
+  app.post('/api/commands/text/delete', (req, res) => {
+    const { cmd } = req.body || {};
+    if (cmd && CONFIG.TEXT_COMMANDS[cmd]) {
+      delete CONFIG.TEXT_COMMANDS[cmd];
+      if (state.db.TEXT_COMMANDS) delete state.db.TEXT_COMMANDS[cmd];
+      saveDb();
+      broadcastAdmin('status', getStatusSnapshot());
+      broadcastAdmin('config', CONFIG);
+    }
+    respond(res, { ok: true, config: CONFIG }, `Текстовая команда удалена: ${cmd}`);
+  });
+
+  // Обновить цену звука
+  app.post('/api/commands/set-price', (req, res) => {
+    const { price } = req.body || {};
+    if (price !== undefined) {
+      CONFIG.SOUND_PRICE = Number(price);
+      state.db.SOUND_PRICE = Number(price);
+      saveDb();
+      broadcastAdmin('status', getStatusSnapshot());
+      broadcastAdmin('config', CONFIG);
+    }
+    respond(res, { ok: true, config: CONFIG }, `Цена звука изменена на: ${price}`, 'info');
+  });
+
+  // Добавить VIP звуковую команду
+  app.post('/api/commands/vip-sound/add', (req, res) => {
+    const { cmd, file } = req.body || {};
+    if (cmd && file) {
+      if (!state.db.VIP_SOUND_COMMANDS) state.db.VIP_SOUND_COMMANDS = {};
+      state.db.VIP_SOUND_COMMANDS[cmd] = escapePath(file);
+      if (!CONFIG.VIP_SOUND_COMMANDS) CONFIG.VIP_SOUND_COMMANDS = {};
+      CONFIG.VIP_SOUND_COMMANDS[cmd] = escapePath(file);
+      saveDb();
+      broadcastAdmin('status', getStatusSnapshot());
+      broadcastAdmin('config', CONFIG);
+    }
+    respond(res, { ok: true, config: CONFIG }, `VIP-команда добавлена: ${cmd}`, 'success');
+  });
+
+  // Удалить VIP звуковую команду
+  app.post('/api/commands/vip-sound/delete', (req, res) => {
+    const { cmd } = req.body || {};
+    if (cmd && state.db.VIP_SOUND_COMMANDS && state.db.VIP_SOUND_COMMANDS[cmd]) {
+      delete state.db.VIP_SOUND_COMMANDS[cmd];
+      if (CONFIG.VIP_SOUND_COMMANDS) delete CONFIG.VIP_SOUND_COMMANDS[cmd];
+      saveDb();
+      broadcastAdmin('status', getStatusSnapshot());
+      broadcastAdmin('config', CONFIG);
+    }
+    respond(res, { ok: true, config: CONFIG }, `VIP-команда удалена: ${cmd}`);
+  });
+
+  // Добавить MOD звуковую команду
+  app.post('/api/commands/mod-sound/add', (req, res) => {
+    const { cmd, file } = req.body || {};
+    if (cmd && file) {
+      if (!state.db.MOD_SOUND_COMMANDS) state.db.MOD_SOUND_COMMANDS = {};
+      state.db.MOD_SOUND_COMMANDS[cmd] = escapePath(file);
+      if (!CONFIG.MOD_SOUND_COMMANDS) CONFIG.MOD_SOUND_COMMANDS = {};
+      CONFIG.MOD_SOUND_COMMANDS[cmd] = escapePath(file);
+      saveDb();
+      broadcastAdmin('status', getStatusSnapshot());
+      broadcastAdmin('config', CONFIG);
+    }
+    respond(res, { ok: true, config: CONFIG }, `MOD-команда добавлена: ${cmd}`, 'success');
+  });
+
+  // Удалить MOD звуковую команду
+  app.post('/api/commands/mod-sound/delete', (req, res) => {
+    const { cmd } = req.body || {};
+    if (cmd && state.db.MOD_SOUND_COMMANDS && state.db.MOD_SOUND_COMMANDS[cmd]) {
+      delete state.db.MOD_SOUND_COMMANDS[cmd];
+      if (CONFIG.MOD_SOUND_COMMANDS) delete CONFIG.MOD_SOUND_COMMANDS[cmd];
+      saveDb();
+      broadcastAdmin('status', getStatusSnapshot());
+      broadcastAdmin('config', CONFIG);
+    }
+    respond(res, { ok: true, config: CONFIG }, `MOD-команда удалена: ${cmd}`);
+  });
+
+  // === Управление стилями виджета лайков ===
+
+  // Получить список стилей
+  app.get('/api/likes/styles', (req, res) => {
+    const stylesDir = path.join(__dirname, 'app.nw', 'widgets');
+    try {
+      const files = fs.readdirSync(stylesDir)
+        .filter(f => f.match(/^\d{2}_.+_minimal\.html$/) || f.match(/^\d{2}_.+_classic\.html$/))
+        .map(f => {
+          // Извлекаем имя_стиля_режим из 01_gothic_minimal.html
+          const match = f.match(/^\d{2}_(.+)_(minimal|classic)\.html$/);
+          return match ? match[1] + '_' + match[2] : null;
+        })
+        .filter(Boolean)
+        .sort();
+      res.json({ styles: files });
+    } catch (err) {
+      res.json({ styles: [], error: err.message });
+    }
+  });
+
+  // Применить стиль
+  app.post('/api/likes/style', async (req, res) => {
+    const { style } = req.body || {};
+    if (!style) return res.status(400).json({ ok: false });
+
+    // style = "gothic_minimal" или "gothic_classic"
+    const parts = style.split('_');
+    const slug = parts.slice(0, -1).join('_');
+    const mode = parts[parts.length - 1];
+    
+    // Ищем файл: 01_gothic_minimal.html
+    const files = fs.readdirSync(path.join(__dirname, 'app.nw', 'widgets'));
+    const matchingFile = files.find(f => f.match(new RegExp(`^\\d{2}_${slug}_${mode}\\.html$`)));
+    
+    if (!matchingFile) {
+      return res.status(404).json({ ok: false, error: 'Стиль не найден' });
+    }
+
+    CONFIG.WIDGET_FILE = path.join(__dirname, 'app.nw', 'widgets', matchingFile);
+    addLog(`Стиль виджета изменён на: ${style}`, 'success');
+
+    // Сохраняем стиль в базу
+    state.db.widgetStyle = style;
+    updateConfig({ widgetStyle: style });
+
+    // Обновляем OBS widget URL
+    broadcastAdmin('status', getStatusSnapshot());
+
+    // Перезагружаем виджет в OBS
+    try {
+      await restartSource('default', 'BotLikesWidget');
+    } catch (e) {
+      console.error('Ошибка перезагрузки виджета в OBS:', e.message);
+    }
+
+    respond(res, { ok: true, style, url: `http://localhost:${CONFIG.WEB_PORT}/likes` }, `Стиль применён: ${style}`, 'success');
+  });
+
+  // === Управление звуками событий ===
+
+  // Получить/сохранить звуки событий
+  app.post('/api/events/sounds', (req, res) => {
+    const { giveaway_start, giveaway_end, like_sound, like_step } = req.body || {};
+    if (giveaway_start !== undefined) CONFIG.GIVEAWAY_SOUND_FILE = escapePath(giveaway_start);
+    if (giveaway_end !== undefined) CONFIG.GIVEAWAY_END_SOUND_FILE = escapePath(giveaway_end);
+    if (like_sound !== undefined) CONFIG.LIKE_SOUND_FILE = escapePath(like_sound);
+    if (like_step !== undefined) CONFIG.LIKE_SOUND_STEP = Number(like_step);
+    saveConfigFile();
+    respond(res, { ok: true, config: CONFIG }, 'Звуки событий обновлены', 'success');
+    broadcastAdmin('status', getStatusSnapshot());
+    broadcastAdmin('users', state.db.users);
+  });
+
+  // === Получить ID текущего стрима стримера ===
+  app.get('/api/youtube/stream-id', async (req, res) => {
+    const refreshToken = CONFIG.STREAMER_REFRESH_TOKEN;
+    if (!refreshToken || refreshToken.length < 10) {
+      return res.json({ ok: false, error: 'Нет токена стримера' });
+    }
+
+    try {
+      const oauth2 = new google.auth.OAuth2(
+        CONFIG.CLIENT_ID,
+        CONFIG.CLIENT_SECRET,
+        CONFIG.REDIRECT_URI
+      );
+      oauth2.setCredentials({ refresh_token: refreshToken });
+      const yt = google.youtube({ version: 'v3', auth: oauth2 });
+
+      // Получаем активную трансляцию стримера
+      const { data } = await yt.liveStreams.list({
+        part: ['snippet'],
+        mine: true,
+        statusFilter: ['active']
+      });
+
+      if (!data.items || data.items.length === 0) {
+        return res.json({ ok: false, error: 'Нет активного стрима' });
+      }
+
+      const stream = data.items[0];
+      const videoId = stream.id;
+      addLog(`Получен ID стрима: ${videoId}`, 'success');
+      res.json({ ok: true, videoId });
+    } catch (err) {
+      addLog(`Ошибка получения ID стрима: ${err.message}`, 'error');
+      res.json({ ok: false, error: err.message });
+    }
+  });
+
+  // === Логирование ошибок из NW.js ===
+  app.post('/api/log/error', (req, res) => {
+    const { msg, url, line, col, stack } = req.body || {};
+    addLog(`NW.js Error: ${msg} at ${url}:${line}:${col}\n${stack || ''}`, 'error');
+    respond(res, { ok: true });
+  });
+
+  // === Управление режимами ===
+
+  // Переключение тестовый/боевой режим
+  app.post('/api/mode', async (req, res) => {
+    const { isLive } = req.body || {};
+    CONFIG.TEST_MODE = !isLive;
+    state.config.TEST_MODE = CONFIG.TEST_MODE;
+    updateConfig({ TEST_MODE: CONFIG.TEST_MODE });
+
+    if (isLive) {
+      addLog('Боевой режим — бот может отправлять сообщения', 'success');
+      // Автоматически назначаем стримера модератором
+      if (CONFIG.STREAMER_CHANNEL_ID) {
+        const streamer = getOrCreateUser(CONFIG.STREAMER_CHANNEL_ID, CONFIG.STREAMER_CHANNEL_ID, { isMod: true, isOwner: true });
+        streamer.isMod = true;
+        streamer.isOwner = true;
+        saveDb();
+        broadcastAdmin('users', state.db.users);
+        addLog(`Стример ${streamer.name} назначен модератором`, 'success');
+      }
+    } else {
+      addLog('Тестовый режим — бот только читает чат', 'info');
+    }
+
+    broadcastAdmin('status', getStatusSnapshot());
+    respond(res, { ok: true, config: CONFIG }, `Режим: ${isLive ? 'боевой' : 'тестовый'}`);
+  });
+
+  // === Управление OBS ===
+
+  // Сохранение настроек OBS
+  app.post('/api/obs/settings', (req, res) => {
+    const { OBS_URL, OBS_PASSWORD, OBS_AUTO_ADD_SOURCES, OBS_SCENES, OBS_SOURCES } = req.body || {};
+    const updates = {};
+    if (OBS_URL !== undefined) updates.OBS_URL = OBS_URL;
+    if (OBS_PASSWORD !== undefined && OBS_PASSWORD !== '') updates.OBS_PASSWORD = OBS_PASSWORD;
+    if (OBS_AUTO_ADD_SOURCES !== undefined) updates.OBS_AUTO_ADD_SOURCES = OBS_AUTO_ADD_SOURCES;
+    if (OBS_SCENES !== undefined) updates.OBS_SCENES = OBS_SCENES;
+    if (OBS_SOURCES !== undefined) {
+      updates.OBS_SOURCES = JSON.parse(JSON.stringify(OBS_SOURCES));
+      // Сохраняем источники в базу
+      state.db.obsSources = JSON.parse(JSON.stringify(OBS_SOURCES));
+      saveDb();
+    }
+    Object.assign(CONFIG, updates);
+    updateConfig(updates);
+    respond(res, { ok: true, config: CONFIG }, 'Настройки OBS сохранены');
+  });
+
+  // === Вспомогательные функции OBS ===
+
+  /** Убедиться что источник существует глобально */
+  async function ensureSourceExists(name, kind, settings) {
+    try {
+      const list = await getObsInstance().call('GetInputList');
+      const exists = (list['inputs'] || []).some(i => i.inputName === name);
+      if (exists) {
+        // Обновляем настройки если источник уже есть
+        addLog(`[ensureSourceExists] Обновляем "${name}"`, 'info');
+        await getObsInstance().call('SetInputSettings', { inputName: name, inputSettings: settings, update: true });
+        return;
+      }
+    } catch (e) {
+      addLog(`Проверка источника "${name}": ${e.message}`, 'warn');
+    }
+
+    // Создаём источник на первой сцене
+    const scenes = await getScenes();
+    if (scenes.length === 0) return;
+    try {
+      addLog(`[ensureSourceExists] Создаём "${name}" на "${scenes[0]}"`, 'info');
+      await getObsInstance().call('CreateInput', {
+        inputName: name,
+        inputKind: kind,
+        sceneName: scenes[0],
+        inputSettings: settings
+      });
+      addLog(`✓ Создан источник "${name}"`, 'success');
+    } catch (err) {
+      addLog(`✗ Создание "${name}": ${err.message}`, 'error');
+    }
+  }
+
+  /** Применить источники к OBS (создать + добавить/удалить со сцен) */
+  app.post('/api/obs/apply-sources', async (req, res) => {
+    try {
+      const { OBS_SOURCES } = req.body || {};
+      const sources = OBS_SOURCES || {};
+
+      addLog(`[apply-sources] Получено: ${JSON.stringify(sources).substring(0, 300)}`, 'info');
+
+      const scenes = await getScenes();
+      addLog(`[apply-sources] Сцены: [${scenes.join(', ')}]`, 'info');
+
+      if (scenes.length === 0) {
+        return respond(res, { ok: false, error: 'Нет сцен' }, 'Нет сцен в OBS', 'warn');
+      }
+
+      // 1. Сначала создаём/обновляем ВСЕ источники глобально
+      const webPort = CONFIG.WEB_PORT;
+      await ensureSourceExists('BotSound', 'ffmpeg_source', {
+        local_file: CONFIG.GIVEAWAY_SOUND_FILE || '',
+        close_when_inactive: 0,
+        restart_on_activate: 0,
+        monitoring_type: 1
+      });
+      await ensureSourceExists('BotLikesWidget', 'browser_source', {
+        url: `http://localhost:${webPort}/likes`,
+        width: sources.WIDGET_LIKES?.width || 400,
+        height: sources.WIDGET_LIKES?.height || 100,
+        shutdown_on_not_visible: 1
+      });
+      await ensureSourceExists('BotChatWidget', 'browser_source', {
+        url: `http://localhost:${webPort}/chat`,
+        width: sources.WIDGET_CHAT?.width || 800,
+        height: sources.WIDGET_CHAT?.height || 600,
+        shutdown_on_not_visible: 1
+      });
+
+      // 2. BotSound — добавляется автоматически при подключении (не трогаем здесь)
+
+      // 3. BotLikesWidget — только на выбранных сценах
+      let items;
+      if (sources.WIDGET_LIKES) {
+        const wName = 'BotLikesWidget';
+        const targetScenes = sources.WIDGET_LIKES.scenes || scenes; // Если не выбрано — на все
+        addLog(`[apply-sources] WIDGET_LIKES.targetScenes: [${targetScenes.join(', ')}]`, 'info');
+
+        // Добавляем на выбранные
+        for (const sceneName of targetScenes) {
+          const trimmedTarget = sceneName.trim();
+          const match = scenes.find(s => s.trim() === trimmedTarget);
+          if (!match) {
+            addLog(`[apply-sources] Пропускаем "${trimmedTarget}" — не найдена в сценах OBS`, 'warn');
+            continue;
+          }
+          items = await getSceneSources(match);
+          const hasWidget = items.some(s => s.name === wName);
+          addLog(`[apply-sources] ${match}: hasWidget=${hasWidget}`, 'info');
+          if (!hasWidget) {
+            try {
+              await getObsInstance().call('CreateSceneItem', { sceneName: match, sourceName: wName });
+              addLog(`✓ "${wName}" добавлен на "${match}"`, 'success');
+            } catch (err) {
+              addLog(`✗ "${wName}": ${err.message}`, 'error');
+            }
+          }
+        }
+
+        // Удаляем с остальных
+        for (const sceneName of scenes) {
+          const trimmedScene = sceneName.trim();
+          const isInTarget = targetScenes.some(t => t.trim() === trimmedScene);
+          if (isInTarget) continue;
+          addLog(`[apply-sources] Удаляем ${wName} с "${sceneName}"`, 'info');
+          items = await getSceneSources(sceneName);
+          for (const item of items) {
+            if (item.name === wName) {
+              try {
+                await getObsInstance().call('RemoveSceneItem', { sceneName: sceneName, sceneItemId: item.id });
+                addLog(`✗ "${item.name}" удалён с "${sceneName}"`, 'warn');
+              } catch (err) {
+                addLog(`✗ Удалить "${item.name}": ${err.message}`, 'error');
+              }
+            }
+          }
+        }
+      } else {
+        // Удаляем со всех сцен
+        for (const sceneName of scenes) {
+          items = await getSceneSources(sceneName);
+          for (const item of items) {
+            if (item.name === 'BotLikesWidget') {
+              try {
+                await getObsInstance().call('RemoveSceneItem', { sceneName: sceneName, sceneItemId: item.id });
+                addLog(`✗ "${item.name}" удалён с "${sceneName}"`, 'warn');
+              } catch (err) {
+                addLog(`✗ Удалить "${item.name}": ${err.message}`, 'error');
+              }
+            }
+          }
+        }
+      }
+
+      // 4. BotChatWidget — только на выбранных сценах
+      if (sources.WIDGET_CHAT) {
+        const cName = 'BotChatWidget';
+        const targetScenes = sources.WIDGET_CHAT.scenes || scenes;
+        addLog(`[apply-sources] WIDGET_CHAT.targetScenes: [${targetScenes.join(', ')}]`, 'info');
+
+        // Добавляем на выбранные
+        for (const sceneName of targetScenes) {
+          const trimmedTarget = sceneName.trim();
+          const match = scenes.find(s => s.trim() === trimmedTarget);
+          if (!match) {
+            addLog(`[apply-sources] Пропускаем "${trimmedTarget}" — не найдена в сценах OBS`, 'warn');
+            continue;
+          }
+          items = await getSceneSources(match);
+          const hasWidget = items.some(s => s.name === cName);
+          addLog(`[apply-sources] ${match}: hasChatWidget=${hasWidget}`, 'info');
+          if (!hasWidget) {
+            try {
+              await getObsInstance().call('CreateSceneItem', { sceneName: match, sourceName: cName });
+              addLog(`✓ "${cName}" добавлен на "${match}"`, 'success');
+            } catch (err) {
+              addLog(`✗ "${cName}": ${err.message}`, 'error');
+            }
+          }
+        }
+
+        // Удаляем с остальных
+        for (const sceneName of scenes) {
+          const trimmedScene = sceneName.trim();
+          const isInTarget = targetScenes.some(t => t.trim() === trimmedScene);
+          if (isInTarget) continue;
+          addLog(`[apply-sources] Удаляем ${cName} с "${sceneName}"`, 'info');
+          items = await getSceneSources(sceneName);
+          for (const item of items) {
+            if (item.name === cName) {
+              try {
+                await getObsInstance().call('RemoveSceneItem', { sceneName: sceneName, sceneItemId: item.id });
+                addLog(`✗ "${item.name}" удалён с "${sceneName}"`, 'warn');
+              } catch (err) {
+                addLog(`✗ Удалить "${item.name}": ${err.message}`, 'error');
+              }
+            }
+          }
+        }
+      } else {
+        // Удаляем со всех сцен
+        for (const sceneName of scenes) {
+          items = await getSceneSources(sceneName);
+          for (const item of items) {
+            if (item.name === 'BotChatWidget') {
+              try {
+                await getObsInstance().call('RemoveSceneItem', { sceneName: sceneName, sceneItemId: item.id });
+                addLog(`✗ "${item.name}" удалён с "${sceneName}"`, 'warn');
+              } catch (err) {
+                addLog(`✗ Удалить "${item.name}": ${err.message}`, 'error');
+              }
+            }
+          }
+        }
+      }
+
+      addLog('Источники применены к OBS', 'success');
+      respond(res, { ok: true }, 'Источники применены');
+    } catch (err) {
+      addLog(`[apply-sources] Критическая ошибка: ${err.message}`, 'error');
+      respond(res, { ok: false, error: err.message }, 'Ошибка применения источников', 'error');
+    }
+  });
+  // === Управление OBS ===
+
+  // Получить список сцен
+  app.get('/api/obs/scenes', async (req, res) => {
+    const scenes = await getScenes();
+    respond(res, { scenes }, 'Получен список сцен');
+  });
+
+  // Получить статус источников в сцене
+  app.get('/api/obs/status', async (req, res) => {
+    const scenes = await getScenes();
+    const result = {};
+    for (const scene of scenes) {
+      result[scene] = await getSceneStatus(scene);
+    }
+    respond(res, { scenes: result, status: getStatusSnapshot() }, 'Получен статус OBS');
+  });
+
+  // Перезагрузить источник
+  app.post('/api/obs/restart', async (req, res) => {
+    const { sceneName, sourceName } = req.body || {};
+    const ok = await restartSource(sceneName || 'default', sourceName);
+    respond(res, { ok }, `Источник перезагружен: ${sourceName}`);
+  });
+
+  // Перезагрузить все источники
+  app.post('/api/obs/restart-all', async (req, res) => {
+    const sources = CONFIG.OBS_SOURCES || {};
+    const sceneName = req.body?.sceneName || 'default';
+    let ok = true;
+    for (const key of ['WIDGET_LIKES', 'WIDGET_CHAT']) {
+      if (sources[key]) {
+        const res2 = await restartSource(sceneName, sources[key].name);
+        if (!res2) ok = false;
+      }
+    }
+    respond(res, { ok }, `Все источники перезагружены`);
+  });
+
+  // === Шатдаун сервера ===
+  app.post('/api/shutdown', (req, res) => {
+    respond(res, { ok: true }, 'Остановка сервера...');
+    addLog('=== SHUTDOWN ENDPOINT CALLED ===', 'warn');
+    addLog(`Request from: ${req.ip}`, 'warn');
+    // Отправляем всем SSE клиентам событие shutdown
+    const payload = 'event: shutdown\ndata: {"reason":"server_stop"}\n\n';
+    for (let i = 0; i < state.adminClients.length; i++) {
+      try { state.adminClients[i].write(payload); } catch(e) {}
+    }
+    setTimeout(() => {
+      addLog('Сервер остановлен', 'warn');
+      process.exit(0);
+    }, 500);
+  });
+
+  // === Heartbeat: отслеживание активности NW.js окна ===
+  let lastHeartbeat = Date.now();
+  app.post('/api/heartbeat', (req, res) => {
+    lastHeartbeat = Date.now();
+    addLog('[HEARTBEAT] Received from ' + req.ip, 'success');
+    respond(res, { ok: true });
+  });
+  
+  // Логирование всех запросов к /api/
+  app.use('/api', (req, res, next) => {
+    addLog(`[API] ${req.method} ${req.url} from ${req.ip}`, 'info');
+    next();
+  });
+
+  // Проверка heartbeat каждые 15 сек (пропускаем если SERVER_ONLY)
+  const serverOnly = process.env.SERVER_ONLY === '1';
+  if (!serverOnly) {
+    setInterval(function() {
+      const diff = Date.now() - lastHeartbeat;
+      if (diff > 180000) {
+        addLog('=== HEARTBEAT TIMEOUT TRIGGERED ===', 'warn');
+        addLog(`Last heartbeat: ${diff}ms ago`, 'warn');
+        addLog('NW.js окно не отвечает более 3 мин — сервер остановлен', 'warn');
+        // Отправляем shutdown событие перед остановкой
+        const payload = 'event: shutdown\ndata: {"reason":"heartbeat_timeout"}\n\n';
+        for (let i = 0; i < state.adminClients.length; i++) {
+          try { state.adminClients[i].write(payload); } catch(e) {}
+        }
+        setTimeout(() => {
+          process.exit(0);
+        }, 500);
+      }
+    }, 15000);
+  }
+
+  // === OAuth авторизация YouTube ===
+  const YOUTUBE_SCOPES = [
+    'https://www.googleapis.com/auth/youtube.readonly',
+    'https://www.googleapis.com/auth/youtube.force-ssl'
+  ].join(' ');
+
+  // Храним pending state для CSRF protection
+  const oauthPending = {};
+
+  app.get('/api/youtube/oauth/:type', (req, res) => {
+    const { type } = req.params;
+    if (!['streamer', 'bot'].includes(type)) {
+      return res.status(400).json({ ok: false, error: 'Неверный тип авторизации' });
+    }
+
+    const oauth2 = new google.auth.OAuth2(
+      CONFIG.CLIENT_ID,
+      CONFIG.CLIENT_SECRET,
+      CONFIG.REDIRECT_URI
+    );
+
+    const state = crypto.randomUUID();
+    oauthPending[state] = { type, createdAt: Date.now() };
+
+    const url = oauth2.generateAuthUrl({
+      access_type: 'offline',
+      prompt: 'consent',
+      scope: YOUTUBE_SCOPES,
+      state
+    });
+
+    res.json({ ok: true, authUrl: url, state });
+  });
+
+  app.get('/api/youtube/profile/:type', async (req, res) => {
+    const { type } = req.params;
+    const tokenKey = type === 'streamer' ? 'STREAMER_REFRESH_TOKEN' : 'BOT_REFRESH_TOKEN';
+    const refreshToken = CONFIG[tokenKey];
+
+    if (!refreshToken || refreshToken.length < 10) {
+      return res.json({ ok: false, error: 'Нет токена' });
+    }
+
+    try {
+      const oauth2 = new google.auth.OAuth2(
+        CONFIG.CLIENT_ID,
+        CONFIG.CLIENT_SECRET,
+        CONFIG.REDIRECT_URI
+      );
+      oauth2.setCredentials({ refresh_token: refreshToken });
+
+      // google-auth-library сам обновит access_token при первом запросе
+      const youtube = google.youtube({ version: 'v3', auth: oauth2 });
+      const { data } = await youtube.channels.list({
+        part: ['snippet', 'contentDetails'],
+        mine: true
+      });
+
+      if (!data.items || data.items.length === 0) {
+        return res.json({ ok: false, error: 'Канал не найден' });
+      }
+
+      const channel = data.items[0];
+      return res.json({
+        ok: true,
+        displayName: channel.snippet.title,
+        thumbnails: channel.snippet.thumbnails,
+        channelId: channel.id,
+        customUrl: channel.snippet.customUrl
+      });
+    } catch (err) {
+      addLog(`Ошибка получения профиля ${type}: ${err.message}`, 'error');
+      res.json({ ok: false, error: err.message });
+    }
+  });
+
+  app.get('/api/youtube/callback', async (req, res) => {
+    const { code, state } = req.query;
+
+    if (!code || !state) {
+      return res.send(`<html><body style="background:#0b0d12;color:#fff;font-family:sans-serif;text-align:center;padding:40px;"><h2>❌ Ошибка авторизации</h2><p>Не получен code или state</p></body></html>`);
+    }
+
+    const pending = oauthPending[state];
+    if (!pending) {
+      return res.send(`<html><body style="background:#0b0d12;color:#fff;font-family:sans-serif;text-align:center;padding:40px;"><h2>❌ Ошибка авторизации</h2><p>State истек или недействителен</p></body></html>`);
+    }
+
+    // Проверяем, что state не старше 10 минут
+    if (Date.now() - pending.createdAt > 600000) {
+      delete oauthPending[state];
+      return res.send(`<html><body style="background:#0b0d12;color:#fff;font-family:sans-serif;text-align:center;padding:40px;"><h2>❌ Ошибка авторизации</h2><p>State истек</p></body></html>`);
+    }
+
+    try {
+      const oauth2 = new google.auth.OAuth2(
+        CONFIG.CLIENT_ID,
+        CONFIG.CLIENT_SECRET,
+        CONFIG.REDIRECT_URI
+      );
+
+      const { tokens } = await oauth2.getToken({ code });
+      oauth2.setCredentials(tokens);
+
+      // Сохраняем refresh_token
+      const refreshToken = tokens.refresh_token;
+      if (!refreshToken) {
+        return res.send(`<html><body style="background:#0b0d12;color:#fff;font-family:sans-serif;text-align:center;padding:40px;"><h2>❌ Ошибка</h2><p>Нет refresh_token</p></body></html>`);
+      }
+
+      const configKey = pending.type === 'streamer' ? 'STREAMER_REFRESH_TOKEN' : 'BOT_REFRESH_TOKEN';
+      CONFIG[configKey] = refreshToken;
+      updateConfig({ [configKey]: refreshToken });
+
+      addLog(`Токен ${pending.type === 'streamer' ? 'стримера' : 'бота'} сохранен`, 'success');
+
+      // Перезапускаем YouTube если нужно
+      if (state.ytConnected) {
+        await stopYouTube();
+        await initYouTube(CONFIG);
+      }
+
+      // Успех — показываем страницу без window.close()
+      return res.send(`<html><body style="background:#0b0d12;color:#fff;font-family:sans-serif;text-align:center;padding:40px;"><h2>✅ Авторизация успешна!</h2><p>Можете закрыть эту вкладку</p></body></html>`);
+    } catch (err) {
+    addLog(`Ошибка OAuth callback: ${err.message}`, 'error');
+    return res.send(`<html><body style="background:#0b0d12;color:#fff;font-family:sans-serif;text-align:center;padding:40px;"><h2>❌ Ошибка</h2><p>${err.message}</p></body></html>`);
+    }
+  });
+
+  app.post('/api/youtube/save-tokens', (req, res) => {
+    const { type, refreshToken } = req.body;
+    if (!type || !refreshToken) {
+      return res.status(400).json({ ok: false, error: 'Необходимо type и refreshToken' });
+    }
+    addLog(`Токен ${type === 'streamer' ? 'стримера' : 'бота'} подтвержден`, 'success');
+    res.json({ ok: true });
+  });
+
+  // === Открыть URL в браузере ===
+  app.post('/api/youtube/open-url', async (req, res) => {
+    const { url } = req.body;
+    if (!url) return res.status(400).json({ ok: false, error: 'Нет URL' });
+    try {
+      const open = (await import('open')).default;
+      await open(url);
+      res.json({ ok: true });
+    } catch (e) {
+      res.status(500).json({ ok: false, error: e.message });
+    }
+  });
+
+  // === Деавторизация YouTube ===
+  app.post('/api/youtube/revoke/:type', (req, res) => {
+    const { type } = req.params;
+    if (!['streamer', 'bot'].includes(type)) {
+      return res.status(400).json({ ok: false, error: 'Неверный тип' });
+    }
+    const configKey = type === 'streamer' ? 'STREAMER_REFRESH_TOKEN' : 'BOT_REFRESH_TOKEN';
+    CONFIG[configKey] = '';
+    updateConfig({ [configKey]: '' });
+    addLog(`Токен ${type === 'streamer' ? 'стримера' : 'бота'} удалён`, 'warn');
+    res.json({ ok: true });
+  });
+
+  return new Promise((resolve) => {
+    app.listen(CONFIG.WEB_PORT, () => {
+      addLog(`Веб-сервер запущен: http://localhost:${CONFIG.WEB_PORT}/admin`, 'success');
+      addLog(`Виджет чата OBS: http://localhost:${CONFIG.WEB_PORT}/chat`, 'info');
+      addLog(`Виджет лайков OBS: http://localhost:${CONFIG.WEB_PORT}/likes`, 'info');
+      resolve();
+    });
+  });
+}

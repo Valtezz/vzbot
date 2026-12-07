@@ -1,0 +1,266 @@
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { state } from './state.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const DB_PATH = path.join(__dirname, 'db.json');
+
+// === Значения по умолчанию ===
+const DEFAULTS = {
+  TEST_MODE: true,
+  AUTO_OPEN_ADMIN: true,
+  WEB_PORT: 3456,
+  OBS_URL: 'ws://localhost:4455',
+  OBS_PASSWORD: '',
+  MANUAL_VIDEO_ID: '',
+  STREAMER_CHANNEL_ID: '',
+  CHAT_MESSAGE_HIDE_MS: 15000,
+  CLIENT_ID: '',
+  CLIENT_SECRET: '',
+  REDIRECT_URI: 'http://localhost:3456/api/youtube/callback',
+  STREAMER_REFRESH_TOKEN: '',
+  BOT_REFRESH_TOKEN: '',
+  CURRENCY_NAME: 'коины',
+  COINS_PER_MESSAGE: 1,
+  SOUND_PRICE: 10,
+  VIP_SOUND_PRICE: 20,
+  MOD_SOUND_PRICE: 15,
+  SOUND_COMMANDS: {},
+  MOD_SOUND_COMMANDS: {},
+  VIP_SOUND_COMMANDS: {},
+  LIKE_SOUND_STEP: 10,
+  LIKE_SOUND_FILE: '',
+  LIKE_MILESTONE_STEP: 100,
+  GIVEAWAY_TRIGGER: '+',
+  GIVEAWAY_SOUND_FILE: '',
+  GIVEAWAY_END_SOUND_FILE: '',
+  LIKE_MULTIPLIER: 10,
+  GIVEAWAY_DURATION_MS: 60000,
+  LIKE_CHECK_INTERVAL_MS: 15000,
+  POST_INTERVAL_MS: 180000,
+  INACTIVITY_LIMIT_MS: 240000,
+  COMMAND_COOLDOWN_MS: 5000,
+  TEXT_COMMANDS: {},
+  LINKS: [],
+  OBS_SOURCES: {},
+  OBS_AUTO_ADD_SOURCES: true,
+  OBS_SCENES: []
+};
+
+function deepMerge(target, source) {
+  const result = { ...target };
+  for (const key of Object.keys(source)) {
+    if (source[key] !== undefined && source[key] !== null) {
+      if (typeof source[key] === 'object' && !Array.isArray(source[key]) && typeof target[key] === 'object' && !Array.isArray(target[key])) {
+        result[key] = deepMerge(target[key] || {}, source[key]);
+      } else {
+        result[key] = source[key];
+      }
+    }
+  }
+  return result;
+}
+
+// === Загрузка CONFIG из db.json ===
+export function loadDb(cfg) {
+  const dbPath = cfg?.DB_PATH || DB_PATH;
+  try {
+    if (fs.existsSync(dbPath)) {
+      const raw = fs.readFileSync(dbPath, 'utf8');
+      const parsed = JSON.parse(raw);
+
+      // Собираем CONFIG: дефолты + данные из db.json (parsed переопределяет DEFAULTS)
+      const config = deepMerge(DEFAULTS, parsed);
+
+      // Заполняем state.db из merged config (не из raw parsed)
+      state.db = {
+        users: parsed.users || {},
+        likes: parsed.likes || 0,
+        lastSoundLikeMilestone: parsed.lastSoundLikeMilestone || 0,
+        lastGiveawayLikeMilestone: parsed.lastGiveawayLikeMilestone || 0,
+        widgetStyle: parsed.widgetStyle || '',
+        obsSources: parsed.obsSources || {},
+        // Загружаем все ключи из merged config (дефолты + данные из файла)
+        TEST_MODE: config.TEST_MODE,
+        AUTO_OPEN_ADMIN: config.AUTO_OPEN_ADMIN,
+        WEB_PORT: config.WEB_PORT,
+        OBS_URL: config.OBS_URL,
+        OBS_PASSWORD: config.OBS_PASSWORD,
+        MANUAL_VIDEO_ID: config.MANUAL_VIDEO_ID,
+        STREAMER_CHANNEL_ID: config.STREAMER_CHANNEL_ID,
+        CHAT_MESSAGE_HIDE_MS: config.CHAT_MESSAGE_HIDE_MS,
+        CLIENT_ID: config.CLIENT_ID,
+        CLIENT_SECRET: config.CLIENT_SECRET,
+        REDIRECT_URI: config.REDIRECT_URI,
+        STREAMER_REFRESH_TOKEN: config.STREAMER_REFRESH_TOKEN,
+        BOT_REFRESH_TOKEN: config.BOT_REFRESH_TOKEN,
+        CURRENCY_NAME: config.CURRENCY_NAME,
+        COINS_PER_MESSAGE: config.COINS_PER_MESSAGE,
+        SOUND_PRICE: config.SOUND_PRICE,
+        VIP_SOUND_PRICE: config.VIP_SOUND_PRICE,
+        MOD_SOUND_PRICE: config.MOD_SOUND_PRICE,
+        SOUND_COMMANDS: config.SOUND_COMMANDS || {},
+        MOD_SOUND_COMMANDS: config.MOD_SOUND_COMMANDS || {},
+        VIP_SOUND_COMMANDS: config.VIP_SOUND_COMMANDS || {},
+        LIKE_SOUND_STEP: config.LIKE_SOUND_STEP,
+        LIKE_SOUND_FILE: config.LIKE_SOUND_FILE,
+        LIKE_MILESTONE_STEP: config.LIKE_MILESTONE_STEP,
+        GIVEAWAY_TRIGGER: config.GIVEAWAY_TRIGGER,
+        GIVEAWAY_SOUND_FILE: config.GIVEAWAY_SOUND_FILE,
+        GIVEAWAY_END_SOUND_FILE: config.GIVEAWAY_END_SOUND_FILE,
+        LIKE_MULTIPLIER: config.LIKE_MULTIPLIER,
+        GIVEAWAY_DURATION_MS: config.GIVEAWAY_DURATION_MS,
+        LIKE_CHECK_INTERVAL_MS: config.LIKE_CHECK_INTERVAL_MS,
+        POST_INTERVAL_MS: config.POST_INTERVAL_MS,
+        INACTIVITY_LIMIT_MS: config.INACTIVITY_LIMIT_MS,
+        COMMAND_COOLDOWN_MS: config.COMMAND_COOLDOWN_MS,
+        TEXT_COMMANDS: config.TEXT_COMMANDS || {},
+        LINKS: config.LINKS || [],
+        OBS_SOURCES: config.OBS_SOURCES || {},
+        OBS_AUTO_ADD_SOURCES: config.OBS_AUTO_ADD_SOURCES,
+        OBS_SCENES: config.OBS_SCENES || []
+      };
+
+      return config;
+    } else {
+      saveDb();
+      state.config = { ...DEFAULTS };
+      state.db = {
+        users: {},
+        likes: 0,
+        lastSoundLikeMilestone: 0,
+        lastGiveawayLikeMilestone: 0,
+        widgetStyle: '',
+        obsSources: {},
+        ...DEFAULTS
+      };
+      return state.config;
+    }
+  } catch (e) {
+    console.error('Ошибка чтения db.json:', e.message);
+    return { ...DEFAULTS };
+  }
+}
+
+// === Сохранение всего в db.json ===
+let saveDbTimer = null;
+export function saveDb() {
+  // Дебаунс: не чаще раза в 1 секунду
+  if (saveDbTimer) clearTimeout(saveDbTimer);
+  saveDbTimer = setTimeout(function() {
+    saveDbTimer = null;
+    _saveDb();
+  }, 1000);
+}
+
+function _saveDb() {
+  try {
+    // Сначала читаем существующий файл, чтобы не потерять данные
+    let existingDb = {};
+    try {
+      if (fs.existsSync(DB_PATH)) {
+        const raw = fs.readFileSync(DB_PATH, 'utf8');
+        existingDb = JSON.parse(raw);
+      }
+    } catch (e) {
+      // Файл не существует или повреждён — начинаем с нуля
+    }
+    
+    const db = {
+      users: state.db.users || existingDb.users || {},
+      likes: state.db.likes != null ? state.db.likes : (existingDb.likes || 0),
+      lastSoundLikeMilestone: state.db.lastSoundLikeMilestone != null ? state.db.lastSoundLikeMilestone : (existingDb.lastSoundLikeMilestone || 0),
+      lastGiveawayLikeMilestone: state.db.lastGiveawayLikeMilestone != null ? state.db.lastGiveawayLikeMilestone : (existingDb.lastGiveawayLikeMilestone || 0),
+      widgetStyle: state.db.widgetStyle || existingDb.widgetStyle || '',
+      obsSources: state.db.obsSources || existingDb.obsSources || {}
+    };
+    
+    // Добавляем только те поля, которые есть в state.db
+    const keys = ['TEST_MODE', 'AUTO_OPEN_ADMIN', 'WEB_PORT', 'OBS_URL', 'OBS_PASSWORD',
+      'MANUAL_VIDEO_ID', 'STREAMER_CHANNEL_ID', 'CHAT_MESSAGE_HIDE_MS', 'CLIENT_ID', 'CLIENT_SECRET',
+      'REDIRECT_URI', 'STREAMER_REFRESH_TOKEN', 'BOT_REFRESH_TOKEN', 'CURRENCY_NAME',
+      'COINS_PER_MESSAGE', 'SOUND_PRICE', 'VIP_SOUND_PRICE', 'MOD_SOUND_PRICE',
+      'SOUND_COMMANDS', 'MOD_SOUND_COMMANDS', 'VIP_SOUND_COMMANDS', 'LIKE_SOUND_STEP',
+      'LIKE_SOUND_FILE', 'LIKE_MILESTONE_STEP', 'GIVEAWAY_TRIGGER', 'GIVEAWAY_SOUND_FILE',
+      'GIVEAWAY_END_SOUND_FILE', 'LIKE_MULTIPLIER', 'GIVEAWAY_DURATION_MS',
+      'LIKE_CHECK_INTERVAL_MS', 'POST_INTERVAL_MS', 'INACTIVITY_LIMIT_MS',
+      'COMMAND_COOLDOWN_MS', 'TEXT_COMMANDS', 'LINKS', 'OBS_SOURCES',
+      'OBS_AUTO_ADD_SOURCES', 'OBS_SCENES'];
+    
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      // Если есть в state.db — берём оттуда, иначе из существующего файла
+      if (state.db[k] !== undefined) {
+        db[k] = state.db[k];
+      } else if (existingDb[k] !== undefined) {
+        db[k] = existingDb[k];
+      }
+    }
+
+    fs.writeFileSync(DB_PATH, JSON.stringify(db, null, 2), 'utf8');
+  } catch (e) {
+    console.error('Ошибка сохранения db.json:', e.message);
+  }
+}
+
+// === Обновление настроек через API ===
+export function updateConfig(updates) {
+  // Обновляем state.db
+  for (const key of Object.keys(updates)) {
+    const val = updates[key];
+    
+    // Защита: не перезаписывать пароли и токены пустыми значениями
+    const stringProtectedKeys = ['OBS_PASSWORD', 'BOT_REFRESH_TOKEN', 'STREAMER_REFRESH_TOKEN'];
+    if (stringProtectedKeys.includes(key) && val === '') continue;
+    
+    // Защита: не перезаписывать объекты команд пустыми объектами
+    const objectProtectedKeys = ['SOUND_COMMANDS', 'TEXT_COMMANDS', 'MOD_SOUND_COMMANDS', 'VIP_SOUND_COMMANDS'];
+    if (objectProtectedKeys.includes(key) && typeof val === 'object' && !Array.isArray(val) && Object.keys(val).length === 0) {
+      // Не перезаписываем существующие команды пустым объектом
+      continue;
+    }
+    
+    state.db[key] = val;
+  }
+  saveDb();
+  
+  // Также обновляем state.config (который используется в processCommand)
+  if (state.config) {
+    for (const key of Object.keys(updates)) {
+      const val = updates[key];
+      
+      // Защита: не перезаписывать пароли и токены пустыми значениями
+      const stringProtectedKeys = ['OBS_PASSWORD', 'BOT_REFRESH_TOKEN', 'STREAMER_REFRESH_TOKEN'];
+      if (stringProtectedKeys.includes(key) && val === '') continue;
+      
+      // Защита: не перезаписывать объекты команд пустыми объектами
+      const objectProtectedKeys = ['SOUND_COMMANDS', 'TEXT_COMMANDS', 'MOD_SOUND_COMMANDS', 'VIP_SOUND_COMMANDS'];
+      if (objectProtectedKeys.includes(key) && typeof val === 'object' && !Array.isArray(val) && Object.keys(val).length === 0) {
+        continue;
+      }
+      
+      state.config[key] = val;
+    }
+  }
+}
+
+export function getOrCreateUser(userId, displayName, roles = {}) {
+  if (!state.db.users[userId]) {
+    state.db.users[userId] = {
+      id: userId,
+      name: displayName,
+      coins: 0,
+      messages: 0,
+      isMod: !!roles.isMod,
+      isOwner: !!roles.isOwner,
+      isVip: !!roles.isVip
+    };
+  } else {
+    // Не перезаписываем имя — сохраняем первое значение
+    if (roles.isMod !== undefined) state.db.users[userId].isMod = !!roles.isMod;
+    if (roles.isOwner !== undefined) state.db.users[userId].isOwner = !!roles.isOwner;
+  }
+  return state.db.users[userId];
+}

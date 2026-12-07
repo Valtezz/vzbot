@@ -1,0 +1,1898 @@
+  // ==========================================
+  // ГЛОБАЛЬНЫЙ ОБРАБОТЧИК ОШИБОК
+  // ==========================================
+
+  console.log('[DASHBOARD] Loaded from:', window.location.href);
+  console.log('[DASHBOARD] Base href:', document.baseURI);
+  console.log('[DASHBOARD] Document readyState:', document.readyState);
+  console.log('[DASHBOARD] NW.js API available:', typeof require !== 'undefined' && typeof require('nw.gui') !== 'undefined');
+  
+  // Ждём загрузки DOM
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => {
+      console.log('[DASHBOARD] DOMContentLoaded fired');
+    });
+  } else {
+    console.log('[DASHBOARD] DOM already loaded');
+  }
+  
+  window.onerror = function(msg, url, line, col, error) {
+    console.error('[GLOBAL ERROR]', msg, 'at line:', line, 'col:', col, 'error:', error);
+    try {
+      fetch('/api/log/error', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ msg, url, line, col, stack: error ? error.stack : null })
+      }).catch(() => {});
+    } catch(e) {}
+    return false;
+  };
+
+  window.addEventListener('unhandledrejection', function(event) {
+    console.error('[UNHANDLED REJECTION]', event.reason);
+  });
+
+  // ==========================================
+  // УТИЛИТЫ И UI-ХЕЛПЕРЫ
+  // ==========================================
+
+  /** Загрузить праздничную иконку в заголовок и окно */
+  function loadHolidayIcon() {
+    // Установить иконку окна NW.js (для панели задач)
+    try {
+      const nw = require('nw.gui');
+      const win = nw.Window.get();
+      const path = nw.require('path');
+      const fs = nw.require('fs');
+      // В NW.js renderer контексте __dirname не определён, используем nw.App.dataPath
+      const appDir = nw.App.dataPath || nw.App.packed || '.';
+      const iconPaths = [
+        path.join(appDir, 'icon.ico'),
+        path.join(appDir, 'icons', 'default_ico.ico'),
+        path.join(appDir, 'favicon.ico')
+      ];
+      
+      for (const iconPath of iconPaths) {
+        if (fs.existsSync(iconPath)) {
+          win.setIcon(iconPath);
+          console.log('🎨 Иконка NW.js установлена:', iconPath);
+          break;
+        }
+      }
+    } catch (e) {
+      console.warn('Не удалось установить иконку NW.js:', e ? e.message : String(e));
+    }
+
+    // Установить иконку в header
+    const icon = document.getElementById('header-icon');
+    if (icon) {
+      icon.src = '/favicon.ico?v=' + Date.now();
+      icon.onerror = () => { icon.style.display = 'none'; };
+    }
+  }
+
+  /** Свернуть окно NW.js */
+  function nwMinimize() {
+    try {
+      const nw = require('nw.gui');
+      nw.Window.get().minimize();
+    } catch (e) {
+      console.error('Ошибка сворачивания:', e);
+    }
+  }
+
+  /** Закрыть окно NW.js и остановить сервер */
+  function nwClose() {
+    try {
+      fetch('/api/shutdown', { method: 'POST' }).catch(() => {});
+    } catch (e) {
+      console.error('Ошибка остановки сервера:', e);
+    }
+    setTimeout(() => {
+      try {
+        const nw = require('nw.gui');
+        nw.Window.get().close(true);
+      } catch (e) {
+        console.error('Ошибка закрытия окна:', e);
+      }
+    }, 300);
+  }
+
+  /** Инициализация кнопок окна */
+  function initWindowControls() {
+    try {
+      const nw = require('nw.gui');
+      const win = nw.Window.get();
+
+      // Установить название окна
+      win.title = 'Vz_Bot - Панель управления';
+
+      // Загрузить праздничную иконку
+      loadHolidayIcon();
+
+      // Убрать системную тень
+      try { win.setShadow(false); } catch(e) {}
+
+      // Раскраска кнопок (CSS не работает на SVG в NW.js)
+      const minBtn = document.querySelector('.win-min');
+      const closeBtn = document.querySelector('.win-close');
+      if (minBtn) {
+        minBtn.style.background = 'rgba(255, 204, 0, 0.15)';
+        minBtn.addEventListener('mouseenter', () => {
+          minBtn.style.background = 'rgba(255, 204, 0, 0.35)';
+        });
+        minBtn.addEventListener('mouseleave', () => {
+          minBtn.style.background = 'rgba(255, 204, 0, 0.15)';
+        });
+        const minIcon = minBtn.querySelector('svg rect');
+        if (minIcon) minIcon.setAttribute('fill', '#ffcc00');
+      }
+      if (closeBtn) {
+        closeBtn.style.background = 'rgba(255, 50, 50, 0.15)';
+        closeBtn.addEventListener('mouseenter', () => {
+          closeBtn.style.background = '#e81123';
+        });
+        closeBtn.addEventListener('mouseleave', () => {
+          closeBtn.style.background = 'rgba(255, 50, 50, 0.15)';
+        });
+        const closeIcon = closeBtn.querySelector('svg path');
+        if (closeIcon) closeIcon.setAttribute('stroke', '#ff4444');
+      }
+    } catch (e) {
+      console.warn('NW.js GUI недоступен:', e.message);
+    }
+  }
+
+  function showToast(msg, isError) {
+    const container = document.getElementById('toast-container');
+    const t = document.createElement('div');
+    t.className = 'toast' + (isError ? ' error' : '');
+    t.textContent = msg;
+    container.appendChild(t);
+    setTimeout(() => t.remove(), 3200);
+  }
+
+  function reloadSoon() { setTimeout(() => location.reload(), 800); }
+
+  // ==========================================
+  // ГЛОБАЛЬНЫЕ ПЕРЕМЕННЫЕ
+  // ==========================================
+
+  let currentTab = 'main';
+  let currentStyle = '';
+  let isMinimal = false;
+
+  // ==========================================
+  // ОБНОВЛЕНИЕ ВКЛАДКИ (REFRESH)
+  // ==========================================
+
+  /** Бесшовное обновление данных текущей вкладки */
+  function refreshCurrentTab() {
+    fetch('/api/config').then(function(res) {
+      return res.json();
+    }).then(function(data) {
+      var cfg = data.config;
+
+      switch (currentTab) {
+        case 'main':
+          // Получаем статус отдельно
+          fetch('/api/stream').then(function(r) {
+            return r.json();
+          }).then(function(statusData) {
+            applyStatus(statusData.status);
+            document.getElementById('mode-checkbox').checked = !cfg.TEST_MODE;
+            document.getElementById('stream-video-id').value = cfg.MANUAL_VIDEO_ID || '';
+            updateModeLabels(cfg.TEST_MODE);
+            updateOAuthStatus(cfg);
+          }).catch(function() {});
+          break;
+
+        case 'currency':
+          document.getElementById('sound-price-input').value = cfg.SOUND_PRICE != null ? cfg.SOUND_PRICE : 10;
+          document.getElementById('vip-sound-price-input').value = cfg.VIP_SOUND_PRICE != null ? cfg.VIP_SOUND_PRICE : 20;
+          document.getElementById('mod-sound-price-input').value = cfg.MOD_SOUND_PRICE != null ? cfg.MOD_SOUND_PRICE : 15;
+          document.getElementById('coins-per-msg-input').value = cfg.COINS_PER_MESSAGE != null ? cfg.COINS_PER_MESSAGE : 1;
+          document.getElementById('currency-name-input').value = cfg.CURRENCY_NAME || 'коины';
+          document.getElementById('currency-label').textContent = cfg.CURRENCY_NAME || 'коины';
+          renderUsers();
+          break;
+
+        case 'commands':
+          // Обновляем команды
+          renderSoundCommands(cfg.SOUND_COMMANDS || {});
+          renderTextCommands(cfg.TEXT_COMMANDS || {});
+          renderVipSoundCommands(cfg.VIP_SOUND_COMMANDS || {});
+          renderModSoundCommands(cfg.MOD_SOUND_COMMANDS || {});
+          break;
+
+        case 'giveaway':
+          // Обновляем настройки раздачи
+          initGiveaway(cfg);
+          break;
+
+        case 'timers':
+          // Обновляем таймеры
+          initTimers(cfg);
+          break;
+
+        case 'obs':
+          // Обновляем стили, чекбоксы и порты
+          const chatPortEl = document.getElementById('chat-port-display');
+          const likesPortEl = document.getElementById('likes-port-display');
+          if (chatPortEl) chatPortEl.textContent = cfg.WEB_PORT || 3456;
+          if (likesPortEl) likesPortEl.textContent = cfg.WEB_PORT || 3456;
+          initObs(cfg, data.obsSources);
+          break;
+      }
+    }).catch(function(e) {
+      console.error('Ошибка обновления вкладки:', e);
+    });
+  }
+
+  // ==========================================
+  // РЕЖИМ (MODE TOGGLE)
+  // ==========================================
+
+  function toggleMode(isLive) {
+    fetch('/api/mode', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ isLive })
+    });
+    showToast(isLive ? 'Боевой режим включён' : 'Тестовый режим включён');
+    refreshCurrentTab();
+  }
+
+  // ==========================================
+  // OAUTH (YOUTUBE)
+  // ==========================================
+
+  async   function updateOAuthStatus(cfg) {
+    const streamerToken = cfg.STREAMER_REFRESH_TOKEN;
+    const botToken = cfg.BOT_REFRESH_TOKEN;
+    const hasStreamer = streamerToken && streamerToken.length > 10;
+    const hasBot = botToken && botToken.length > 10;
+    const bothAuthorized = hasStreamer && hasBot;
+
+    const streamerStatus = document.getElementById('status-streamer');
+    const botStatus = document.getElementById('status-bot');
+    const btnStreamerAuth = document.getElementById('btn-oauth-streamer');
+    const btnBotAuth = document.getElementById('btn-oauth-bot');
+
+    // Скрываем/показываем кнопки авторизации
+    btnStreamerAuth.style.display = hasStreamer ? 'none' : '';
+    btnBotAuth.style.display = hasBot ? 'none' : '';
+
+    if (hasStreamer) {
+      streamerStatus.textContent = '✅ Авторизован';
+      streamerStatus.style.color = '#4ade80';
+      document.getElementById('btn-revoke-streamer').style.display = '';
+      
+      // Загружаем профиль стримера
+      fetch('/api/youtube/profile/streamer')
+        .then(r => r.json())
+        .then(data => {
+          console.log('Streamer profile:', data);
+          if (data.ok) {
+            document.getElementById('name-streamer').textContent = data.displayName;
+            document.getElementById('name-streamer').style.display = '';
+            const avatar = document.getElementById('avatar-streamer');
+            var thumb = null;
+            if (data.thumbnails && data.thumbnails.high) thumb = data.thumbnails.high.url;
+            if (!thumb && data.thumbnails && data.thumbnails.medium) thumb = data.thumbnails.medium.url;
+            if (!thumb && data.thumbnails && data.thumbnails.default) thumb = data.thumbnails.default.url;
+            if (thumb) {
+              avatar.src = thumb;
+              avatar.style.display = 'block';
+            }
+          }
+        })
+        .catch(e => console.error('Ошибка загрузки профиля стримера:', e));
+    } else {
+      streamerStatus.textContent = 'Не авторизован';
+      streamerStatus.style.color = '#555';
+      document.getElementById('btn-revoke-streamer').style.display = 'none';
+      document.getElementById('name-streamer').style.display = 'none';
+      document.getElementById('avatar-streamer').style.display = 'none';
+    }
+
+    if (hasBot) {
+      botStatus.textContent = '✅ Авторизован';
+      botStatus.style.color = '#4ade80';
+      document.getElementById('btn-revoke-bot').style.display = '';
+      
+      // Загружаем профиль бота
+      fetch('/api/youtube/profile/bot')
+        .then(r => r.json())
+        .then(data => {
+          console.log('Bot profile response:', data);
+          if (data.ok) {
+            document.getElementById('name-bot').textContent = data.displayName || 'Бот';
+            document.getElementById('name-bot').style.display = '';
+            const avatar = document.getElementById('avatar-bot');
+            var thumb = null;
+            if (data.thumbnails && data.thumbnails.high) thumb = data.thumbnails.high.url;
+            if (!thumb && data.thumbnails && data.thumbnails.medium) thumb = data.thumbnails.medium.url;
+            if (!thumb && data.thumbnails && data.thumbnails.default) thumb = data.thumbnails.default.url;
+            if (thumb) {
+              avatar.src = thumb;
+              avatar.style.display = 'block';
+            } else {
+              console.warn('Bot profile: thumbnails не найдены');
+            }
+          } else {
+            console.error('Bot profile error:', data.error);
+          }
+        })
+        .catch(e => console.error('Ошибка загрузки профиля бота:', e));
+    } else {
+      botStatus.textContent = 'Не авторизован';
+      botStatus.style.color = '#555';
+      document.getElementById('btn-revoke-bot').style.display = 'none';
+      document.getElementById('name-bot').style.display = 'none';
+      document.getElementById('avatar-bot').style.display = 'none';
+    }
+  }
+
+  // ==========================================
+  // OAUTH REVOKE
+  // ==========================================
+
+  async function revokeOAuth(type) {
+    if (!confirm(`Выйти из аккаунта ${type === 'streamer' ? 'стримера' : 'бота'}?`)) return;
+    try {
+      const res = await fetch(`/api/youtube/revoke/${type}`, { method: 'POST' });
+      const data = await res.json();
+      if (data.ok) {
+        showToast(`Аккаунт ${type === 'streamer' ? 'стримера' : 'бота'} отключён`);
+        // Обновляем UI напрямую
+        if (type === 'streamer') {
+          document.getElementById('status-streamer').textContent = 'Не авторизован';
+          document.getElementById('status-streamer').style.color = '#555';
+          document.getElementById('btn-revoke-streamer').style.display = 'none';
+          document.getElementById('btn-oauth-streamer').style.display = '';
+          document.getElementById('name-streamer').style.display = 'none';
+          document.getElementById('avatar-streamer').style.display = 'none';
+        } else {
+          document.getElementById('status-bot').textContent = 'Не авторизован';
+          document.getElementById('status-bot').style.color = '#555';
+          document.getElementById('btn-revoke-bot').style.display = 'none';
+          document.getElementById('btn-oauth-bot').style.display = '';
+          document.getElementById('name-bot').style.display = 'none';
+          document.getElementById('avatar-bot').style.display = 'none';
+        }
+      } else {
+        showToast('Ошибка отключения аккаунта', true);
+      }
+    } catch (e) {
+      showToast('Ошибка: ' + e.message, true);
+    }
+  }
+
+  // ==========================================
+  // OAUTH AUTHORIZATION
+  // ==========================================
+
+  async function startOAuth(type) {
+    try {
+      const res = await fetch(`/api/youtube/oauth/${type}`);
+      const data = await res.json();
+      
+      if (!data.ok || !data.authUrl) {
+        showToast('Ошибка получения URL авторизации', true);
+        return;
+      }
+
+      // Обновляем статус кнопки
+      const statusEl = document.getElementById(`status-${type}`);
+      statusEl.textContent = 'Открываю браузер...';
+      statusEl.style.color = '#f0a500';
+
+      // Открываем OAuth URL в системном браузере
+      await fetch('/api/youtube/open-url', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: data.authUrl })
+      });
+
+      // Ждем подтверждения (проверяем наличие токена)
+      const checkStatus = setInterval(async () => {
+        try {
+          const configRes = await fetch('/api/config');
+          const configData = await configRes.json();
+          const hasToken = type === 'streamer' 
+            ? configData.config.STREAMER_REFRESH_TOKEN
+            : configData.config.BOT_REFRESH_TOKEN;
+          
+          if (hasToken && hasToken.length > 10) {
+            statusEl.textContent = '✅ Авторизован';
+            statusEl.style.color = '#4ade80';
+            document.getElementById(`btn-revoke-${type}`).style.display = '';
+            document.getElementById(`btn-oauth-${type}`).style.display = 'none';
+            clearInterval(checkStatus);
+            showToast(`${type === 'streamer' ? 'Стример' : 'Бот'} авторизован!`);
+            
+            // Загружаем профиль (ник и аватарку)
+            fetch(`/api/youtube/profile/${type}`)
+              .then(r => r.json())
+              .then(profileData => {
+                console.log(`${type} profile after OAuth:`, profileData);
+                if (profileData.ok) {
+                  const nameEl = document.getElementById(`name-${type}`);
+                  const avatarEl = document.getElementById(`avatar-${type}`);
+                  if (nameEl) {
+                    nameEl.textContent = profileData.displayName || type;
+                    nameEl.style.display = '';
+                  }
+                  if (avatarEl && profileData.thumbnails) {
+                    let thumb = null;
+                    if (profileData.thumbnails.high) thumb = profileData.thumbnails.high.url;
+                    if (!thumb && profileData.thumbnails.medium) thumb = profileData.thumbnails.medium.url;
+                    if (!thumb && profileData.thumbnails.default) thumb = profileData.thumbnails.default.url;
+                    if (thumb) {
+                      avatarEl.src = thumb;
+                      avatarEl.style.display = 'block';
+                    }
+                  }
+                }
+              })
+              .catch(e => console.error(`Ошибка загрузки профиля ${type}:`, e));
+          }
+        } catch (e) {
+          // Игнорируем ошибки проверки
+        }
+      }, 2000);
+
+      // Останавливаем проверку через 5 минут
+      setTimeout(() => clearInterval(checkStatus), 300000);
+
+    } catch (e) {
+      showToast('Ошибка: ' + e.message, true);
+      document.getElementById(`status-${type}`).textContent = '❌ Ошибка';
+      document.getElementById(`status-${type}`).style.color = '#ef4444';
+    }
+  }
+
+  // === Получение ID стрима ===
+  async function fetchStreamerVideoId() {
+    try {
+      const res = await fetch('/api/youtube/stream-id');
+      const data = await res.json();
+      
+      if (data.ok) {
+        document.getElementById('stream-video-id').value = data.videoId;
+        showToast(`ID стрима: ${data.videoId}`);
+        // Сохраняем в базу
+        fetch('/api/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ MANUAL_VIDEO_ID: data.videoId })
+        });
+      } else {
+        showToast('Ошибка: ' + (data.error || 'Не удалось получить ID'), true);
+      }
+    } catch (e) {
+      showToast('Ошибка: ' + e.message, true);
+    }
+  }
+
+  function saveStreamVideoId() {
+    const videoId = document.getElementById('stream-video-id').value.trim();
+    fetch('/api/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ MANUAL_VIDEO_ID: videoId })
+    });
+    showToast('ID стрима сохранён');
+    refreshCurrentTab();
+  }
+
+  function updateModeLabels(isTest) {
+    document.getElementById('mode-label-test').style.opacity = isTest ? '1' : '0.4';
+    document.getElementById('mode-label-live').style.opacity = isTest ? '0.4' : '1';
+  }
+
+  // ==========================================
+  // OBS SETTINGS
+  // ==========================================
+
+  let obsScenesList = [];
+
+  function initObs(cfg, obsSources) {
+    const obsUrlEl = document.getElementById('obs-url');
+    const obsPassEl = document.getElementById('obs-password');
+    if (obsUrlEl) obsUrlEl.value = cfg.OBS_URL || '';
+    if (obsPassEl) obsPassEl.value = cfg.OBS_PASSWORD || '';
+
+    // Восстанавливаем размеры виджетов
+    var chatW = document.getElementById('chat-widget-width');
+    var chatH = document.getElementById('chat-widget-height');
+    if (chatW && obsSources && obsSources.WIDGET_CHAT) chatW.value = obsSources.WIDGET_CHAT.width || 800;
+    if (chatH && obsSources && obsSources.WIDGET_CHAT) chatH.value = obsSources.WIDGET_CHAT.height || 600;
+
+    // Конвертируем формат из базы в формат дашборда
+    // База: { WIDGET_LIKES: { name: ..., scenes: [...] } }
+    // Дашборд: { WIDGET_LIKES: true, WIDGET_LIKES_SCENES: [...] }
+    var sources = {};
+    if (obsSources && typeof obsSources === 'object' && Object.keys(obsSources).length > 0) {
+      var keys = Object.keys(obsSources);
+      for (var i = 0; i < keys.length; i++) {
+        var key = keys[i];
+        var val = obsSources[key];
+        if (val && val.name) {
+          sources[key] = true;
+          if (Array.isArray(val.scenes) && val.scenes.length > 0) {
+            sources[key + '_SCENES'] = val.scenes;
+          }
+        }
+      }
+    }
+    // Если из базы ничего нет, берём из конфига
+    if (Object.keys(sources).length === 0) {
+      sources = cfg.OBS_SOURCES || {};
+    }
+    
+    // Чекбоксы источников с выбором сцен
+    const container = document.getElementById('obs-sources-checks');
+    if (!container) return;
+
+    const sourceTypes = [
+      { key: 'SOUND', label: '🔊 BotSound (звук)', always: true, sceneKey: 'SOUND_SCENES' },
+      { key: 'WIDGET_LIKES', label: '👍 BotLikesWidget (лайки)', always: false, sceneKey: 'WIDGET_LIKES_SCENES' },
+      { key: 'WIDGET_CHAT', label: '💬 BotChatWidget (чат)', always: false, sceneKey: 'WIDGET_CHAT_SCENES' }
+    ];
+
+    // Рендерим чекбоксы сразу (даже если сцены ещё не загружены)
+    renderObsSourceChecks(sources, sourceTypes);
+
+    // Загружаем список сцен с сервера и обновляем чекбоксы
+    fetch('/api/obs/scenes')
+      .then(r => r.json())
+      .then(data => {
+        const newScenes = data.scenes || [];
+        if (newScenes.length !== obsScenesList.length || newScenes.some((s, i) => s !== obsScenesList[i])) {
+          obsScenesList = newScenes;
+          renderObsSourceChecks(sources, sourceTypes);
+        }
+      })
+      .catch((err) => {
+        console.warn('[initObs] Не удалось получить сцены:', err.message);
+      });
+  }
+
+  function renderObsSourceChecks(sources, sourceTypes) {
+    const container = document.getElementById('obs-sources-checks');
+    if (!container) return;
+    container.innerHTML = '';
+
+    sourceTypes.forEach(({ key, label, always, sceneKey }) => {
+      const div = document.createElement('div');
+      div.className = 'timer-item';
+      div.style.marginBottom = '12px';
+
+      // Поддерживаем два формата: старый (scenesKey) и новый (nested scenes)
+      let selectedScenes = [];
+      if (Array.isArray(sources[sceneKey])) {
+        selectedScenes = sources[sceneKey];
+      } else {
+        const nestedKey = key.replace(/_SCENES$/, '');
+        if (sources[nestedKey] && Array.isArray(sources[nestedKey].scenes)) {
+          selectedScenes = sources[nestedKey].scenes;
+        }
+      }
+
+      let scenesHtml = '';
+      if (obsScenesList.length > 0) {
+        scenesHtml = '<div style="margin-top:6px;padding-left:12px;">';
+        obsScenesList.forEach(sceneName => {
+          const trimmedScene = sceneName.trim();
+          const checked = selectedScenes.some(s => s.trim() === trimmedScene) ? 'checked' : '';
+          scenesHtml += `<label style="display:block;font-size:12px;margin:2px 0;"><input type="checkbox" id="obs-scene-${key}-${trimmedScene.replace(/\s/g, '_')}" ${checked} /> ${trimmedScene}</label>`;
+        });
+        scenesHtml += '</div>';
+      }
+
+      // Проверяем: всегда true ИЛИ (ключ существует И (true ИЛИ есть scenes))
+      const isChecked = always || (sources[key] === true) || (sources[key] && sources[key].scenes && sources[key].scenes.length > 0);
+
+      div.innerHTML = always
+        ? `<label style="color:#888;">🔒 ${label} (всегда)</label>`
+        : `<label style="font-weight:600;"><input type="checkbox" id="obs-src-${key}" ${isChecked ? 'checked' : ''} onchange="toggleSourceScenes('${key}', this.checked)" /> ${label}</label>` + scenesHtml;
+
+      container.appendChild(div);
+    });
+  }
+
+  function toggleSourceScenes(key, checked) {
+    // Просто визуальное переключение — чекбоксы сцен остаются
+  }
+
+  function saveObsSourceSettings() {
+    const sources = {
+      SOUND: { name: 'BotSound' }
+    };
+
+    const sourceConfigs = [
+      { key: 'WIDGET_LIKES', label: 'BotLikesWidget', sceneKey: 'WIDGET_LIKES_SCENES', widthId: 'widget-likes-width', heightId: 'widget-likes-height' },
+      { key: 'WIDGET_CHAT', label: 'BotChatWidget', sceneKey: 'WIDGET_CHAT_SCENES', widthId: 'chat-widget-width', heightId: 'chat-widget-height' }
+    ];
+
+    sourceConfigs.forEach(({ key, label, sceneKey, widthId, heightId }) => {
+      const el = document.getElementById('obs-src-' + key);
+      const enabled = el ? el.checked : false;
+      if (enabled) {
+        // Собираем выбранные сцены
+        const selectedScenes = [];
+        if (obsScenesList.length === 0) {
+          console.warn('[saveObsSourceSettings] obsScenesList пуст — сцены не сохранятся');
+          showToast('⚠️ Список сцен не загружен', true);
+        } else {
+          obsScenesList.forEach(sceneName => {
+            const trimmedScene = sceneName.trim();
+            const checkbox = document.getElementById('obs-scene-' + key + '-' + trimmedScene.replace(/\s/g, '_'));
+            if (checkbox && checkbox.checked) {
+              selectedScenes.push(trimmedScene);
+            }
+          });
+        }
+
+        // Читаем размеры из полей ввода
+        const wEl = document.getElementById(widthId);
+        const hEl = document.getElementById(heightId);
+        const w = wEl ? Number(wEl.value) : (key === 'WIDGET_LIKES' ? 400 : 800);
+        const h = hEl ? Number(hEl.value) : (key === 'WIDGET_LIKES' ? 100 : 600);
+
+        sources[key] = {
+          name: label,
+          scenes: selectedScenes,
+          width: w || (key === 'WIDGET_LIKES' ? 400 : 800),
+          height: h || (key === 'WIDGET_LIKES' ? 100 : 600)
+        };
+      }
+    });
+
+    // Сохраняем настройки
+    fetch('/api/obs/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ OBS_SOURCES: sources })
+    });
+
+    // Применяем к OBS
+    fetch('/api/obs/apply-sources', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ OBS_SOURCES: sources })
+    });
+
+    showToast('Настройки применены к OBS');
+    refreshCurrentTab();
+  }
+
+  function toggleObsPassword() {
+    const inp = document.getElementById('obs-password');
+    inp.type = inp.type === 'password' ? 'text' : 'password';
+  }
+
+  function saveObsSettings() {
+    const updates = {
+      OBS_URL: document.getElementById('obs-url').value,
+      OBS_PASSWORD: document.getElementById('obs-password').value
+    };
+    fetch('/api/obs/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(updates)
+    });
+    showToast('Настройки OBS сохранены');
+    refreshCurrentTab();
+  }
+
+  // ==========================================
+  // LIVE CHAT
+  // ==========================================
+
+  let liveChatMessages = [];
+
+  // ==========================================
+  // СТИЛИ ВИДЖЕТА ЛАЙКОВ
+  // ==========================================
+
+  function initStyles(cfg, widgetStyle, obsSources) {
+    // Восстанавливаем выбранный стиль
+    if (widgetStyle && typeof widgetStyle === 'string' && widgetStyle.length > 0) {
+      currentStyle = widgetStyle;
+      isMinimal = widgetStyle.includes('_minimal');
+    } else {
+      currentStyle = extractStyleFromPath(cfg.WIDGET_FILE);
+      isMinimal = currentStyle.includes('_minimal');
+    }
+    
+    const nameEl = document.getElementById('current-style-name');
+    const minimalToggle = document.getElementById('minimal-toggle');
+    const preview = document.getElementById('style-preview');
+    const chatPreview = document.getElementById('chat-preview');
+    const chatPortDisplay = document.getElementById('chat-port-display');
+    const likesPortDisplay = document.getElementById('likes-port-display');
+    const likesW = document.getElementById('widget-likes-width');
+    const likesH = document.getElementById('widget-likes-height');
+    
+    if (nameEl) nameEl.textContent = currentStyle.replace(/_/g, ' ') || '—';
+    if (chatPortDisplay) chatPortDisplay.textContent = cfg.WEB_PORT || 3456;
+    if (likesPortDisplay) likesPortDisplay.textContent = cfg.WEB_PORT || 3456;
+    if (minimalToggle) {
+      minimalToggle.checked = isMinimal;
+      if (!minimalToggle.dataset.listenerAttached) {
+        minimalToggle.dataset.listenerAttached = 'true';
+        minimalToggle.addEventListener('change', (e) => {
+          toggleMinimalMode(e.target.checked);
+        });
+      }
+    }
+    if (preview) preview.src = `http://localhost:${cfg.WEB_PORT}/likes?t=${Date.now()}`;
+    if (chatPreview) chatPreview.src = `/chat?t=${Date.now()}`;
+    if (obsSources && obsSources.WIDGET_LIKES) {
+      if (likesW) likesW.value = obsSources.WIDGET_LIKES.width || 400;
+      if (likesH) likesH.value = obsSources.WIDGET_LIKES.height || 100;
+    }
+    
+    // Загружаем стили — они сами восстановят выбор
+    loadStyles();
+  }
+
+  function extractStyleFromPath(widgetFile) {
+    if (!widgetFile) return '';
+    // Извлекаем имя_стиля_режим из пути типа .../widgets/01_gothic_minimal.html
+    const match = widgetFile.match(/(\d{2}_.+_minimal|\d{2}_.+_classic)\.html/);
+    if (match) {
+      const filename = match[1];
+      // Удаляем префикс 01_ и режим _minimal/_classic
+      const namePart = filename.replace(/^\d{2}_/, '').replace(/_(minimal|classic)$/, '');
+      const modePart = filename.match(/_(minimal|classic)$/)[1];
+      return namePart + '_' + modePart;
+    }
+    return '';
+  }
+
+  function addLiveChatMessage(author, text, isOwner, isMod) {
+    const box = document.getElementById('live-chat-messages');
+    const div = document.createElement('div');
+    div.style.padding = '4px 0';
+    div.style.borderBottom = '1px solid #282d3d';
+    const role = isOwner ? '👑' : isMod ? '🛡️' : '';
+    div.innerHTML = `<strong>${role} ${author}:</strong> ${text}`;
+    box.appendChild(div);
+    box.scrollTop = box.scrollHeight;
+    liveChatMessages.push({ author, text, time: new Date().toLocaleTimeString() });
+    if (liveChatMessages.length > 100) liveChatMessages.shift();
+  }
+
+  function sendLiveChatMessage() {
+    const input = document.getElementById('live-chat-input');
+    const text = input.value.trim();
+    if (!text) return;
+    fetch('/api/simulate/message', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ author: 'Bot', text })
+    });
+    input.value = '';
+  }
+
+  // ==========================================
+  // ТАБЫ (ПЕРЕКЛЮЧЕНИЕ ВКЛАДОК)
+  // ==========================================
+
+  document.querySelectorAll('.tab-btn[data-tab]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      currentTab = btn.dataset.tab;
+      document.querySelectorAll('.tab-btn[data-tab]').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+      
+      // Загружаем стили при переключении на вкладку OBS
+      if (btn.dataset.tab === 'obs' && currentStyle) {
+        loadStyles();
+      }
+    });
+  });
+
+  // ==========================================
+  // SSE (SERVER-SENT EVENTS)
+  // ==========================================
+
+  let currentLikes = 0;
+  let allUsers = {};
+  let currentFilter = 'all';
+
+  var es;
+  var initReceived = false;
+  var sseReconnectAttempts = 0;
+  var maxSseReconnectAttempts = 20; // После 20 неудачных попыток — не закрываем
+  var sseInitialized = false; // Защита от дублирования SSE
+
+  function initSse() {
+    // Защита от дублирования
+    if (sseInitialized) {
+      console.warn('initSse: уже инициализировано, пропускаем');
+      return;
+    }
+    sseInitialized = true;
+    
+    es = new EventSource('/api/stream');
+    
+    es.addEventListener('init', (e) => {
+      var data = JSON.parse(e.data);
+      sseReconnectAttempts = 0; // Сбрасываем счётчик при успешном подключении
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', function() { applyInitData(data); });
+      } else {
+        applyInitData(data);
+      }
+    });
+    
+    es.addEventListener('status', (e) => applyStatus(JSON.parse(e.data)));
+    es.addEventListener('log', (e) => appendLog(JSON.parse(e.data)));
+    es.addEventListener('config', (e) => {
+      var cfg = JSON.parse(e.data);
+      if (currentTab === 'commands') {
+        renderSoundCommands(cfg.SOUND_COMMANDS || {});
+        renderTextCommands(cfg.TEXT_COMMANDS || {});
+        renderVipSoundCommands(cfg.VIP_SOUND_COMMANDS || {});
+        renderModSoundCommands(cfg.MOD_SOUND_COMMANDS || {});
+      }
+      if (cfg.SOUND_PRICE !== undefined) {
+        var sp = document.getElementById('sound-price-input');
+        if (sp) sp.value = cfg.SOUND_PRICE;
+      }
+      if (cfg.VIP_SOUND_PRICE !== undefined) {
+        var vsp = document.getElementById('vip-sound-price-input');
+        if (vsp) vsp.value = cfg.VIP_SOUND_PRICE;
+      }
+      if (cfg.MOD_SOUND_PRICE !== undefined) {
+        var msp = document.getElementById('mod-sound-price-input');
+        if (msp) msp.value = cfg.MOD_SOUND_PRICE;
+      }
+    });
+    es.addEventListener('users', (e) => {
+      var users = JSON.parse(e.data);
+      allUsers = users || {};
+      renderUsers();
+    });
+    es.addEventListener('message', (e) => {
+      var msg = JSON.parse(e.data);
+      if (msg && msg.author && msg.text) {
+        addLiveChatMessage(msg.author, msg.text, msg.isOwner, msg.isMod);
+        // Обновляем данные пользователя
+        fetch('/api/users').then(function(r) {
+          return r.json();
+        }).then(function(data) {
+          allUsers = data.users || {};
+          renderUsers();
+        }).catch(function() {});
+      }
+    });
+    es.addEventListener('soundQueue', (e) => {
+      var data = JSON.parse(e.data);
+      renderSoundQueue(data);
+    });
+    es.addEventListener('shutdown', (e) => {
+      var data = JSON.parse(e.data);
+      console.log('Сервер остановлен:', data.reason);
+      setTimeout(function() { closeWindow(); }, 500);
+    });
+    es.onerror = function() {
+      // SSE переподключается автоматически
+      sseReconnectAttempts++;
+      if (sseReconnectAttempts > maxSseReconnectAttempts) {
+        // Слишком много попыток переподключения — сервер возможно упал
+        console.error('SSE: слишком много попыток reconnect, сервер недоступен');
+      }
+    };
+  }
+
+  // Инициализируем SSE после готовности DOM
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initSse);
+  } else {
+    initSse();
+  }
+
+  // Инициализация кнопок окна
+  initWindowControls();
+
+  function applyInitData(data) {
+    if (initReceived) return;
+    initReceived = true;
+    
+    applyStatus(data.status);
+    const sp = document.getElementById('sound-price-input');
+    const cpm = document.getElementById('coins-per-msg-input');
+    const cn = document.getElementById('currency-name-input');
+    const mc = document.getElementById('mode-checkbox');
+    const cl = document.getElementById('currency-label');
+    const streamId = document.getElementById('stream-video-id');
+    if (sp) sp.value = data.config.SOUND_PRICE != null ? data.config.SOUND_PRICE : 10;
+    if (cpm) cpm.value = data.config.COINS_PER_MESSAGE != null ? data.config.COINS_PER_MESSAGE : 1;
+    if (cn) cn.value = data.config.CURRENCY_NAME || 'коины';
+    if (cl) cl.textContent = data.config.CURRENCY_NAME || 'коины';
+    if (mc) mc.checked = !data.config.TEST_MODE;
+    if (streamId) streamId.value = data.config.MANUAL_VIDEO_ID || '';
+    updateModeLabels(data.config.TEST_MODE);
+    initTimers(data.config);
+    initGiveaway(data.config);
+    initStyles(data.config, data.widgetStyle, data.obsSources);
+    initObs(data.config, data.obsSources);
+    allUsers = data.users || {};
+    renderUsers();
+    renderSoundCommands(data.config.SOUND_COMMANDS || {});
+    renderTextCommands(data.config.TEXT_COMMANDS || {});
+    renderVipSoundCommands(data.config.VIP_SOUND_COMMANDS || {});
+    renderModSoundCommands(data.config.MOD_SOUND_COMMANDS || {});
+    // Восстанавливаем цены VIP и MOD
+    var vipEl = document.getElementById('vip-sound-price-input');
+    var modEl = document.getElementById('mod-sound-price-input');
+    if (vipEl) vipEl.value = data.config.VIP_SOUND_PRICE != null ? data.config.VIP_SOUND_PRICE : 20;
+    if (modEl) modEl.value = data.config.MOD_SOUND_PRICE != null ? data.config.MOD_SOUND_PRICE : 15;
+    updateOAuthStatus(data.config);
+    data.logs.forEach(appendLog);
+  }
+
+
+  // Обработка результатов OAuth
+  const params = new URLSearchParams(location.search);
+  const oauthStatus = params.get('oauth');
+  if (oauthStatus === 'success') {
+    const type = params.get('type') === 'streamer' ? 'стримера' : 'бота';
+    showToast(`✅ Токен ${type} сохранён!`);
+    addLog(`OAuth: токен ${type} успешно сохранён`, 'success');
+  } else if (oauthStatus === 'error') {
+    const msg = params.get('msg') || 'Неизвестная ошибка';
+    showToast('❌ OAuth ошибка: ' + msg, true);
+    addLog(`OAuth ошибка: ${msg}`, 'error');
+  }
+  if (oauthStatus) history.replaceState(null, '', '/admin');
+
+  const chatUrlEl = document.getElementById('chat-url');
+  if (chatUrlEl) chatUrlEl.value = `http://localhost:3456/chat`;
+
+  function applyStatus(st) {
+    console.log('applyStatus called with:', st);
+    currentLikes = st.likes != null ? st.likes : currentLikes;
+    const yt = document.getElementById('st-yt');
+    yt.textContent = st.ytConnected ? 'YouTube: Онлайн' : 'YouTube: Офлайн';
+    yt.className = 'badge ' + (st.ytConnected ? 'ok' : '');
+    const obs = document.getElementById('st-obs');
+    obs.textContent = st.obsConnected ? 'OBS: Подключен' : 'OBS: Нет связи';
+    obs.className = 'badge ' + (st.obsConnected ? 'ok' : '');
+    document.getElementById('st-likes').textContent = `Лайки: ${currentLikes}`;
+    console.log('Current likes updated to:', currentLikes);
+  }
+
+  function appendLog(l) {
+    // Фильтруем сообщения чата из логов — они отображаются в отдельном блоке
+    if (l.text && l.text.startsWith('Чат: ')) return;
+    
+    const box = document.getElementById('logs');
+    if (!box) return; // Элемент ещё не загружен
+    
+    const div = document.createElement('div');
+    div.textContent = `[${l.time}] ${l.text}`;
+    box.appendChild(div);
+    box.scrollTop = box.scrollHeight;
+  }
+
+  // ==========================================
+  // ОЧЕРЕДЬ ЗВУКОВ
+  // ==========================================
+
+  function renderSoundQueue(data) {
+    const container = document.getElementById('sound-queue-list');
+    const emptyMsg = document.getElementById('sound-queue-empty');
+    const countEl = document.getElementById('sound-queue-count');
+    
+    if (!container) return;
+    
+    container.innerHTML = '';
+    
+    if (!data || (!data.playing && (!data.queue || data.queue.length === 0))) {
+      // Очередь пуста
+      const emptyDiv = document.createElement('div');
+      emptyDiv.id = 'sound-queue-empty';
+      emptyDiv.style.cssText = 'color:#555;text-align:center;padding:20px;';
+      emptyDiv.textContent = 'Очередь пуста';
+      container.appendChild(emptyDiv);
+      if (countEl) countEl.textContent = '0';
+      return;
+    }
+    
+    let totalCount = 0;
+    
+    // Отображаем играющий звук
+    if (data.playing) {
+      totalCount++;
+      const item = document.createElement('div');
+      item.className = 'sound-queue-item playing' + (data.playing.priority ? ' priority' : '');
+      
+      const nick = data.playing.priority ? 'Система' : (data.playing.nick || 'Бот');
+      const cmd = data.playing.label || data.playing.filePath;
+      const icon = data.playing.priority ? '⚡' : '▶';
+      
+      item.innerHTML = `
+        <span class="queue-nick">${nick}</span>
+        <span class="queue-cmd">${cmd}</span>
+        <span class="queue-icon">${icon}</span>
+      `;
+      container.appendChild(item);
+    }
+    
+    // Отображаем оставшуюся очередь
+    if (data.queue && data.queue.length > 0) {
+      totalCount += data.queue.length;
+      data.queue.forEach((item, index) => {
+        const div = document.createElement('div');
+        div.className = 'sound-queue-item';
+        
+        const nick = item.nick || 'Бот';
+        const cmd = item.label || item.filePath;
+        
+        div.innerHTML = `
+          <span class="queue-nick">${nick}</span>
+          <span class="queue-cmd">${cmd}</span>
+          <span class="queue-icon">${index + 1}</span>
+        `;
+        container.appendChild(div);
+      });
+    }
+    
+    if (countEl) countEl.textContent = totalCount;
+  }
+
+  // ==========================================
+  // РАЗДАЧА (GIVEAWAY)
+  // ==========================================
+
+  function initGiveaway(cfg) {
+    const el = (id) => document.getElementById(id);
+    if (el('gw-duration')) el('gw-duration').value = msToMin(cfg.GIVEAWAY_DURATION_MS || 60000);
+    if (el('gw-trigger')) el('gw-trigger').value = cfg.GIVEAWAY_TRIGGER || '+';
+    if (el('gw-milestone')) el('gw-milestone').value = cfg.LIKE_MILESTONE_STEP || 100;
+    if (el('gw-multiplier')) el('gw-multiplier').value = cfg.LIKE_MULTIPLIER || 10;
+    if (el('gw-sound-step')) el('gw-sound-step').value = cfg.LIKE_SOUND_STEP || 10;
+    if (el('gw-sound-start')) el('gw-sound-start').value = cfg.GIVEAWAY_SOUND_FILE || '';
+    if (el('gw-sound-end')) el('gw-sound-end').value = cfg.GIVEAWAY_END_SOUND_FILE || '';
+    if (el('gw-sound-like')) el('gw-sound-like').value = cfg.LIKE_SOUND_FILE || '';
+    window['_gwSound_giveaway_start'] = cfg.GIVEAWAY_SOUND_FILE || '';
+    window['_gwSound_giveaway_end'] = cfg.GIVEAWAY_END_SOUND_FILE || '';
+    window['_gwSound_like_sound'] = cfg.LIKE_SOUND_FILE || '';
+  }
+
+  function saveGiveawaySettings() {
+    const el = (id) => document.getElementById(id);
+    const updates = {
+      GIVEAWAY_DURATION_MS: (el('gw-duration') ? Number(el('gw-duration').value) : 0) * 60000,
+      GIVEAWAY_TRIGGER: el('gw-trigger') ? (el('gw-trigger').value || '+') : '+',
+      LIKE_MILESTONE_STEP: el('gw-milestone') ? (Number(el('gw-milestone').value) || 100) : 100,
+      LIKE_MULTIPLIER: el('gw-multiplier') ? (Number(el('gw-multiplier').value) || 10) : 10,
+      LIKE_SOUND_STEP: el('gw-sound-step') ? (Number(el('gw-sound-step').value) || 10) : 10
+    };
+    fetch('/api/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(updates)
+    });
+    showToast('Настройки раздачи сохранены');
+    refreshCurrentTab();
+  }
+
+  function saveGiveawaySounds() {
+    const updates = {
+      giveaway_start: window['_gwSound_giveaway_start'] || '',
+      giveaway_end: window['_gwSound_giveaway_end'] || '',
+      like_sound: window['_gwSound_like_sound'] || ''
+    };
+    fetch('/api/events/sounds', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(updates)
+    });
+    showToast('Звуки раздачи сохранены');
+    refreshCurrentTab();
+  }
+
+  function onGiveawaySoundSelect(input, displayId, eventKey) {
+    if (input.files && input.files.length > 0) {
+      const file = input.files[0];
+      const path = file.webkitRelativePath || file.name;
+      document.getElementById(displayId).value = path;
+      window['_gwSound_' + eventKey] = path;
+    }
+  }
+
+  function clearGiveawaySound(eventKey) {
+    window['_gwSound_' + eventKey] = '';
+  }
+
+  function playGiveawaySound(eventKey) {
+    fetch('/api/sound/play-event', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ eventKey })
+    }).then(() => showToast('Звук воспроизведён'))
+      .catch(() => showToast('Ошибка воспроизведения', true));
+  }
+
+  // ==========================================
+  // КОНФИГУРАЦИЯ И ТАЙМЕРЫ
+  // ==========================================
+
+  function saveAllEconomySettings() {
+    var currencyName = document.getElementById('currency-name-input').value.trim() || 'коины';
+    var coinsPerMsg = Number(document.getElementById('coins-per-msg-input').value);
+    if (isNaN(coinsPerMsg)) coinsPerMsg = 1;
+    var soundPrice = Number(document.getElementById('sound-price-input').value);
+    if (isNaN(soundPrice)) soundPrice = 10;
+    var vipSoundPrice = Number(document.getElementById('vip-sound-price-input').value);
+    if (isNaN(vipSoundPrice)) vipSoundPrice = 20;
+    var modSoundPrice = Number(document.getElementById('mod-sound-price-input').value);
+    if (isNaN(modSoundPrice)) modSoundPrice = 15;
+    fetch('/api/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        CURRENCY_NAME: currencyName,
+        COINS_PER_MESSAGE: coinsPerMsg,
+        SOUND_PRICE: soundPrice,
+        VIP_SOUND_PRICE: vipSoundPrice,
+        MOD_SOUND_PRICE: modSoundPrice
+      })
+    });
+    document.getElementById('currency-label').textContent = currencyName;
+    showToast('Настройки сохранены');
+  }
+
+  function saveWidgetSize() {
+    var el1 = document.getElementById('widget-likes-width');
+    var el2 = document.getElementById('widget-likes-height');
+    var w = el1 ? Number(el1.value) : 400;
+    var h = el2 ? Number(el2.value) : 100;
+    if (!w || w < 100) w = 400;
+    if (!h || h < 100) h = 100;
+    
+    // Загружаем текущие настройки OBS_SOURCES
+    fetch('/api/config').then(r => r.json()).then(cfg => {
+      var currentSources = (cfg && cfg.obsSources) || {};
+      var allSources = Object.assign({}, currentSources, {
+        WIDGET_LIKES: Object.assign({}, currentSources.WIDGET_LIKES || {}, {
+          name: 'BotLikesWidget',
+          width: w,
+          height: h
+        })
+      });
+      
+      fetch('/api/obs/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ OBS_SOURCES: allSources })
+      }).then(() => {
+        return fetch('/api/obs/apply-sources', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ OBS_SOURCES: allSources })
+        });
+      });
+    });
+    showToast('Размер применён');
+  }
+
+  function saveChatWidgetSize() {
+    var el1 = document.getElementById('chat-widget-width');
+    var el2 = document.getElementById('chat-widget-height');
+    var w = el1 ? Number(el1.value) : 800;
+    var h = el2 ? Number(el2.value) : 600;
+    if (!w || w < 100) w = 800;
+    if (!h || h < 100) h = 600;
+    
+    // Загружаем текущие настройки OBS_SOURCES
+    fetch('/api/config').then(r => r.json()).then(cfg => {
+      var currentSources = (cfg && cfg.obsSources) || {};
+      var allSources = Object.assign({}, currentSources, {
+        WIDGET_CHAT: Object.assign({}, currentSources.WIDGET_CHAT || {}, {
+          name: 'BotChatWidget',
+          width: w,
+          height: h
+        })
+      });
+      
+      fetch('/api/obs/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ OBS_SOURCES: allSources })
+      }).then(() => {
+        return fetch('/api/obs/apply-sources', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ OBS_SOURCES: allSources })
+        });
+      });
+    });
+    showToast('Размер применён');
+  }
+
+  function saveHideTime() {
+    var el = document.getElementById('hide-sec');
+    var sec = el ? Number(el.value) : 0;
+    if (sec < 0) sec = 0;
+    fetch('/api/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ CHAT_MESSAGE_HIDE_MS: sec * 1000 })
+    });
+    showToast('Время скрытия обновлено');
+  }
+
+  // ==========================================
+  // ТАЙМЕРЫ
+  // ==========================================
+
+  function msToMin(ms) {
+    if (!ms || ms === 0) return 0;
+    const min = ms / 60000;
+    return Number.isInteger(min) ? min : parseFloat(min.toFixed(2));
+  }
+
+  function initTimers(cfg) {
+    const el = (id) => document.getElementById(id);
+    if (el('tm-hide-sec')) el('tm-hide-sec').value = Math.round((cfg.CHAT_MESSAGE_HIDE_MS || 15000) / 1000);
+    if (el('tm-cmd-cooldown')) el('tm-cmd-cooldown').value = (cfg.COMMAND_COOLDOWN_MS || 5000) / 1000;
+    if (el('tm-like-check')) el('tm-like-check').value = (cfg.LIKE_CHECK_INTERVAL_MS || 15000) / 1000;
+    if (el('tm-post-interval')) el('tm-post-interval').value = msToMin(cfg.POST_INTERVAL_MS || 180000);
+    if (el('tm-inactivity')) el('tm-inactivity').value = msToMin(cfg.INACTIVITY_LIMIT_MS || 240000);
+  }
+
+  function saveAllTimers() {
+    const el = (id) => document.getElementById(id);
+    const updates = {
+      CHAT_MESSAGE_HIDE_MS: (el('tm-hide-sec') ? Number(el('tm-hide-sec').value) : 0) * 1000,
+      COMMAND_COOLDOWN_MS: (el('tm-cmd-cooldown') ? Number(el('tm-cmd-cooldown').value) : 0) * 1000,
+      LIKE_CHECK_INTERVAL_MS: (el('tm-like-check') ? Number(el('tm-like-check').value) : 0) * 1000,
+      POST_INTERVAL_MS: (el('tm-post-interval') ? Number(el('tm-post-interval').value) : 0) * 60000,
+      INACTIVITY_LIMIT_MS: (el('tm-inactivity') ? Number(el('tm-inactivity').value) : 0) * 60000
+    };
+    fetch('/api/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(updates)
+    });
+    showToast('Таймеры сохранены');
+    refreshCurrentTab();
+  }
+
+  // ==========================================
+  // СИМУЛЯЦИЯ
+  // ==========================================
+
+  function simMsg() {
+    fetch('/api/simulate/message', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        author: document.getElementById('sim-author').value,
+        text: document.getElementById('sim-text').value
+      })
+    });
+    showToast('Сообщение отправлено');
+  }
+
+  function simLikes() {
+    fetch('/api/simulate/likes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ likes: currentLikes + 10 })
+    });
+    showToast('Симуляция +10 лайков');
+  }
+
+  // ==========================================
+  // РАЗДАЧА (GIVEAWAY CONTROL)
+  // ==========================================
+
+  function startGiveawayManual() {
+    const prize = Number(document.getElementById('giveaway-prize').value);
+    if (!prize || prize <= 0) {
+      showToast('Введите количество баллов для раздачи', true);
+      return;
+    }
+    fetch('/api/giveaway/start', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prize })
+    });
+    showToast('Раздача запущена!');
+  }
+
+  function stopGiveaway() {
+    fetch('/api/giveaway/stop', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' }
+    });
+    showToast('Раздача остановлена');
+  }
+
+  // ==========================================
+  // ПОЛЬЗОВАТЕЛИ
+  // ==========================================
+
+  function filterUsers(filter, btn) {
+    currentFilter = filter;
+    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+    renderUsers();
+  }
+
+  function renderUsers() {
+    const tbody = document.getElementById('users-table');
+    const noUsers = document.getElementById('no-users');
+    if (!tbody) return; // Элемент ещё не загружен
+    
+    tbody.innerHTML = '';
+    const users = Object.values(allUsers);
+    const filtered = users.filter(u => {
+      if (currentFilter === 'all') return true;
+      if (currentFilter === 'test') return u.isTestUser === true;
+      if (currentFilter === 'real') return u.isTestUser !== true;
+      return true;
+    });
+
+    const countAll = document.getElementById('count-all');
+    const countTest = document.getElementById('count-test');
+    const countReal = document.getElementById('count-real');
+    if (countAll) countAll.textContent = users.length;
+    if (countTest) countTest.textContent = users.filter(u => u.isTestUser === true).length;
+    if (countReal) countReal.textContent = users.filter(u => u.isTestUser !== true).length;
+
+    if (filtered.length === 0) {
+      if (noUsers) noUsers.style.display = 'block';
+      return;
+    }
+    if (noUsers) noUsers.style.display = 'none';
+
+    filtered.forEach(u => {
+      const tr = document.createElement('tr');
+      const roles = [];
+      if (u.isOwner) roles.push('<span class="role-badge role-owner">Автор</span>');
+      if (u.isMod) roles.push('<span class="role-badge role-mod">Мод</span>');
+      if (u.isVip) roles.push('<span class="role-badge role-vip">VIP</span>');
+      if (u.isTestUser) roles.push('<span class="role-badge" style="background:#f59e0b;">Тест</span>');
+
+      const nameEsc = (u.name || u.id || '').replace(/'/g, "\\'");
+      const idEsc = (u.id || '').replace(/'/g, "\\'");
+
+      tr.innerHTML = '<td>' + (u.name || u.id || '—') + '</td>' +
+        '<td><input type="number" value="' + (u.coins||0) + '" style="width:70px;" onchange="setCoins(\'' + idEsc + '\',\'' + nameEsc + '\',this.value)" /></td>' +
+        '<td>' + (u.messages||0) + '</td>' +
+        '<td>' + (roles.join(' ') || '<span style="color:#555">—</span>') + '</td>' +
+        '<td>' +
+          '<button class="sec sm" onclick="setCoins(\'' + idEsc + '\',\'' + nameEsc + '\',prompt(\'Новое кол-во баллов:\',\'' + (u.coins||0) + '\'))">Баллы</button> ' +
+          '<button class="sec sm" onclick="setRole(\'' + idEsc + '\',\'' + nameEsc + '\')">Роли</button> ' +
+          '<button class="danger sm" onclick="deleteUser(\'' + idEsc + '\',\'' + nameEsc + '\')">Удалить</button>' +
+        '</td>';
+      tbody.appendChild(tr);
+    });
+  }
+
+  function setCoins(userId, name, coins) {
+    if (coins === null || coins === '') return;
+    fetch('/api/users/set-coins', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId: userId, name: name, coins: Number(coins) })
+    });
+    showToast('Баллы обновлены');
+    refreshCurrentTab();
+  }
+
+  function setRole(userId, name) {
+    var roles = prompt('Роли (через запятую: mod,owner,vip):', '');
+    if (!roles) return;
+    var parts = roles.split(',').map(function(r) { return r.trim().toLowerCase(); });
+    fetch('/api/users/set-role', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        userId: userId, name: name,
+        isMod: parts.indexOf('mod') >= 0,
+        isOwner: parts.indexOf('owner') >= 0,
+        isVip: parts.indexOf('vip') >= 0
+      })
+    });
+    showToast('Роли обновлены');
+    refreshCurrentTab();
+  }
+
+  function deleteUser(userId, name) {
+    fetch('/api/users/delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId: userId })
+    }).then(function() {
+      return fetch('/api/users');
+    }).then(function(r) {
+      return r.json();
+    }).then(function(data) {
+      allUsers = data.users || {};
+      renderUsers();
+      showToast('Пользователь удалён');
+    }).catch(function(e) {
+      console.error('Ошибка при удалении:', e);
+      showToast('Ошибка при удалении');
+    });
+  }
+
+  function renderSoundCommands(cmds) {
+    console.log('[renderSoundCommands] cmds:', JSON.stringify(cmds));
+    var list = document.getElementById('sound-commands-list');
+    if (!list) { console.error('[renderSoundCommands] list not found'); return; }
+    list.innerHTML = '';
+    var keys = Object.keys(cmds);
+    console.log('[renderSoundCommands] keys:', keys);
+    for (var i = 0; i < keys.length; i++) {
+      var cmd = keys[i];
+      var file = cmds[cmd];
+      var div = document.createElement('div');
+      div.className = 'cmd-item';
+      var safeCmd = cmd.replace(/'/g, "\\'");
+      div.innerHTML = '<input value="' + cmd + '" readonly style="width:100px;" />' +
+        '<input value="' + file + '" readonly style="flex:1;font-size:12px;color:#888;" />' +
+        '<button class="success sm" onclick="playSoundCommand(\'' + safeCmd + '\')" title="Воспроизвести">▶</button>' +
+        '<button class="danger sm" onclick="deleteSoundCommand(\'' + safeCmd + '\')">Удалить</button>';
+      list.appendChild(div);
+    }
+  }
+
+  function renderTextCommands(cmds) {
+    var list = document.getElementById('text-commands-list');
+    list.innerHTML = '';
+    var keys = Object.keys(cmds);
+    for (var i = 0; i < keys.length; i++) {
+      var cmd = keys[i];
+      var text = cmds[cmd];
+      var div = document.createElement('div');
+      div.className = 'cmd-item';
+      div.innerHTML = '<input value="' + cmd + '" readonly style="width:100px;" />' +
+        '<input value="' + text + '" readonly style="flex:1;font-size:12px;color:#888;" />' +
+        '<button class="danger sm" onclick="deleteTextCommand(\'' + cmd.replace(/'/g,"\\'") + '\')">Удалить</button>';
+      list.appendChild(div);
+    }
+  }
+
+  async function addSoundCommand() {
+    const cmd = document.getElementById('new-sound-cmd').value.trim();
+    const file = document.getElementById('new-sound-file').value.trim();
+    if (!cmd || !file) return showToast('Заполните оба поля', true);
+    await fetch('/api/commands/sound/add', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ cmd, file })
+    });
+    document.getElementById('new-sound-cmd').value = '';
+    document.getElementById('new-sound-file').value = '';
+    showToast('Команда добавлена');
+    refreshCurrentTab();
+  }
+
+  async function deleteSoundCommand(cmd) {
+    await fetch('/api/commands/sound/delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ cmd })
+    });
+    showToast('Команда удалена');
+    refreshCurrentTab();
+  }
+
+  // Воспроизведение звука команды
+  async function playSoundCommand(cmd) {
+    try {
+      await fetch('/api/sound/play', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cmd })
+      });
+      showToast('Звук воспроизведён');
+    } catch (e) {
+      showToast('Ошибка воспроизведения', true);
+    }
+  }
+
+  // Обработка выбора файла через обозреватель
+  function onSoundFileSelect(input) {
+    if (input.files && input.files.length > 0) {
+      const file = input.files[0];
+      // Получаем относительный путь от корня проекта
+      const path = file.webkitRelativePath || file.name;
+      document.getElementById('new-sound-file').value = path;
+    }
+  }
+
+  async function addTextCommand() {
+    const cmd = document.getElementById('new-text-cmd').value.trim();
+    const text = document.getElementById('new-text-response').value.trim();
+    if (!cmd || !text) return showToast('Заполните оба поля', true);
+    await fetch('/api/commands/text/add', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ cmd, text })
+    });
+    document.getElementById('new-text-cmd').value = '';
+    document.getElementById('new-text-response').value = '';
+    showToast('Команда добавлена');
+    refreshCurrentTab();
+  }
+
+  async function deleteTextCommand(cmd) {
+    await fetch('/api/commands/text/delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ cmd })
+    });
+    showToast('Команда удалена');
+    refreshCurrentTab();
+  }
+
+  // ==========================================
+  // VIP ЗВУКОВЫЕ КОМАНДЫ
+  // ==========================================
+
+  async function addVipSoundCommand() {
+    const cmd = document.getElementById('new-vip-sound-cmd').value.trim();
+    const file = document.getElementById('new-vip-sound-file').value.trim();
+    if (!cmd || !file) return showToast('Заполните оба поля', true);
+    await fetch('/api/commands/vip-sound/add', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ cmd, file })
+    });
+    document.getElementById('new-vip-sound-cmd').value = '';
+    document.getElementById('new-vip-sound-file').value = '';
+    showToast('VIP-команда добавлена');
+    refreshCurrentTab();
+  }
+
+  async function deleteVipSoundCommand(cmd) {
+    await fetch('/api/commands/vip-sound/delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ cmd })
+    });
+    showToast('VIP-команда удалена');
+    refreshCurrentTab();
+  }
+
+  async function playVipSoundCommand(cmd) {
+    try {
+      await fetch('/api/sound/play', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cmd })
+      });
+      showToast('Звук воспроизведён');
+    } catch (e) {
+      showToast('Ошибка воспроизведения', true);
+    }
+  }
+
+  function onVipSoundFileSelect(input) {
+    if (input.files && input.files.length > 0) {
+      const file = input.files[0];
+      const path = file.webkitRelativePath || file.name;
+      document.getElementById('new-vip-sound-file').value = path;
+    }
+  }
+
+  function renderVipSoundCommands(cmds) {
+    var list = document.getElementById('vip-sound-commands-list');
+    list.innerHTML = '';
+    var keys = Object.keys(cmds);
+    for (var i = 0; i < keys.length; i++) {
+      var cmd = keys[i];
+      var file = cmds[cmd];
+      var div = document.createElement('div');
+      div.className = 'cmd-item';
+      var safeCmd = cmd.replace(/'/g, "\\'");
+      div.innerHTML = '<input value="' + cmd + '" readonly style="width:100px;" />' +
+        '<input value="' + file + '" readonly style="flex:1;font-size:12px;color:#888;" />' +
+        '<button class="success sm" onclick="playVipSoundCommand(\'' + safeCmd + '\')" title="Воспроизвести">▶</button>' +
+        '<button class="danger sm" onclick="deleteVipSoundCommand(\'' + safeCmd + '\')">Удалить</button>';
+      list.appendChild(div);
+    }
+  }
+
+  // ==========================================
+  // MOD ЗВУКОВЫЕ КОМАНДЫ
+  // ==========================================
+
+  async function addModSoundCommand() {
+    const cmd = document.getElementById('new-mod-sound-cmd').value.trim();
+    const file = document.getElementById('new-mod-sound-file').value.trim();
+    if (!cmd || !file) return showToast('Заполните оба поля', true);
+    await fetch('/api/commands/mod-sound/add', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ cmd, file })
+    });
+    document.getElementById('new-mod-sound-cmd').value = '';
+    document.getElementById('new-mod-sound-file').value = '';
+    showToast('Мод-команда добавлена');
+    refreshCurrentTab();
+  }
+
+  async function deleteModSoundCommand(cmd) {
+    await fetch('/api/commands/mod-sound/delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ cmd })
+    });
+    showToast('Мод-команда удалена');
+    refreshCurrentTab();
+  }
+
+  async function playModSoundCommand(cmd) {
+    try {
+      await fetch('/api/sound/play', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cmd })
+      });
+      showToast('Звук воспроизведён');
+    } catch (e) {
+      showToast('Ошибка воспроизведения', true);
+    }
+  }
+
+  function onModSoundFileSelect(input) {
+    if (input.files && input.files.length > 0) {
+      const file = input.files[0];
+      const path = file.webkitRelativePath || file.name;
+      document.getElementById('new-mod-sound-file').value = path;
+    }
+  }
+
+  function renderModSoundCommands(cmds) {
+    var list = document.getElementById('mod-sound-commands-list');
+    list.innerHTML = '';
+    var keys = Object.keys(cmds);
+    for (var i = 0; i < keys.length; i++) {
+      var cmd = keys[i];
+      var file = cmds[cmd];
+      var div = document.createElement('div');
+      div.className = 'cmd-item';
+      var safeCmd = cmd.replace(/'/g, "\\'");
+      div.innerHTML = '<input value="' + cmd + '" readonly style="width:100px;" />' +
+        '<input value="' + file + '" readonly style="flex:1;font-size:12px;color:#888;" />' +
+        '<button class="success sm" onclick="playModSoundCommand(\'' + safeCmd + '\')" title="Воспроизвести">▶</button>' +
+        '<button class="danger sm" onclick="deleteModSoundCommand(\'' + safeCmd + '\')">Удалить</button>';
+      list.appendChild(div);
+    }
+  }
+
+  // ==========================================
+  // СТИЛИ ВИДЖЕТА (LOAD/APPLY)
+  // ==========================================
+
+  async function loadStyles() {
+    // Защита от дублирования вызовов
+    if (loadStyles._pending) {
+      console.log('loadStyles: уже выполняется, пропускаем');
+      return;
+    }
+    loadStyles._pending = true;
+    
+    const select = document.getElementById('style-select');
+    const hint = document.getElementById('style-hint');
+    
+    if (!select) {
+      console.warn('loadStyles: style-select не найден');
+      loadStyles._pending = false;
+      return;
+    }
+
+    try {
+      const res = await fetch('/api/likes/styles');
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      const data = await res.json();
+      
+      if (!data.styles || !Array.isArray(data.styles) || data.styles.length === 0) {
+        hint.textContent = 'Стили не найдены';
+        return;
+      }
+
+      // Очищаем и заполняем select — ТОЛЬКО классические стили
+      select.innerHTML = '<option value="">— Выберите стиль —</option>';
+      
+      // Показываем только _classic стили — _minimal включается галочкой
+      const classicStyles = data.styles.filter(s => s && s.endsWith('_classic'));
+      const minimalStyles = data.styles.filter(s => s && s.endsWith('_minimal'));
+      
+      if (classicStyles.length > 0) {
+        const classicGroup = document.createElement('optgroup');
+        classicGroup.label = `🎭 Стили (${classicStyles.length})`;
+        classicStyles.forEach(style => {
+          const opt = document.createElement('option');
+          opt.value = style;
+          opt.textContent = style.replace(/_/g, ' ').replace(' classic', '');
+          classicGroup.appendChild(opt);
+        });
+        select.appendChild(classicGroup);
+      }
+      
+      // Восстанавливаем выбранный стиль
+      // currentStyle может быть "gothic_minimal" — ищем "gothic_classic" в dropdown
+      if (currentStyle) {
+        const slug = currentStyle.replace(/_(classic|minimal)$/, '');
+        const classicOption = [...select.options].find(o => o.value === slug + '_classic');
+        if (classicOption) {
+          // Устанавливаем value без триггерки события change
+          const nativeInputValueSetter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set;
+          nativeInputValueSetter.call(select, slug + '_classic');
+          // Не вызываем событие change — это автоматическое восстановление
+          console.log('loadStyles: восстановлен стиль', slug + '_classic', 'minimal=' + isMinimal);
+        }
+      }
+      
+      hint.textContent = `Всего стилей: ${data.styles.length}`;
+      console.log('loadStyles: загружено', data.styles.length, 'стилей');
+    } catch (e) {
+      console.error('loadStyles error:', e);
+      if (hint) hint.textContent = 'Ошибка загрузки: ' + e.message;
+    } finally {
+      loadStyles._pending = false;
+    }
+  }
+  loadStyles._pending = false;
+
+  async function applyStyle(style) {
+    try {
+      const res = await fetch('/api/likes/style', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ style })
+      });
+      const data = await res.json();
+      if (data.ok) {
+        currentStyle = style;
+        isMinimal = style.includes('_minimal');
+        document.getElementById('minimal-toggle').checked = isMinimal;
+        document.getElementById('current-style-name').textContent = style.replace(/_/g, ' ');
+        document.getElementById('style-preview').src = data.url + '?t=' + Date.now();
+        
+        // Показываем toast только если это не повторный вызов (защита от дубликатов)
+        if (!applyStyle._lastCalled || Date.now() - applyStyle._lastCalled > 2000) {
+          showToast('Стиль применён');
+          applyStyle._lastCalled = Date.now();
+        }
+      } else {
+        showToast('Ошибка: ' + (data.error || 'Неизвестная ошибка'), true);
+      }
+    } catch (e) {
+      showToast('Ошибка применения стиля', true);
+    }
+  }
+  applyStyle._lastCalled = 0;
+
+  async function toggleMinimalMode(checked) {
+    if (!currentStyle) return;
+    
+    // Определяем slug текущего стиля
+    const slug = currentStyle.replace(/_(classic|minimal)$/, '');
+    const newStyle = checked ? `${slug}_minimal` : `${slug}_classic`;
+    
+    if (newStyle !== currentStyle) {
+      await applyStyle(newStyle);
+    }
+  }
+
+  // Обработчик выбора стиля — с проверкой готовности DOM
+  function setupStyleSelect() {
+    const styleSelect = document.getElementById('style-select');
+    if (styleSelect) {
+      if (!styleSelect.dataset.listenerAttached) {
+        styleSelect.dataset.listenerAttached = 'true';
+        styleSelect.addEventListener('change', (e) => {
+          // Проверяем: если select уже содержал опции до выбора — это ручной выбор
+          // Если это восстановление из loadStyles — не показываем toast
+          if (e.target.value) {
+            applyStyle(e.target.value);
+          }
+        });
+      }
+      console.log('setupStyleSelect: обработчик добавлен');
+    } else {
+      console.warn('setupStyleSelect: style-select не найден, повтор через 500мс');
+      // Защита от бесконечной рекурсии — максимум 10 попыток (5 секунд)
+      if (!setupStyleSelect._attempts) {
+        setupStyleSelect._attempts = 0;
+      }
+      setupStyleSelect._attempts++;
+      if (setupStyleSelect._attempts < 10) {
+        setTimeout(setupStyleSelect, 500);
+      } else {
+        console.error('setupStyleSelect: не удалось найти style-select после 10 попыток');
+      }
+    }
+  }
+  setupStyleSelect();
+
+  // Fallback: загрузить стили через 2 сек если SSE не сработало
+  setTimeout(() => {
+    const styleSelect = document.getElementById('style-select');
+    if (styleSelect && styleSelect.options.length <= 1) {
+      console.log('loadStyles fallback: SSE не сработало, загружаю стили');
+      loadStyles();
+    }
+  }, 2000);
+
+  // ==========================================
+  // HEARTBEAT
+  // ==========================================
+
+  var heartbeatFailedCount = 0;
+  var maxHeartbeatFailures = 30;
+  var serverUrl = 'http://localhost:3456';
+  
+  function sendHeartbeat() {
+    var xhr = new XMLHttpRequest();
+    xhr.open('POST', serverUrl + '/api/heartbeat', true);
+    xhr.onload = function() {
+      heartbeatFailedCount = 0;
+      console.log('[HEARTBEAT] OK');
+    };
+    xhr.onerror = function() {
+      heartbeatFailedCount++;
+      console.error('[HEARTBEAT] failed (' + heartbeatFailedCount + ') - cannot reach server');
+    };
+    xhr.ontimeout = function() {
+      console.warn('[HEARTBEAT] timeout');
+    };
+    xhr.timeout = 5000;
+    try {
+      xhr.send();
+      console.log('[HEARTBEAT] sent');
+    } catch(e) {
+      console.error('[HEARTBEAT] exception:', e);
+    }
+  }
+
+  sendHeartbeat();
+  setInterval(sendHeartbeat, 3000);
+
+  // При закрытии окна отправляем shutdown
+  window.addEventListener('beforeunload', function() {
+    try {
+      var xhr = new XMLHttpRequest();
+      xhr.open('POST', '/api/shutdown', false);
+      xhr.send();
+    } catch(e) {}
+  });
+
+  // Функция закрытия окна
+  function closeWindow() {
+    try {
+      var nwWin = window.require('nw.gui').Window.get();
+      if (nwWin) { nwWin.close(true); return; }
+    } catch(e) {}
+    try { process.exit(0); } catch(e2) {}
+  }
+
+  // ==========================================
+  // ИНИЦИАЛИЗАЦИЯ
+  // ==========================================
+
+  try {
+    loadStyles();
+  } catch (err) {
+    console.error('Dashboard init error:', err);
+  }

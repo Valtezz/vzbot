@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <title>Vz_Bot — Панель управления</title>
+  <link rel="icon" href="http://localhost:3456/favicon.ico" type="image/x-icon" />
+  <link rel="stylesheet" href="http://localhost:3456/dashboard.css?v=14" />
+</head>
+<body>
+<!-- Custom Scrollbar -->
+<div class="scrollbar-track" id="custom-scrollbar">
+  <div class="scrollbar-thumb" id="scrollbar-thumb"></div>
+</div>
+
+<div class="header">
+    <div class="header-left">
+      <div class="header-logo">
+        <img id="header-icon" src="" alt="icon" />
+        <h1>Vz_Bot</h1>
+      </div>
+      <div class="badges">
+        <span id="st-yt" class="badge">YouTube: —</span>
+        <span id="st-obs" class="badge">OBS: —</span>
+        <span id="st-likes" class="badge">Лайки: 0</span>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="mode-toggle">
+        <span class="mode-label test" id="mode-label-test">Тест</span>
+        <label class="mode-switch">
+          <input type="checkbox" id="mode-checkbox" onchange="toggleMode(this.checked)" />
+          <span class="mode-slider"></span>
+        </label>
+        <span class="mode-label live" id="mode-label-live">Бой</span>
+      </div>
+      <div class="window-controls">
+        <button class="win-btn win-min" onclick="nwMinimize()" title="Свернуть">
+          <svg width="10" height="1" viewBox="0 0 10 1"><rect class="btn-min-icon" width="10" height="1"/></svg>
+        </button>
+        <button class="win-btn win-close" onclick="nwClose()" title="Закрыть">
+          <svg width="10" height="10" viewBox="0 0 10 10"><path class="btn-close-icon" d="M1 1L9 9M9 1L1 9" stroke-width="1.2" fill="none"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+<div class="wrap">
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="main">Основное</button>
+    <button class="tab-btn" data-tab="obs">OBS</button>
+    <button class="tab-btn" data-tab="youtube">YouTube</button>
+    <button class="tab-btn" data-tab="settings">Настройки</button>
+  </div>
+
+  <!-- TAB: MAIN -->
+  <div class="tab-content active" id="tab-main">
+    <div class="grid2">
+      <div class="card">
+        <h3>🎬 Видео</h3>
+        <div class="field">
+          <label>ID видео (MANUAL_VIDEO_ID)</label>
+          <input type="text" id="manual-video-id" placeholder="Вставьте ID YouTube видео" />
+        </div>
+        <div class="field">
+          <label>Стример Channel ID</label>
+          <input type="text" id="channel-id" placeholder="UCxxxxxxxxxxxxxxxx" />
+        </div>
+        <button class="btn" onclick="saveVideoConfig()">💾 Сохранить видео</button>
+      </div>
+
+      <div class="card">
+        <h3>💬 Чат</h3>
+        <div class="field">
+          <label>Кулдаун чата (мс)</label>
+          <input type="number" id="chat-hide-ms" value="5000" min="1000" step="1000" />
+        </div>
+        <div class="field">
+          <label>Триггер раздачи (через запятую)</label>
+          <input type="text" id="trigger-commands" placeholder="лайк,подписка,просмотр" />
+        </div>
+        <button class="btn" onclick="saveChatConfig()">💾 Сохранить чат</button>
+      </div>
+
+      <div class="card">
+        <h3>🔔 Звуки</h3>
+        <div class="field">
+          <label>Цена звука (монеты)</label>
+          <input type="number" id="sound-price" value="100" min="1" />
+        </div>
+        <div class="field">
+          <label>VIP цена (монеты)</label>
+          <input type="number" id="vip-sound-price" value="50" min="1" />
+        </div>
+        <div class="field">
+          <label>MOD цена (монеты)</label>
+          <input type="number" id="mod-sound-price" value="25" min="1" />
+        </div>
+        <button class="btn" onclick="saveSoundPrices()">💾 Сохранить цены</button>
+      </div>
+
+      <div class="card">
+        <h3>🏆 Лайки</h3>
+        <div class="field">
+          <label>Монет за сообщение</label>
+          <input type="number" id="coins-per-message" value="10" min="1" />
+        </div>
+        <div class="field">
+          <label>Интервал постов (мин)</label>
+          <input type="number" id="post-interval" value="3" min="1" />
+        </div>
+        <button class="btn" onclick="saveLikeConfig()">💾 Сохранить лайки</button>
+      </div>
+
+      <div class="card full">
+        <h3>📊 Статистика</h3>
+        <div id="stats-container" class="stats-grid">
+          <div class="stat-item">
+            <div class="stat-value" id="stat-likes">0</div>
+            <div class="stat-label">Лайки</div>
+          </div>
+          <div class="stat-item">
+            <div class="stat-value" id="stat-comments">0</div>
+            <div class="stat-label">Комментарии</div>
+          </div>
+          <div class="stat-item">
+            <div class="stat-value" id="stat-subscribers">0</div>
+            <div class="stat-label">Подписчики</div>
+          </div>
+          <div class="stat-item">
+            <div class="stat-value" id="stat-views">0</div>
+            <div class="stat-label">Просмотры</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB: OBS -->
+  <div class="tab-content" id="tab-obs">
+    <div class="grid2">
+      <div class="card">
+        <h3>🎥 Подключение OBS</h3>
+        <div class="field">
+          <label>OBS WebSocket URL</label>
+          <input type="text" id="obs-url" placeholder="ws://localhost:4455" />
+        </div>
+        <div class="field">
+          <label>OBS Password</label>
+          <input type="password" id="obs-password" placeholder="Пароль" />
+        </div>
+        <button class="btn" onclick="testObsConnection()">🔗 Тест подключения</button>
+        <button class="btn" onclick="saveObsConfig()">💾 Сохранить OBS</button>
+      </div>
+
+      <div class="card">
+        <h3>📺 Источники</h3>
+        <div id="obs-sources-list">
+          <p class="text-muted">Подключитесь к OBS для просмотра источников</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>🎵 Звуковые источники</h3>
+        <div class="field">
+          <label>Источник звука</label>
+          <select id="sound-source">
+            <option value="">— Выберите —</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Источник лайков</label>
+          <select id="likes-source">
+            <option value="">— Выберите —</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Источник чата</label>
+          <select id="chat-source">
+            <option value="">— Выберите —</option>
+          </select>
+        </div>
+        <button class="btn" onclick="applyObsSources()">✅ Применить источники</button>
+      </div>
+
+      <div class="card">
+        <h3>👁 Предпросмотр</h3>
+        <div class="preview-container">
+          <div class="preview-item">
+            <label>Чат</label>
+            <iframe id="chat-preview" src=""></iframe>
+          </div>
+          <div class="preview-item">
+            <label>Лайки</label>
+            <iframe id="likes-preview" src=""></iframe>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB: YOUTUBE -->
+  <div class="tab-content" id="tab-youtube">
+    <div class="grid2">
+      <div class="card">
+        <h3>🔑 Авторизация</h3>
+        <div id="oauth-status">
+          <p class="text-muted">Не авторизован</p>
+        </div>
+        <button class="btn" onclick="startOAuth('chat')">🔐 Авторизовать чат</button>
+        <button class="btn" onclick="startOAuth('likes')">🔐 Авторизовать лайки</button>
+      </div>
+
+      <div class="card">
+        <h3>⚙️ Настройки YouTube</h3>
+        <div class="field">
+          <label>Client ID</label>
+          <input type="text" id="client-id" placeholder="Client ID" />
+        </div>
+        <div class="field">
+          <label>Client Secret</label>
+          <input type="text" id="client-secret" placeholder="Client Secret" />
+        </div>
+        <div class="field">
+          <label>Redirect URI</label>
+          <input type="text" id="redirect-uri" placeholder="http://localhost:3456/callback" />
+        </div>
+        <button class="btn" onclick="saveYouTubeConfig()">💾 Сохранить</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB: SETTINGS -->
+  <div class="tab-content" id="tab-settings">
+    <div class="grid2">
+      <div class="card">
+        <h3>🌐 Веб-сервер</h3>
+        <div class="field">
+          <label>Порт</label>
+          <input type="number" id="web-port" value="3456" min="1024" max="65535" />
+        </div>
+        <button class="btn" onclick="saveWebPort()">💾 Сохранить порт</button>
+      </div>
+
+      <div class="card">
+        <h3>🎨 Виджеты</h3>
+        <div class="field">
+          <label>Стиль виджета</label>
+          <select id="widget-style" onchange="applyWidgetStyle()">
+            <option value="">— Выберите стиль —</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>URL виджета чата</label>
+          <div class="url-display" id="chat-widget-url"></div>
+        </div>
+        <div class="field">
+          <label>URL виджета лайков</label>
+          <div class="url-display" id="likes-widget-url"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Toast container -->
+<div class="toast-container" id="toast-container"></div>
+
+  <script src="dashboard.js?v=14"></script>
+</body>
+</html>

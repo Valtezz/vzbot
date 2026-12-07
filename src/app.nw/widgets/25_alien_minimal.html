@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>Likes Widget</title>
+  <link rel="stylesheet" href="../widget-config.css">
+  <style>
+    /* Масштабирование виджета под размеры источника OBS */
+    body.obs-body {
+      background: transparent;
+      overflow: hidden;
+      padding: 0;
+      margin: 0;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    body.obs-body #mount {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+  </style>
+</head>
+<body class="obs-body">
+  <div id="mount"></div>
+
+  <script src="../widget-core.js"></script>
+  <script>
+    const widget = createLikeWidget(25, 'minimal');
+    document.getElementById('mount').appendChild(widget);
+
+    // Автоматическое масштабирование под размеры контейнера
+    function resizeWidget() {
+      const container = document.getElementById('mount');
+      const containerWidth = container.clientWidth;
+      const containerHeight = container.clientHeight;
+      
+      // Базовые размеры виджета
+      const baseWidth = 595;
+      const baseHeight = 170;
+      
+      // Рассчитываем масштаб чтобы виджет влез в контейнер
+      const scaleX = containerWidth / baseWidth;
+      const scaleY = containerHeight / baseHeight;
+      const scale = Math.min(scaleX, scaleY);
+      
+      widget.style.transform = 'scale(' + scale + ')';
+    }
+    
+    // Масштабируем при загрузке и изменении размера
+    resizeWidget();
+    window.addEventListener('resize', resizeWidget);
+    
+    const evtSource = new EventSource('/events');
+    evtSource.onmessage = (event) => {
+      try {
+        const data = JSON.parse(event.data);
+        widget.updateState(data);
+      } catch (e) {}
+    };
+  </script>
+</body>
+</html>

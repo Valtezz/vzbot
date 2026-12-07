@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>Все 40 пар (80 виджетов) лайков</title>
+  <link rel="stylesheet" href="widget-config.css">
+  <style>
+    body {
+      background: #0f172a;
+      color: #f8fafc;
+      font-family: 'Segoe UI', sans-serif;
+      padding: 24px;
+    }
+    .controls {
+      position: sticky;
+      top: 12px;
+      z-index: 100;
+      background: #1e293b;
+      padding: 14px 20px;
+      border-radius: 12px;
+      border: 1px solid #334155;
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      flex-wrap: wrap;
+      margin-bottom: 24px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+    }
+    button {
+      background: #8b5cf6;
+      color: white;
+      border: none;
+      padding: 8px 16px;
+      border-radius: 8px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    button:hover { background: #7c3aed; }
+    button.secondary { background: #eab308; color: #000; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+      gap: 20px;
+    }
+    .pair-box {
+      background: rgba(30, 41, 59, 0.6);
+      border: 1px solid #334155;
+      border-radius: 14px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .pair-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      color: #94a3b8;
+    }
+    .pair-widgets {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="controls">
+    <strong>Тест всех 40 пар (80 виджетов):</strong>
+    <button onclick="simLike(1)">+1 Лайк</button>
+    <button onclick="simLike(5)">+5 Лайков</button>
+    <button class="secondary" onclick="toggleGiveaway()">🎁 Тест раздачи</button>
+  </div>
+
+  <div class="grid" id="grid"></div>
+
+  <script src="widget-core.js"></script>
+  <script>
+    const grid = document.getElementById('grid');
+    const allWidgets = [];
+    let currentLikes = 0;
+    let giveawayActive = false;
+
+    Object.keys(THEMES).forEach(id => {
+      const theme = THEMES[id];
+      const box = document.createElement('div');
+      box.className = 'pair-box';
+      box.innerHTML = `
+        <div class="pair-header">
+          <span><strong>#${id} ${theme.name}</strong></span>
+          <span>?theme=${id}&mode=classic / minimal</span>
+        </div>
+        <div class="pair-widgets"></div>
+      `;
+
+      const wClassic = createLikeWidget(id, 'classic');
+      const wMinimal = createLikeWidget(id, 'minimal');
+      
+      box.querySelector('.pair-widgets').append(wClassic, wMinimal);
+      grid.appendChild(box);
+      allWidgets.push(wClassic, wMinimal);
+    });
+
+    function simLike(add) {
+      currentLikes += add;
+      allWidgets.forEach(w => w.updateState({ likes: currentLikes, giveawayActive }));
+    }
+
+    function toggleGiveaway() {
+      giveawayActive = !giveawayActive;
+      allWidgets.forEach(w => w.updateState({
+        likes: currentLikes,
+        giveawayActive: giveawayActive,
+        event: giveawayActive ? '' : 'giveaway_end',
+        giveawayTrigger: '+лайк',
+        giveawayReward: 50,
+        currencyName: 'коинов',
+        claimedCount: 12
+      }));
+    }
+  </script>
+</body>
+</html>

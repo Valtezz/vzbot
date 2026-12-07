@@ -1,0 +1,316 @@
+/* =========================================================
+   ОБЩИЙ ФАЙЛ НАСТРОЕК ВИДЖЕТОВ (МЕНЯТЬ ЗДЕСЬ)
+   ========================================================= */
+:root {
+  /* --- НАСТРОЙКИ ДЛЯ ПОЛНОГО ВИДЖЕТА (CLASSIC) --- */
+  --classic-padding: 10px 24px;
+  --classic-gap: 16px;
+  --classic-radius: 12px;
+  --classic-border-width: 3px;
+  --classic-icon-size: 72px;
+  --classic-label-size: 26px;
+  --classic-label-spacing: 3px;
+  --classic-count-size: 88px;
+  --classic-banner-size: 24px;
+
+  /* --- НАСТРОЙКИ ДЛЯ МИНИМАЛЬНОГО ВИДЖЕТА (MINIMAL) --- */
+  --minimal-padding: 8px 20px;
+  --minimal-gap: 14px;
+  --minimal-radius: 10px;
+  --minimal-border-width: 3px;
+  --minimal-icon-size: 56px;
+  --minimal-count-size: 84px;
+  --minimal-banner-size: 20px;
+
+  /* --- ОБЩИЕ НАСТРОЙКИ --- */
+  --widget-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --particle-size: 32px;
+}
+
+/* =========================================================
+    АДАПТИВНЫЕ РАЗМЕРЫ ВИДЖЕТА (масштабирование под OBS)
+    ========================================================= */
+.widget {
+  /* Базовые размеры — будут масштабироваться через transform */
+  width: 595px !important;
+  height: 170px !important;
+  max-width: none !important;
+  max-height: none !important;
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: center !important;
+  overflow: hidden !important;
+  gap: 4px !important;
+  transform-origin: center center !important;
+}
+
+.widget .main-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex-wrap: nowrap !important;
+  width: 100% !important;
+  height: 100% !important;
+  gap: var(--classic-gap) !important;
+}
+
+.widget .count-wrap {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex: 1 !important;
+  min-width: 0 !important;
+}
+
+.widget .icon-wrap {
+  flex-shrink: 0 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+.widget .count {
+  white-space: nowrap !important;
+}
+
+/* =========================================================
+   БАЗОВАЯ ВЕРСТКА И АНИМАЦИИ
+   ========================================================= */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body.obs-body {
+  background: transparent;
+  overflow: hidden;
+  padding: 12px;
+}
+
+.widget {
+  box-shadow: var(--widget-shadow);
+  position: relative;
+  transition: all 0.3s ease;
+  font-family: var(--font-family, 'Segoe UI', sans-serif);
+  background: var(--bg);
+  border-style: solid;
+  border-color: var(--border-color);
+  color: var(--text-color);
+}
+
+.main-row {
+  display: flex;
+  align-items: center;
+}
+
+.icon-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.count-wrap {
+  display: flex;
+  flex-direction: column;
+}
+
+.label {
+  text-transform: uppercase;
+  opacity: 0.8;
+  margin-bottom: 2px;
+}
+
+.count {
+  font-weight: bold;
+  line-height: 1;
+}
+
+/* --- Режим CLASSIC --- */
+.widget.classic {
+  padding: var(--classic-padding);
+  border-radius: var(--classic-radius);
+  border-width: var(--classic-border-width);
+}
+.widget.classic .main-row { gap: var(--classic-gap); }
+.widget.classic .icon-wrap { font-size: var(--classic-icon-size); }
+.widget.classic .label {
+  font-size: var(--classic-label-size);
+  letter-spacing: var(--classic-label-spacing);
+}
+.widget.classic .count { font-size: var(--classic-count-size); }
+.widget.classic .giveaway-banner { font-size: var(--classic-banner-size); }
+
+/* --- Режим MINIMAL --- */
+.widget.minimal {
+  padding: var(--minimal-padding);
+  border-radius: var(--minimal-radius);
+  border-width: var(--minimal-border-width);
+}
+.widget.minimal .main-row { gap: var(--minimal-gap); }
+.widget.minimal .icon-wrap { font-size: var(--minimal-icon-size); }
+.widget.minimal .label { display: none; }
+.widget.minimal .count { font-size: var(--minimal-count-size); }
+.widget.minimal .giveaway-banner { font-size: var(--minimal-banner-size); }
+
+/* --- Частицы и баннер раздачи --- */
+.particle {
+  position: absolute;
+  font-size: var(--particle-size);
+  font-weight: bold;
+  color: var(--accent-color, #fbbf24);
+  pointer-events: none;
+  animation: floatUp 0.9s ease-out forwards;
+}
+
+@keyframes floatUp {
+  0% { opacity: 1; transform: translateY(0) scale(0.8); }
+  100% { opacity: 0; transform: translateY(-28px) scale(1.3); }
+}
+
+.like-bounce .icon {
+  animation: pulseAnim 0.65s ease;
+}
+
+.like-bounce {
+  animation: cardFlash 0.65s ease;
+}
+
+.giveaway-banner {
+  display: none;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid var(--accent-color, #fbbf24);
+  color: var(--accent-color, #fbbf24);
+  font-weight: bold;
+  animation: bannerIn 0.4s ease;
+}
+
+.giveaway-banner.active {
+  display: block;
+}
+
+@keyframes bannerIn {
+  0% { opacity: 0; transform: translateY(-6px) scale(0.95); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes pulseAnim {
+  0% { transform: scale(1); filter: drop-shadow(0 0 0px var(--glow-color)); }
+  40% { transform: scale(1.22) rotate(-6deg); filter: drop-shadow(0 0 14px var(--glow-color)); }
+  100% { transform: scale(1) rotate(0deg); filter: drop-shadow(0 0 0px var(--glow-color)); }
+}
+
+@keyframes cardFlash {
+  0% { box-shadow: 0 0 0 transparent; }
+  40% { box-shadow: 0 0 28px var(--glow-color), inset 0 0 15px var(--flash-inset); }
+  100% { box-shadow: var(--widget-shadow); }
+}
+
+/* =========================================================
+    МАСШТАБИРОВАНИЕ ПОД РАЗМЕРЫ ИСТОЧНИКА OBS
+    ========================================================= */
+
+/* Класс .scaled применяется к body.obs-body когда виджет в OBS */
+body.obs-body {
+  background: transparent;
+  overflow: hidden;
+  padding: 0;
+}
+
+/* Масштабирование: виджет 595×170 масштабируется под контейнер */
+body.obs-body .widget-wrapper {
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  position: relative;
+}
+
+body.obs-body .widget-wrapper .widget {
+  /* Масштабируем относительно размера контейнера */
+  transform-origin: center center;
+}
+
+/* Медиа-запросы для разных диапазонов размеров */
+@media (max-width: 400px) {
+  body.obs-body .widget-wrapper .widget {
+    transform: scale(0.67);
+  }
+}
+
+@media (min-width: 401px) and (max-width: 500px) {
+  body.obs-body .widget-wrapper .widget {
+    transform: scale(0.84);
+  }
+}
+
+@media (min-width: 501px) and (max-width: 600px) {
+  body.obs-body .widget-wrapper .widget {
+    transform: scale(1.0);
+  }
+}
+
+@media (min-width: 601px) and (max-width: 800px) {
+  body.obs-body .widget-wrapper .widget {
+    transform: scale(1.34);
+  }
+}
+
+@media (min-width: 801px) and (max-width: 1000px) {
+  body.obs-body .widget-wrapper .widget {
+    transform: scale(1.68);
+  }
+}
+
+@media (min-width: 1001px) and (max-width: 1200px) {
+  body.obs-body .widget-wrapper .widget {
+    transform: scale(2.0);
+  }
+}
+
+@media (min-width: 1201px) and (max-width: 1500px) {
+  body.obs-body .widget-wrapper .widget {
+    transform: scale(2.5);
+  }
+}
+
+@media (min-width: 1501px) {
+  body.obs-body .widget-wrapper .widget {
+    transform: scale(3.0);
+  }
+}
+
+/* Адаптация по высоте */
+@media (max-height: 100px) {
+  body.obs-body .widget-wrapper .widget {
+    transform: scale(0.59);
+  }
+}
+
+@media (min-height: 101px) and (max-height: 150px) {
+  body.obs-body .widget-wrapper .widget {
+    transform: scale(0.88);
+  }
+}
+
+@media (min-height: 151px) and (max-height: 200px) {
+  body.obs-body .widget-wrapper .widget {
+    transform: scale(1.18);
+  }
+}
+
+@media (min-height: 201px) and (max-height: 300px) {
+  body.obs-body .widget-wrapper .widget {
+    transform: scale(1.76);
+  }
+}
+
+@media (min-height: 301px) {
+  body.obs-body .widget-wrapper .widget {
+    transform: scale(2.35);
+  }
+}

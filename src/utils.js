@@ -1,0 +1,87 @@
+import { state } from './state.js';
+
+
+export function addLog(text, type = 'info') {
+  const entry = { time: new Date().toLocaleTimeString('ru-RU'), text, type };
+  state.logs.push(entry);
+  if (state.logs.length > 200) state.logs.shift();
+
+  // Отправляем в админ-панель
+  const payload = `event: log\ndata: ${JSON.stringify(entry)}\n\n`;
+  for (const res of state.adminClients) {
+    try { res.write(payload); } catch (e) { /* клиент отключён */ }
+  }
+
+  // Вывод в консоль
+  const icons = { info: 'ℹ', success: '✓', warn: '⚠', error: '✗' };
+  console.log(`[${entry.time}] ${icons[type] || 'ℹ'} ${text}`);
+}
+
+export function broadcastAdmin(event, data) {
+  const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+  for (const res of state.adminClients) {
+    try { res.write(payload); } catch (e) { /* клиент отключён */ }
+  }
+}
+
+export function broadcastChat(event, data) {
+  const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+  // Отправляем в OBS виджет чата
+  for (const res of state.chatClients) {
+    try { res.write(payload); } catch (e) { /* клиент отключён */ }
+  }
+  // Отправляем в админ-панель
+  for (const res of state.adminClients) {
+    try { res.write(payload); } catch (e) { /* клиент отключён */ }
+  }
+}
+
+export function broadcastSoundQueue(queue) {
+  const payload = `event: soundQueue\ndata: ${JSON.stringify(queue)}\n\n`;
+  for (const res of state.adminClients) {
+    try { res.write(payload); } catch (e) { /* клиент отключён */ }
+  }
+}
+
+export function broadcastLikes(likes) {
+  const payload = `data: ${JSON.stringify({ likes })}\n\n`;
+  for (const res of state.likeClients) {
+    try { res.write(payload); } catch (e) { /* клиент отключён */ }
+  }
+}
+
+// Отправка состояния виджета (лайки + раздачи) всем клиентам /events
+export function broadcastWidgetState() {
+  const gw = state.giveaway;
+  const data = {
+    likes: state.db.likes,
+    giveawayActive: gw.active,
+    giveawayTrigger: state.config?.GIVEAWAY_TRIGGER || '+',
+    giveawayReward: gw.prize,
+    currencyName: state.config?.CURRENCY_NAME || 'коины',
+    claimedCount: gw.participants?.size || 0
+  };
+  const payload = `data: ${JSON.stringify(data)}\n\n`;
+  // Импортируем widgetClients из state
+  if (state.widgetClients) {
+    for (const res of state.widgetClients) {
+      try { res.write(payload); } catch {}
+    }
+  }
+}
+
+export function shouldShowInChatWidget(text) {
+  if (!text || text.startsWith('!')) return false;
+  if (text.trim() === (state.config?.GIVEAWAY_TRIGGER || '+')) return false;
+  return true;
+}
+
+export function getStatusSnapshot() {
+  return {
+    likes: state.db.likes,
+    ytConnected: state.ytConnected,
+    obsConnected: state.obsConnected,
+    testMode: state.config?.TEST_MODE || false,
+    giveawayActive: state.giveaway.active
+  };
+}
