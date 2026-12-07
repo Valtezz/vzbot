@@ -1888,6 +1888,90 @@
   }
 
   // ==========================================
+  // АВТООБНОВЛЕНИЕ ИЗ GIT
+  // ==========================================
+
+  async function checkForUpdates() {
+    const badge = document.getElementById('st-update');
+    if (!badge) return;
+    
+    badge.textContent = '🔄 Проверка...';
+    badge.style.color = '#f0a500';
+    
+    try {
+      const res = await fetch('/api/update/check');
+      const data = await res.json();
+      
+      if (data.hasUpdate) {
+        badge.textContent = `🔄 ${data.message.substring(0, 20)}...`;
+        badge.style.color = '#4ade80';
+        
+        // Показываем toast и кнопку обновления
+        showToast('Доступно обновление!', false);
+        
+        // Добавляем кнопку "Обновить"
+        if (!document.getElementById('btn-update')) {
+          const btn = document.createElement('button');
+          btn.id = 'btn-update';
+          btn.className = 'btn success';
+          btn.textContent = '🔄 Обновить';
+          btn.onclick = applyUpdate;
+          const container = document.querySelector('.header-right');
+          if (container) container.insertBefore(btn, container.firstChild);
+        }
+      } else {
+        badge.textContent = '✅ Обновлений нет';
+        badge.style.color = '#4ade80';
+        showToast('Обновлений нет', false);
+      }
+    } catch (e) {
+      badge.textContent = '❌ Ошибка';
+      badge.style.color = '#ef4444';
+      showToast('Ошибка проверки обновлений', true);
+    }
+  }
+
+  async function applyUpdate() {
+    const btn = document.getElementById('btn-update');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = '⬇️ Обновление...';
+    }
+    
+    try {
+      const res = await fetch('/api/update/apply', { method: 'POST' });
+      const data = await res.json();
+      
+      if (data.success) {
+        showToast('Обновление применено! Перезапустите сервер.', false);
+        addLog('Обновление применено! Перезапустите сервер.', 'success');
+        
+        // Удаляем кнопку
+        if (btn) btn.remove();
+        
+        // Обновляем бейдж
+        const badge = document.getElementById('st-update');
+        if (badge) {
+          badge.textContent = '✅ Обновлено';
+          badge.style.color = '#4ade80';
+        }
+      } else {
+        showToast('Ошибка: ' + data.message, true);
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = '🔄 Обновить';
+        }
+      }
+    } catch (e) {
+      showToast('Ошибка обновления: ' + e.message, true);
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = '🔄 Обновить';
+      }
+    }
+  }
+
+  // ==========================================
   // ИНИЦИАЛИЗАЦИЯ
   // ==========================================
 

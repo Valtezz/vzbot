@@ -15,6 +15,7 @@ import {
   finishGiveaway
 } from './commands.js';
 import { initYouTube, stopYouTube } from './youtube.js';
+import { checkForUpdates, applyUpdates } from './git-updater.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -992,6 +993,24 @@ export function startServer(cfg) {
       }
     }
     respond(res, { ok }, `Все источники перезагружены`);
+  });
+
+  // === Автообновление из Git ===
+
+  // Проверка обновлений
+  app.get('/api/update/check', async (req, res) => {
+    const result = checkForUpdates();
+    respond(res, result, 'Проверка обновлений');
+  });
+
+  // Применение обновлений
+  app.post('/api/update/apply', async (req, res) => {
+    const result = await applyUpdates();
+    if (result.success) {
+      respond(res, result, 'Обновление применено', 'success');
+    } else {
+      respond(res, result, 'Ошибка обновления', 'error');
+    }
   });
 
   // === Шатдаун сервера ===
