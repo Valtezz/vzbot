@@ -79,9 +79,46 @@ async function main() {
   startTimers(CONFIG);
   addLog('Таймеры запущены', 'success');
 
-  // Панель управления открывается автоматически через Electron
-  addLog(`Панель управления: http://localhost:${CONFIG.WEB_PORT || 3456}/admin`, 'info');
-  addLog('Для открытия десктопного окна: npm run electron:start', 'info');
+  // === Автоматический запуск Electron десктопного окна ===
+  const adminUrl = `http://localhost:${CONFIG.WEB_PORT || 3456}/admin`;
+  addLog(`Запуск десктопного окна: ${adminUrl}`, 'info');
+  
+  try {
+    const electronPath = path.join(process.cwd(), 'node_modules', '.bin', 'electron.cmd');
+    
+    if (fs.existsSync(electronPath)) {
+      const electronProcess = spawn(electronPath, ['.'], {
+        detached: true,
+        stdio: ['ignore', 'ignore', 'ignore'],
+        windowsHide: true
+      });
+      
+      electronProcess.on('error', (err) => {
+        addLog(`Ошибка запуска Electron: ${err.message}`, 'warn');
+        addLog(`Откройте вручную: ${adminUrl}`, 'info');
+      });
+      
+      electronProcess.unref();
+      addLog('Десктопное окно открыто', 'success');
+    } else {
+      // Fallback: пробуем electron через npx
+      const npxPath = path.join(process.cwd(), 'node_modules', '.bin', 'npx.cmd');
+      if (fs.existsSync(npxPath)) {
+        const npxProcess = spawn(npxPath, ['electron', '.'], {
+          detached: true,
+          stdio: ['ignore', 'ignore', 'ignore'],
+          windowsHide: true
+        });
+        npxProcess.unref();
+        addLog('Десктопное окно запущено через npx', 'success');
+      } else {
+        addLog(`Electron не найден. Откройте вручную: ${adminUrl}`, 'warn');
+      }
+    }
+  } catch (err) {
+    addLog(`Не удалось открыть десктопное окно: ${err.message}`, 'warn');
+    addLog(`Откройте вручную: ${adminUrl}`, 'info');
+  }
 }
 
 // Держим процесс живым

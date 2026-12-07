@@ -4,8 +4,7 @@
   "type": "module",
   "main": "BotApp.js",
   "scripts": {
-    "start": "node BotApp.js",
-    "electron:start": "node BotApp.js & electron ."
+    "start": "node BotApp.js"
   },
   "dependencies": {
     "express": "^4.19.2",
