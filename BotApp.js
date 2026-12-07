@@ -79,16 +79,38 @@ async function main() {
   startTimers(CONFIG);
   addLog('Таймеры запущены', 'success');
 
-  // === Открываем панель управления в браузере ===
+  // === Открываем панель управления в Neutralinojs десктоп-окне ===
   const adminUrl = `http://localhost:${CONFIG.WEB_PORT || 3456}/admin`;
-  addLog(`Открытие панели управления: ${adminUrl}`, 'info');
+  addLog(`Запуск панели управления: ${adminUrl}`, 'info');
   
   try {
-    const open = (await import('open')).default;
-    await open(adminUrl);
-    addLog('Панель управления открыта в браузере', 'success');
+    const neutralinoPath = path.join(process.cwd(), 'neutralinojs-sdk-v6.11.0', 'neutralino.exe');
+    const configPath = path.join(process.cwd(), 'neutralino.config.json');
+    
+    if (fs.existsSync(neutralinoPath)) {
+      const nlProcess = spawn(neutralinoPath, [configPath], {
+        detached: true,
+        stdio: ['ignore', 'ignore', 'ignore'],
+        windowsHide: true
+      });
+      
+      nlProcess.on('error', (err) => {
+        addLog(`Ошибка запуска Neutralinojs: ${err.message}`, 'warn');
+        addLog(`Откройте вручную: ${adminUrl}`, 'info');
+      });
+      
+      // Даем Neutralinojs время на запуск
+      setTimeout(() => {
+        addLog('Панель управления открыта в десктоп-окне', 'success');
+      }, 2000);
+    } else {
+      // Fallback: открываем в браузере
+      const open = (await import('open')).default;
+      await open(adminUrl);
+      addLog('Панель управления открыта в браузере', 'success');
+    }
   } catch (err) {
-    addLog(`Не удалось открыть браузер: ${err.message}`, 'warn');
+    addLog(`Не удалось открыть Neutralinojs: ${err.message}`, 'warn');
     addLog(`Откройте вручную: ${adminUrl}`, 'info');
   }
 }
