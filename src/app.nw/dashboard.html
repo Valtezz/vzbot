@@ -21,6 +21,7 @@
       <div class="badges">
         <span id="st-yt" class="badge">YouTube: —</span>
         <span id="st-twitch" class="badge">Twitch: —</span>
+        <span id="st-vkplay" class="badge">VK Play: —</span>
         <span id="st-obs" class="badge">OBS: —</span>
         <span id="st-likes" class="badge">Лайки: 0</span>
         <span id="st-update" class="badge" onclick="checkForUpdates()" style="cursor:pointer;" title="Нажмите для проверки обновлений">🔄 Обновления</span>
@@ -52,6 +53,7 @@
     <button class="tab-btn" data-tab="obs">OBS</button>
     <button class="tab-btn" data-tab="youtube">YouTube</button>
     <button class="tab-btn" data-tab="twitch">Twitch</button>
+    <button class="tab-btn" data-tab="vkplay">VK Play</button>
     <button class="tab-btn" data-tab="settings">Настройки</button>
   </div>
 
@@ -263,6 +265,34 @@
           <input type="text" id="twitch-redirect-uri" placeholder="http://localhost:3456/api/twitch/callback" />
         </div>
         <button class="btn" onclick="saveTwitchConfig()">💾 Сохранить</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB: VK PLAY -->
+  <div class="tab-content" id="tab-vkplay">
+    <div class="grid2">
+      <div class="card">
+        <h3>🔑 Подключение</h3>
+        <div id="vkplay-status">
+          <p class="text-muted">Не подключён</p>
+        </div>
+        <p class="text-muted" style="font-size:12px;">
+          VK Play Live использует WebSocket API. Введите ключ стрима и токен для подключения.
+        </p>
+      </div>
+
+      <div class="card">
+        <h3>⚙️ Настройки VK Play Live</h3>
+        <div class="field">
+          <label>Ключ стрима (Stream Key)</label>
+          <input type="text" id="vkplay-stream-key" placeholder="Ключ стрима" />
+        </div>
+        <div class="field">
+          <label>Токен авторизации</label>
+          <input type="password" id="vkplay-token" placeholder="Токен" />
+        </div>
+        <button class="btn" onclick="saveVkplayConfig()">💾 Сохранить и подключить</button>
       </div>
     </div>
   </div>

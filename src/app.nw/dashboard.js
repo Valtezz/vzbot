@@ -966,6 +966,9 @@
     const tw = document.getElementById('st-twitch');
     tw.textContent = st.twitchConnected ? 'Twitch: Онлайн' : 'Twitch: Офлайн';
     tw.className = 'badge ' + (st.twitchConnected ? 'ok' : '');
+    const vk = document.getElementById('st-vkplay');
+    vk.textContent = st.vkplayConnected ? 'VK Play: Онлайн' : 'VK Play: Офлайн';
+    vk.className = 'badge ' + (st.vkplayConnected ? 'ok' : '');
     const obs = document.getElementById('st-obs');
     obs.textContent = st.obsConnected ? 'OBS: Подключен' : 'OBS: Нет связи';
     obs.className = 'badge ' + (st.obsConnected ? 'ok' : '');
@@ -2053,6 +2056,31 @@
         body: JSON.stringify(updates)
       });
       showToast('Twitch настройки сохранены', false);
+    } catch (e) {
+      showToast('Ошибка: ' + e.message, true);
+    }
+  }
+
+  async function saveVkplayConfig() {
+    const updates = {
+      VKPLAY_STREAM_KEY: document.getElementById('vkplay-stream-key')?.value || '',
+      VKPLAY_TOKEN: document.getElementById('vkplay-token')?.value || ''
+    };
+    
+    try {
+      await fetch('/api/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updates)
+      });
+      showToast('VK Play Live настройки сохранены', false);
+      
+      // Обновляем статус
+      const statusEl = document.getElementById('vkplay-status');
+      if (statusEl) {
+        statusEl.innerHTML = '✅ Подключено';
+        statusEl.style.color = '#22c55e';
+      }
     } catch (e) {
       showToast('Ошибка: ' + e.message, true);
     }

@@ -21,7 +21,8 @@ const SECRET_FIELDS = [
   'STREAMER_REFRESH_TOKEN',
   'BOT_REFRESH_TOKEN',
   'CLIENT_SECRET',
-  'TWITCH_OAUTH'
+  'TWITCH_OAUTH',
+  'VKPLAY_TOKEN'
 ];
 
 // === Кэш ключа ===

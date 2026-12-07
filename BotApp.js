@@ -3,6 +3,7 @@ import { addLog } from './src/utils.js';
 import { connectObs, setObsConfig } from './src/obs.js';
 import { initYouTube, stopYouTube, setYoutubeConfig } from './src/youtube.js';
 import { initTwitch, stopTwitch, setTwitchConfig } from './src/twitch.js';
+import { initVkplay, stopVkplay, setVkplayConfig } from './src/vkplay.js';
 import { startTimers } from './src/commands.js';
 import { startServer } from './src/routes.js';
 import { spawn, exec } from 'child_process';
@@ -22,6 +23,7 @@ async function main() {
   setObsConfig(CONFIG);
   setYoutubeConfig(CONFIG);
   setTwitchConfig(CONFIG);
+  setVkplayConfig(CONFIG);
   addLog('Запуск бота...', 'info');
 
   await startServer(CONFIG);
@@ -63,6 +65,15 @@ async function main() {
     addLog('Twitch чат подключён', 'success');
   } else {
     addLog('Twitch чат отключён — нет TWITCH_CHANNEL или TWITCH_OAUTH', 'info');
+  }
+
+  // VK Play Live чат подключается, если есть VKPLAY_STREAM_KEY и VKPLAY_TOKEN
+  if (CONFIG.VKPLAY_STREAM_KEY && CONFIG.VKPLAY_TOKEN) {
+    await initVkplay(CONFIG);
+    state.vkplayConnected = true;
+    addLog('VK Play Live чат подключён', 'success');
+  } else {
+    addLog('VK Play Live чат отключён — нет VKPLAY_STREAM_KEY или VKPLAY_TOKEN', 'info');
   }
 
   startTimers(CONFIG);

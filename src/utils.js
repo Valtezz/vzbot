@@ -81,6 +81,7 @@ export function getStatusSnapshot() {
     likes: state.db.likes,
     ytConnected: state.ytConnected,
     twitchConnected: state.twitchConnected,
+    vkplayConnected: state.vkplayConnected,
     obsConnected: state.obsConnected,
     testMode: state.config?.TEST_MODE || false,
     giveawayActive: state.giveaway.active

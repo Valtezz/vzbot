@@ -9,6 +9,7 @@ export const state = {
   obsConnected: false,
   ytConnected: false,
   twitchConnected: false,
+  vkplayConnected: false,
   liveChatId: null,
   soundQueue: [],
   isPlayingSound: false,
