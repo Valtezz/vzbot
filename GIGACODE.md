@@ -1,9 +1,9 @@
 # Контекст проекта: Стриминговый бот-комбайн (YouTube, Twitch, VK Play Live + OBS)
 
 ## 1. Технологический стек и архитектура
-Это десктопное приложение на стеке **Neutralinojs + Node.js + HTML5 + CSS3**.
-* **Платформа:** используется **Neutralinojs** (объединенный контекст браузера и Node.js, конфигурация окна в `neutralino.config.json`).
-* **Окно без рамки (Frameless):** системная рамка Windows отключена (`"borderless": true` в `neutralino.config.json`). В верхней части интерфейса закреплен фиксированный `header` (`-webkit-app-region: drag`), содержащий:
+Это десктопное приложение на стеке **Electron + Node.js + HTML5 + CSS3**.
+* **Платформа:** используется **Electron** (объединенный контекст браузера и Node.js, конфигурация окна в `electron-main.js`).
+* **Окно без рамки (Frameless):** системная рамка Windows отключена (`frame: false` в `electron-main.js`). В верхней части интерфейса закреплен фиксированный `header` (`-webkit-app-region: drag`), содержащий:
   * Иконку и название бота.
   * Индикаторы статуса подключений (YouTube, Twitch, VK Play Live, OBS WebSocket).
   * Индикатор/кнопку проверки обновлений из Git.

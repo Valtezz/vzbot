@@ -108,14 +108,6 @@ export function startServer(cfg) {
     res.sendFile(path.join(__dirname, 'app.nw', 'widgets', 'widget-config.css'));
   });
 
-  // Neutralinojs proxy (управляет окном через Neutralinojs API)
-  app.get('/nl-proxy', (req, res) => {
-    res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
-    res.set('Pragma', 'no-cache');
-    res.set('Expires', '0');
-    res.sendFile(path.join(__dirname, 'app.nw', 'nl-proxy.html'));
-  });
-
   // Виджет лайков OBS
   app.get('/likes', (req, res) => {
     // Приоритет: CONFIG.WIDGET_FILE > state.db.widgetStyle > fallback
