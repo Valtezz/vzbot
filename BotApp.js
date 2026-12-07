@@ -84,10 +84,12 @@ async function main() {
   addLog(`Запуск десктопного окна: ${adminUrl}`, 'info');
   
   try {
-    const electronPath = path.join(process.cwd(), 'node_modules', '.bin', 'electron.cmd');
+    // Путь к Electron бинарнику
+    const electronDist = path.join(process.cwd(), 'node_modules', 'electron', 'dist', 'electron.exe');
+    const electronMain = path.join(process.cwd(), 'electron-main.js');
     
-    if (fs.existsSync(electronPath)) {
-      const electronProcess = spawn(electronPath, ['.'], {
+    if (fs.existsSync(electronDist)) {
+      const electronProcess = spawn(electronDist, [electronMain], {
         detached: true,
         stdio: ['ignore', 'ignore', 'ignore'],
         windowsHide: true
@@ -101,16 +103,16 @@ async function main() {
       electronProcess.unref();
       addLog('Десктопное окно открыто', 'success');
     } else {
-      // Fallback: пробуем electron через npx
-      const npxPath = path.join(process.cwd(), 'node_modules', '.bin', 'npx.cmd');
-      if (fs.existsSync(npxPath)) {
-        const npxProcess = spawn(npxPath, ['electron', '.'], {
+      // Fallback: Electron бинарник ещё не скачан, используем electron.cmd через cmd.exe
+      const electronCmd = path.join(process.cwd(), 'node_modules', '.bin', 'electron.cmd');
+      if (fs.existsSync(electronCmd)) {
+        const cmdProcess = spawn('cmd.exe', ['/c', electronCmd, '.'], {
           detached: true,
           stdio: ['ignore', 'ignore', 'ignore'],
           windowsHide: true
         });
-        npxProcess.unref();
-        addLog('Десктопное окно запущено через npx', 'success');
+        cmdProcess.unref();
+        addLog('Десктопное окно запущено (первый запуск, может занять время)', 'success');
       } else {
         addLog(`Electron не найден. Откройте вручную: ${adminUrl}`, 'warn');
       }
