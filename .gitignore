@@ -1,6 +1,10 @@
 # Dependencies
 node_modules/
 
+# NW.js SDK
+nwjs-sdk*/
+*.zip
+
 # OS files
 .DS_Store
 Thumbs.db
