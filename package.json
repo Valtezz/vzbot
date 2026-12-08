@@ -1,5 +1,5 @@
 {
-  "name": "youtube-obs-bot",
+  "name": "vzbot",
   "version": "2.2.0",
   "type": "module",
   "main": "BotApp.js",
@@ -16,5 +16,22 @@
     "tmi.js": "^1.8.5",
     "tslib": "^2.6.3",
     "youtube-chat": "^2.2.0"
+  },
+  "nw": {
+    "window": {
+      "title": "Vz_Bot - Панель управления",
+      "width": 1000,
+      "height": 850,
+      "min_width": 1000,
+      "min_height": 850,
+      "frame": false,
+      "position": "center",
+      "resizable": false,
+      "show_in_taskbar": true,
+      "kiosk": false,
+      "icon": "src/app.nw/icon.png",
+      "always_on_top": false,
+      "transparent": false
+    }
   }
 }

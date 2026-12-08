@@ -79,16 +79,32 @@ async function main() {
   startTimers(CONFIG);
   addLog('Таймеры запущены', 'success');
 
-  // === Автоматическое открытие панели управления ===
+  // === Автоматический запуск NW.js десктопного окна ===
   const adminUrl = `http://localhost:${CONFIG.WEB_PORT || 3456}/admin`;
-  addLog(`Панель управления: ${adminUrl}`, 'info');
+  addLog(`Запуск десктопного окна: ${adminUrl}`, 'info');
   
   try {
-    const open = (await import('open')).default;
-    await open(adminUrl);
-    addLog('Панель управления открыта', 'success');
+    const nwPath = path.join(process.cwd(), 'nwjs-sdk-v0.121.0-win-x64', 'nw.exe');
+    
+    if (fs.existsSync(nwPath)) {
+      const nwProcess = spawn(nwPath, [process.cwd()], {
+        detached: true,
+        stdio: 'ignore'
+      });
+      
+      nwProcess.on('error', (err) => {
+        addLog(`Ошибка запуска NW.js: ${err.message}`, 'error');
+        addLog(`Откройте вручную: ${adminUrl}`, 'info');
+      });
+      
+      nwProcess.unref();
+      addLog('Десктопное окно NW.js открыто', 'success');
+    } else {
+      addLog(`NW.js не найден: ${nwPath}`, 'warn');
+      addLog(`Откройте вручную: ${adminUrl}`, 'info');
+    }
   } catch (err) {
-    addLog(`Не удалось открыть браузер: ${err.message}`, 'warn');
+    addLog(`Не удалось открыть десктопное окно: ${err.message}`, 'error');
     addLog(`Откройте вручную: ${adminUrl}`, 'info');
   }
 }

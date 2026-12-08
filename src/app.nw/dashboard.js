@@ -71,15 +71,9 @@
     }
   }
 
-  /** Свернуть окно */
+  /** Свернуть окно NW.js */
   function nwMinimize() {
     try {
-      // Electron API
-      if (window.electronAPI) {
-        window.electronAPI.minimize();
-        return;
-      }
-      // NW.js API
       const nw = require('nw.gui');
       nw.Window.get().minimize();
     } catch (e) {
@@ -87,7 +81,7 @@
     }
   }
 
-  /** Закрыть окно и остановить сервер */
+  /** Закрыть окно NW.js и остановить сервер */
   function nwClose() {
     try {
       fetch('/api/shutdown', { method: 'POST' }).catch(() => {});
@@ -96,12 +90,6 @@
     }
     setTimeout(() => {
       try {
-        // Electron API
-        if (window.electronAPI) {
-          window.electronAPI.close();
-          return;
-        }
-        // NW.js API
         const nw = require('nw.gui');
         nw.Window.get().close(true);
       } catch (e) {
