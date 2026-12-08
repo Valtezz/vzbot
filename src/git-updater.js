@@ -50,7 +50,7 @@ export function checkForUpdates() {
       localCommit,
       remoteCommit,
       message: commitMessage,
-      remoteDate: execSync(`git log -1 --format=%ci origin/${BRANCH}`, { cwd: repoDir, encoding: 'utf8' }).trim()
+      remoteDate: execSync(`git log -1 --format=%ci origin/${BRANCH}`, { cwd: PROJECT_ROOT, encoding: 'utf8' }).trim()
     };
   } catch (e) {
     addLog(`Ошибка проверки обновлений: ${e.message}`, 'error');
