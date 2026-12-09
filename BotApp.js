@@ -87,9 +87,11 @@ async function main() {
     const nwPath = path.join(process.cwd(), 'nwjs-sdk-v0.121.0-win-x64', 'nw.exe');
     
     if (fs.existsSync(nwPath)) {
-      const nwProcess = spawn(nwPath, [process.cwd()], {
+      // Запускаем NW.js с URL админ-панели
+      const nwProcess = spawn('cmd.exe', ['/c', `start "" "${nwPath}" "${adminUrl}"`], {
         detached: true,
-        stdio: 'ignore'
+        stdio: 'ignore',
+        shell: true
       });
       
       nwProcess.on('error', (err) => {
@@ -97,8 +99,12 @@ async function main() {
         addLog(`Откройте вручную: ${adminUrl}`, 'info');
       });
       
+      nwProcess.on('exit', (code) => {
+        addLog(`NW.js завершился с кодом ${code}`, 'warn');
+      });
+      
       nwProcess.unref();
-      addLog('Десктопное окно NW.js открыто', 'success');
+      addLog(`Десктопное окно NW.js открыто`, 'success');
     } else {
       addLog(`NW.js не найден: ${nwPath}`, 'warn');
       addLog(`Откройте вручную: ${adminUrl}`, 'info');
