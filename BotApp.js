@@ -11,9 +11,9 @@ import http from 'http';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
+import os from 'os';
 import { state } from './src/state.js';
 import { initCrypto } from './src/crypto.js';
-import open from 'open';
 
 async function main() {
   // Инициализируем модуль шифрования
@@ -85,11 +85,52 @@ async function main() {
   addLog(`Запуск десктопного окна: ${adminUrl}`, 'info');
   
   try {
-    // Открываем админ-панель в системном браузере
-    await open(adminUrl);
-    addLog(`Админ-панель открыта: ${adminUrl}`, 'success');
+    const nwPath = path.join(process.cwd(), 'nwjs-sdk-v0.121.0-win-x64', 'nw.exe');
+    
+    if (fs.existsSync(nwPath)) {
+      // Создаём временный manifest для NW.js с URL админ-панели
+      const tmpDir = path.join(os.tmpdir(), 'vzbot-nw-' + Date.now());
+      fs.mkdirSync(tmpDir, { recursive: true });
+      
+      const manifest = {
+        name: 'vzbot-admin',
+        main_url: adminUrl,
+        window: {
+          title: 'Vz_Bot - Панель управления',
+          width: 1000,
+          height: 850,
+          'frame': false,
+          'resizable': false,
+          'show_in_taskbar': true
+        }
+      };
+      
+      fs.writeFileSync(path.join(tmpDir, 'package.json'), JSON.stringify(manifest, null, 2));
+      
+      const nwProcess = spawn(nwPath, [tmpDir], {
+        detached: true,
+        stdio: 'ignore'
+      });
+      
+      nwProcess.on('error', (err) => {
+        addLog(`Ошибка запуска NW.js: ${err.message}`, 'error');
+        addLog(`Откройте вручную: ${adminUrl}`, 'info');
+        try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch(e) {}
+      });
+      
+      nwProcess.on('exit', (code) => {
+        addLog(`NW.js завершился с кодом ${code}`, 'warn');
+        try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch(e) {}
+      });
+      
+      nwProcess.unref();
+      addLog('Десктопное окно NW.js открыто', 'success');
+    } else {
+      addLog(`NW.js не найден: ${nwPath}`, 'warn');
+      addLog(`Откройте вручную: ${adminUrl}`, 'info');
+    }
   } catch (err) {
-    addLog(`Не удалось открыть админ-панель: ${err.message}`, 'error');
+    addLog(`Не удалось открыть десктопное окно: ${err.message}`, 'error');
     addLog(`Откройте вручную: ${adminUrl}`, 'info');
   }
 }
