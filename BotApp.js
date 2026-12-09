@@ -13,6 +13,7 @@ import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { state } from './src/state.js';
 import { initCrypto } from './src/crypto.js';
+import open from 'open';
 
 async function main() {
   // Инициализируем модуль шифрования
@@ -84,33 +85,11 @@ async function main() {
   addLog(`Запуск десктопного окна: ${adminUrl}`, 'info');
   
   try {
-    const nwPath = path.join(process.cwd(), 'nwjs-sdk-v0.121.0-win-x64', 'nw.exe');
-    
-    if (fs.existsSync(nwPath)) {
-      // Запускаем NW.js с URL админ-панели
-      const nwProcess = spawn('cmd.exe', ['/c', `start "" "${nwPath}" "${adminUrl}"`], {
-        detached: true,
-        stdio: 'ignore',
-        shell: true
-      });
-      
-      nwProcess.on('error', (err) => {
-        addLog(`Ошибка запуска NW.js: ${err.message}`, 'error');
-        addLog(`Откройте вручную: ${adminUrl}`, 'info');
-      });
-      
-      nwProcess.on('exit', (code) => {
-        addLog(`NW.js завершился с кодом ${code}`, 'warn');
-      });
-      
-      nwProcess.unref();
-      addLog(`Десктопное окно NW.js открыто`, 'success');
-    } else {
-      addLog(`NW.js не найден: ${nwPath}`, 'warn');
-      addLog(`Откройте вручную: ${adminUrl}`, 'info');
-    }
+    // Открываем админ-панель в системном браузере
+    await open(adminUrl);
+    addLog(`Админ-панель открыта: ${adminUrl}`, 'success');
   } catch (err) {
-    addLog(`Не удалось открыть десктопное окно: ${err.message}`, 'error');
+    addLog(`Не удалось открыть админ-панель: ${err.message}`, 'error');
     addLog(`Откройте вручную: ${adminUrl}`, 'info');
   }
 }

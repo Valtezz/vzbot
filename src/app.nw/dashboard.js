@@ -1459,6 +1459,7 @@
 
   function renderTextCommands(cmds) {
     var list = document.getElementById('text-commands-list');
+    if (!list) return;
     list.innerHTML = '';
     var keys = Object.keys(cmds);
     for (var i = 0; i < keys.length; i++) {
@@ -1599,6 +1600,7 @@
 
   function renderVipSoundCommands(cmds) {
     var list = document.getElementById('vip-sound-commands-list');
+    if (!list) return;
     list.innerHTML = '';
     var keys = Object.keys(cmds);
     for (var i = 0; i < keys.length; i++) {
@@ -1667,6 +1669,7 @@
 
   function renderModSoundCommands(cmds) {
     var list = document.getElementById('mod-sound-commands-list');
+    if (!list) return;
     list.innerHTML = '';
     var keys = Object.keys(cmds);
     for (var i = 0; i < keys.length; i++) {
