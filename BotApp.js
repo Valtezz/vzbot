@@ -88,22 +88,25 @@ async function main() {
     const nwAppDir = path.join(process.cwd(), 'nwjs-app');
     
     if (fs.existsSync(nwPath)) {
-      // Обновляем main_url в manifest на актуальный порт
-      const manifestPath = path.join(nwAppDir, 'package.json');
-      if (fs.existsSync(manifestPath)) {
-        const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-        manifest.main_url = adminUrl;
-        fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
-      }
+      // Обновляем URL в index.html
+      const htmlPath = path.join(nwAppDir, 'index.html');
+      const html = `<!DOCTYPE html>
+<html>
+<head><meta charset="UTF-8"><title>Vz_Bot</title></head>
+<body>
+<iframe src="${adminUrl}" style="width:100%;height:100%;border:none;"></iframe>
+</body>
+</html>`;
+      fs.writeFileSync(htmlPath, html);
       
-      // Используем cmd /c start для надёжного запуска в отдельном окне
-      const cmd = `start /B "" "${nwPath}" "${nwAppDir}"`;
-      exec(cmd, { windowsHide: true }, (err) => {
-        if (err) {
-          addLog(`Ошибка запуска NW.js: ${err.message}`, 'error');
-          addLog(`Откройте вручную: ${adminUrl}`, 'info');
-        }
-      });
+      // Запускаем NW.js через batch-файл — надёжный способ на Windows
+      const batPath = path.join(process.cwd(), 'start-nw.bat');
+      if (fs.existsSync(batPath)) {
+        spawn('cmd.exe', ['/c', batPath], {
+          detached: true,
+          stdio: 'ignore'
+        }).unref();
+      }
       
       addLog('Десктопное окно NW.js открыто', 'success');
     } else {
