@@ -11,7 +11,6 @@ import http from 'http';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
-import os from 'os';
 import { state } from './src/state.js';
 import { initCrypto } from './src/crypto.js';
 
@@ -86,44 +85,26 @@ async function main() {
   
   try {
     const nwPath = path.join(process.cwd(), 'nwjs-sdk-v0.121.0-win-x64', 'nw.exe');
+    const nwAppDir = path.join(process.cwd(), 'nwjs-app');
     
     if (fs.existsSync(nwPath)) {
-      // Создаём временный manifest для NW.js с URL админ-панели
-      const tmpDir = path.join(os.tmpdir(), 'vzbot-nw-' + Date.now());
-      fs.mkdirSync(tmpDir, { recursive: true });
+      // Обновляем main_url в manifest на актуальный порт
+      const manifestPath = path.join(nwAppDir, 'package.json');
+      if (fs.existsSync(manifestPath)) {
+        const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+        manifest.main_url = adminUrl;
+        fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
+      }
       
-      const manifest = {
-        name: 'vzbot-admin',
-        main_url: adminUrl,
-        window: {
-          title: 'Vz_Bot - Панель управления',
-          width: 1000,
-          height: 850,
-          'frame': false,
-          'resizable': false,
-          'show_in_taskbar': true
+      // Используем cmd /c start для надёжного запуска в отдельном окне
+      const cmd = `start /B "" "${nwPath}" "${nwAppDir}"`;
+      exec(cmd, { windowsHide: true }, (err) => {
+        if (err) {
+          addLog(`Ошибка запуска NW.js: ${err.message}`, 'error');
+          addLog(`Откройте вручную: ${adminUrl}`, 'info');
         }
-      };
-      
-      fs.writeFileSync(path.join(tmpDir, 'package.json'), JSON.stringify(manifest, null, 2));
-      
-      const nwProcess = spawn(nwPath, [tmpDir], {
-        detached: true,
-        stdio: 'ignore'
       });
       
-      nwProcess.on('error', (err) => {
-        addLog(`Ошибка запуска NW.js: ${err.message}`, 'error');
-        addLog(`Откройте вручную: ${adminUrl}`, 'info');
-        try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch(e) {}
-      });
-      
-      nwProcess.on('exit', (code) => {
-        addLog(`NW.js завершился с кодом ${code}`, 'warn');
-        try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch(e) {}
-      });
-      
-      nwProcess.unref();
       addLog('Десктопное окно NW.js открыто', 'success');
     } else {
       addLog(`NW.js не найден: ${nwPath}`, 'warn');

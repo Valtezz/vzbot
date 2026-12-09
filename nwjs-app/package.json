@@ -1,0 +1,13 @@
+{
+  "name": "vzbot-admin",
+  "main_url": "http://localhost:3456/admin",
+  "version": "2.2.0",
+  "window": {
+    "title": "Vz_Bot - Панель управления",
+    "width": 1000,
+    "height": 850,
+    "frame": false,
+    "resizable": false,
+    "show_in_taskbar": true
+  }
+}
