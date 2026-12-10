@@ -132,8 +132,6 @@
     } catch (e) {
       console.warn('NW.js GUI недоступен:', e.message);
     }
-    }
-    }
   }
 
   function showToast(msg, isError) {
