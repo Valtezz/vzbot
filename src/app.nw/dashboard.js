@@ -108,50 +108,31 @@
   function initWindowControls() {
     try {
       const nw = require('nw.gui');
-      const win = nw.Window.get();
+      const currentWin = nw.Window.get();
 
-      // Установить название окна
-      win.title = 'Vz_Bot - Панель управления';
-
-      // Frameless окно (без Windows обрамления)
-      try { win.setFrame(false); } catch(e) { console.warn('setFrame error:', e.message); }
-
-      // Размеры окна 1000x900
-      try { win.resizeTo(1000, 900); } catch(e) { console.warn('resizeTo error:', e.message); }
-
-      // Загрузить праздничную иконку
-      loadHolidayIcon();
-
-      // Убрать системную тень
-      try { win.setShadow(false); } catch(e) {}
-
-      // Раскраска кнопок (CSS не работает на SVG в NW.js)
-      const minBtn = document.querySelector('.win-min');
-      const closeBtn = document.querySelector('.win-close');
-      if (minBtn) {
-        minBtn.style.background = 'rgba(255, 204, 0, 0.15)';
-        minBtn.addEventListener('mouseenter', () => {
-          minBtn.style.background = 'rgba(255, 204, 0, 0.35)';
-        });
-        minBtn.addEventListener('mouseleave', () => {
-          minBtn.style.background = 'rgba(255, 204, 0, 0.15)';
-        });
-        const minIcon = minBtn.querySelector('svg rect');
-        if (minIcon) minIcon.setAttribute('fill', '#ffcc00');
-      }
-      if (closeBtn) {
-        closeBtn.style.background = 'rgba(255, 50, 50, 0.15)';
-        closeBtn.addEventListener('mouseenter', () => {
-          closeBtn.style.background = '#e81123';
-        });
-        closeBtn.addEventListener('mouseleave', () => {
-          closeBtn.style.background = 'rgba(255, 50, 50, 0.15)';
-        });
-        const closeIcon = closeBtn.querySelector('svg path');
-        if (closeIcon) closeIcon.setAttribute('stroke', '#ff4444');
-      }
+      // Открываем новое окно с нужными параметрами через nw.Window.open()
+      const adminUrl = 'http://localhost:3456/admin';
+      const windowFeatures = {
+        'frame': false,
+        'width': 1000,
+        'height': 900,
+        'show_in_taskbar': true
+      };
+      
+      nw.Window.open(adminUrl, windowFeatures, function(newWin) {
+        // Устанавливаем название окна
+        newWin.title = 'Vz_Bot - Панель управления';
+        
+        // Убираем системную тень
+        try { newWin.setShadow(false); } catch(e) {}
+        
+        // Закрываем текущее (пустое) окно
+        currentWin.close(true);
+      });
     } catch (e) {
       console.warn('NW.js GUI недоступен:', e.message);
+    }
+    }
     }
   }
 
