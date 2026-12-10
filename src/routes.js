@@ -95,6 +95,58 @@ export function startServer(cfg) {
     }
   });
 
+  // === Праздничные иконки ===
+
+  // API: получить имя праздничной иконки по текущей дате
+  app.get('/api/holiday-icon', (req, res) => {
+    const now = new Date();
+    const month = now.getMonth() + 1; // 1-12
+    const day = now.getDate(); // 1-31
+    
+    let icon = 'default_ico';
+    
+    // 31 декабря — 2 января: Новый год
+    if ((month === 12 && day >= 30) || (month === 1 && day <= 2)) {
+      icon = 'new_year_ico';
+    }
+    // 7 января: Рождество
+    else if (month === 1 && day === 7) {
+      icon = 'christmas_ico';
+    }
+    // 8 марта: Международный женский день
+    else if (month === 3 && day === 8) {
+      icon = '8march_ico';
+    }
+    // 1 мая: Праздник Весны и Труда
+    else if (month === 5 && day === 1) {
+      icon = '1may_ico';
+    }
+    // 9 мая: День Победы
+    else if (month === 5 && day === 9) {
+      icon = '9may_ico';
+    }
+    
+    respond(res, { icon, month, day });
+  });
+
+  // Отдача праздничных иконок
+  app.get('/icons/:name.ico', (req, res) => {
+    const { name } = req.params;
+    const iconPath = path.join(__dirname, 'app.nw', 'icons', name + '.ico');
+    
+    if (fs.existsSync(iconPath)) {
+      res.sendFile(iconPath);
+    } else {
+      // Fallback на default
+      const defaultPath = path.join(__dirname, 'app.nw', 'icons', 'default_ico.ico');
+      if (fs.existsSync(defaultPath)) {
+        res.sendFile(defaultPath);
+      } else {
+        res.status(404).end();
+      }
+    }
+  });
+
   // Виджет чата OBS
   app.get('/chat', (req, res) => {
     res.sendFile(path.join(__dirname, 'app.nw', 'chat-widget.html'));
