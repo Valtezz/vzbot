@@ -1,4 +1,4 @@
-# 🎮 VzBot — Стриминговый бот-комбайн
+# 🎮 VzBot — Стриминговый бот
 
 > **YouTube · Twitch · VK Play Live + OBS Studio** — всё в одном десктопном приложении
 
