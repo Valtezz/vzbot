@@ -10,7 +10,6 @@ import { spawn } from 'child_process';
 import http from 'http';
 import path from 'path';
 import fs from 'fs';
-import os from 'os';
 import { state } from './src/state.js';
 import { initCrypto } from './src/crypto.js';
 
@@ -87,26 +86,9 @@ async function main() {
     const nwPath = path.join(process.cwd(), 'nwjs-sdk-v0.121.0-win-x64', 'nw.exe');
     
     if (fs.existsSync(nwPath)) {
-      // Создаём временный package.json с настройками окна
-      // frame: false — без Windows обрамления (кастомный header)
-      // width/height: 1000x900
-      const tmpDir = path.join(os.tmpdir(), 'vzbot-nw-app');
-      if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir, { recursive: true });
-      
-      const pkg = {
-        name: 'vzbot-admin',
-        url: adminUrl,
-        window: {
-          'frame': false,
-          'width': 1000,
-          'height': 900,
-          'show_in_taskbar': true
-        }
-      };
-      fs.writeFileSync(path.join(tmpDir, 'package.json'), JSON.stringify(pkg, null, 2));
-      
-      // Запускаем NW.js с временной директории
-      const child = spawn(nwPath, [tmpDir], {
+      // NW.js SDK запускаем с флагом --url — официальный способ открыть URL.
+      // Флаг --mixed-context обязателен для загрузки веб-страницы в смешанном контексте.
+      const child = spawn(nwPath, [`--url=${adminUrl}`, '--mixed-context'], {
         detached: true,
         stdio: 'inherit'
       });

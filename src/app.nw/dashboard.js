@@ -90,8 +90,12 @@
     }
   }
 
-  /** Закрыть окно NW.js (без остановки сервера) */
+  /** Закрыть окно NW.js и остановить сервер */
   function nwClose() {
+    // Сначала останавливаем сервер
+    fetch('/api/shutdown', { method: 'POST' }).catch(() => {});
+    
+    // Затем закрываем окно NW.js
     try {
       const nw = require('nw.gui');
       nw.Window.get().close(true);
@@ -108,6 +112,12 @@
 
       // Установить название окна
       win.title = 'Vz_Bot - Панель управления';
+
+      // Frameless окно (без Windows обрамления)
+      try { win.setFrame(false); } catch(e) { console.warn('setFrame error:', e.message); }
+
+      // Размеры окна 1000x900
+      try { win.resizeTo(1000, 900); } catch(e) { console.warn('resizeTo error:', e.message); }
 
       // Загрузить праздничную иконку
       loadHolidayIcon();
