@@ -81,6 +81,7 @@ async function main() {
 
   // === Автоматический запуск NW.js десктопного окна ===
   const adminUrl = `http://localhost:${CONFIG.WEB_PORT || 3456}/admin`;
+  const serverRoot = `http://localhost:${CONFIG.WEB_PORT || 3456}/`;
   addLog(`Запуск десктопного окна: ${adminUrl}`, 'info');
   
   try {
@@ -93,12 +94,13 @@ async function main() {
       if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir, { recursive: true });
       
       // Создаём HTML-файл с редиректом и базовым URL.
-      // Тег <base> обязателен — при загрузке из file:// все относительные пути
-      // (/favicon.ico, /dashboard.css) должны идти на http://localhost:3456/
+      // Тег <base> указывает на КОРЕНЬ сервера (не /admin!) —
+      // чтобы все относительные пути (/favicon.ico, /dashboard.css)
+      // разрешались как http://localhost:3456/favicon.ico и т.д.
       const redirectHtml = `<!DOCTYPE html>
 <html>
 <head>
-  <base href="${adminUrl}" />
+  <base href="${serverRoot}" />
   <meta http-equiv="refresh" content="0;url=${adminUrl}" />
   <script>window.location.href = '${adminUrl}';</script>
 </head>
