@@ -6,13 +6,12 @@ import { initTwitch, stopTwitch, setTwitchConfig } from './src/twitch.js';
 import { initVkplay, stopVkplay, setVkplayConfig } from './src/vkplay.js';
 import { startTimers } from './src/commands.js';
 import { startServer } from './src/routes.js';
-import { exec } from 'child_process';
+import { spawn } from 'child_process';
 import http from 'http';
 import path from 'path';
 import fs from 'fs';
 import { state } from './src/state.js';
 import { initCrypto } from './src/crypto.js';
-import os from 'os';
 
 async function main() {
   // Инициализируем модуль шифрования
@@ -81,38 +80,25 @@ async function main() {
 
   // === Автоматический запуск NW.js десктопного окна ===
   const adminUrl = `http://localhost:${CONFIG.WEB_PORT || 3456}/admin`;
-  const serverRoot = `http://localhost:${CONFIG.WEB_PORT || 3456}/`;
   addLog(`Запуск десктопного окна: ${adminUrl}`, 'info');
   
   try {
     const nwPath = path.join(process.cwd(), 'nwjs-sdk-v0.121.0-win-x64', 'nw.exe');
     
     if (fs.existsSync(nwPath)) {
-      // NW.js SDK не принимает URL напрямую через аргументы — создаём временный package.json
-      // с полем "url" — NW.js загружает этот URL при старте.
-      const tmpDir = path.join(os.tmpdir(), 'vzbot-nw-app');
-      if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir, { recursive: true });
+      // NW.js SDK запускаем с флагом --url — официальный способ открыть URL.
+      // detached: true позволяет NW.js работать независимо от Node.js процесса.
+      // stdio: 'inherit' показывает вывод NW.js в консоль для отладки.
+      const child = spawn(nwPath, [`--url=${adminUrl}`], {
+        detached: true,
+        stdio: 'inherit'
+      });
       
-      // package.json с полем "url" — NW.js загрузит этот URL напрямую
-      const pkg = {
-        name: 'vzbot-admin',
-        url: adminUrl,
-        window: {
-          'toolbar': false,
-          'resizable': true,
-          'show_in_taskbar': true,
-          'frame': true,
-          'width': 1200,
-          'height': 800
-        }
-      };
-      fs.writeFileSync(path.join(tmpDir, 'package.json'), JSON.stringify(pkg, null, 2));
-      
-      exec(`"${nwPath}" "${tmpDir}"`, { stdio: 'inherit' });
+      child.unref(); // Отвязываем процесс — NW.js переживёт завершение Node.js
       
       addLog('Десктопное окно NW.js открыто', 'success');
     } else {
-      addLog(`NW.js не найден`, 'warn');
+      addLog(`NW.js не найден: ${nwPath}`, 'warn');
       addLog(`Откройте вручную: ${adminUrl}`, 'info');
     }
   } catch (err) {
