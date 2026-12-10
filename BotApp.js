@@ -86,8 +86,8 @@ async function main() {
     const nwPath = path.join(process.cwd(), 'nwjs-sdk-v0.121.0-win-x64', 'nw.exe');
     
     if (fs.existsSync(nwPath)) {
-      // Запускаем NW.js напрямую с URL админ-панели
-      spawn(nwPath, [adminUrl], {
+      // Запускаем NW.js напрямую с URL админ-панели (--mixed-context: не требует manifest.json)
+      spawn(nwPath, ['--mixed-context', adminUrl], {
         shell: true,
         stdio: 'inherit'
       });
