@@ -7,6 +7,15 @@
   console.log('[DASHBOARD] Document readyState:', document.readyState);
   console.log('[DASHBOARD] NW.js API available:', typeof require !== 'undefined' && typeof require('nw.gui') !== 'undefined');
   
+  // Глобальная функция addLog — отправляет лог на сервер для отображения в UI
+  window.addLog = function(text, type = 'info') {
+    fetch('/api/log', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, type })
+    }).catch(() => {});
+  };
+  
   // Ждём загрузки DOM
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => {

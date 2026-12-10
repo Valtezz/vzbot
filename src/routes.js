@@ -695,6 +695,13 @@ export function startServer(cfg) {
     respond(res, { ok: true });
   });
 
+  // === Логирование из dashboard.js ===
+  app.post('/api/log', (req, res) => {
+    const { text, type } = req.body || {};
+    if (text) addLog(text, type || 'info');
+    respond(res, { ok: true });
+  });
+
   // === Управление режимами ===
 
   // Переключение тестовый/боевой режим
