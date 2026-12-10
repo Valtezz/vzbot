@@ -88,32 +88,15 @@ async function main() {
     const nwPath = path.join(process.cwd(), 'nwjs-sdk-v0.121.0-win-x64', 'nw.exe');
     
     if (fs.existsSync(nwPath)) {
-      // NW.js SDK не принимает URL напрямую — создаём временный package.json
-      // с HTML-файлом, который делает редирект на adminUrl.
+      // NW.js SDK не принимает URL напрямую через аргументы — создаём временный package.json
+      // с полем "url" — NW.js загружает этот URL при старте.
       const tmpDir = path.join(os.tmpdir(), 'vzbot-nw-app');
       if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir, { recursive: true });
       
-      // Создаём HTML-файл с редиректом и базовым URL.
-      // Тег <base> указывает на КОРЕНЬ сервера (не /admin!) —
-      // чтобы все относительные пути (/favicon.ico, /dashboard.css)
-      // разрешались как http://localhost:3456/favicon.ico и т.д.
-      const redirectHtml = `<!DOCTYPE html>
-<html>
-<head>
-  <base href="${serverRoot}" />
-  <meta http-equiv="refresh" content="0;url=${adminUrl}" />
-  <script>window.location.href = '${adminUrl}';</script>
-</head>
-<body>
-  <p>Перенаправление на <a href="${adminUrl}">${adminUrl}</a></p>
-</body>
-</html>`;
-      fs.writeFileSync(path.join(tmpDir, 'index.html'), redirectHtml);
-      
-      // Создаём package.json с main: "index.html"
+      // package.json с полем "url" — NW.js загрузит этот URL напрямую
       const pkg = {
         name: 'vzbot-admin',
-        main: 'index.html',
+        url: adminUrl,
         window: {
           'toolbar': false,
           'resizable': true,
