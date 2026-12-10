@@ -86,8 +86,9 @@ async function main() {
     const nwPath = path.join(process.cwd(), 'nwjs-sdk-v0.121.0-win-x64', 'nw.exe');
     
     if (fs.existsSync(nwPath)) {
-      // Запускаем NW.js с пустой страницей — dashboard.js откроет окно через nw.Window.open().
-      const child = spawn(nwPath, [], {
+      // NW.js SDK запускаем с флагом --url — официальный способ открыть URL.
+      // Флаг --mixed-context обязателен для загрузки веб-страницы в смешанном контексте.
+      const child = spawn(nwPath, [`--url=${adminUrl}`, '--mixed-context'], {
         detached: true,
         stdio: 'inherit'
       });
