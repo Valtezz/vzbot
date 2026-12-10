@@ -1,9 +1,9 @@
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { state } from './state.js';
-import { saveDb, getOrCreateUser, _resetSaveDbTimer } from './storage.js';
-import { addLog } from './utils.js';
+import { state } from '../src/state.js';
+import { saveDb, getOrCreateUser, _resetSaveDbTimer } from '../src/storage.js';
+import { addLog } from '../src/utils.js';
 
 /** Создать Express-подобный сервер для тестов без запуска реального сервера */
 function createMockServer(handler) {

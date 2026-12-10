@@ -1,8 +1,8 @@
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { state } from './state.js';
-import { _resetSaveDbTimer } from './storage.js';
+import { state } from '../src/state.js';
+import { _resetSaveDbTimer } from '../src/storage.js';
 import { addLog } from './utils.js';
 
 describe('OBS Module', () => {

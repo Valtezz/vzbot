@@ -5,7 +5,7 @@
   "main": "BotApp.js",
   "scripts": {
     "start": "node BotApp.js",
-    "test": "node --test src/*.test.js"
+    "test": "node --test test/*.test.js"
   },
   "dependencies": {
     "express": "^4.19.2",

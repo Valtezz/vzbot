@@ -1,7 +1,7 @@
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { state } from './state.js';
-import { getOrCreateUser } from './storage.js';
+import { state } from '../src/state.js';
+import { getOrCreateUser } from '../src/storage.js';
 
 describe('Commands Logic Module', () => {
   beforeEach(() => {

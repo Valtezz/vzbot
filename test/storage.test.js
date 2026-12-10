@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { loadDb, saveDb, saveDbSync, updateConfig, getOrCreateUser, _resetSaveDbTimer } from './storage.js';
-import { state } from './state.js';
-import { encrypt } from './crypto.js';
+import { loadDb, saveDb, saveDbSync, updateConfig, getOrCreateUser, _resetSaveDbTimer } from '../src/storage.js';
+import { state } from '../src/state.js';
+import { encrypt } from '../src/crypto.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

@@ -1,6 +1,6 @@
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { state } from './state.js';
+import { state } from '../src/state.js';
 
 describe('State Module', () => {
   beforeEach(() => {

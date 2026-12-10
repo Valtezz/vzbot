@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { encrypt, decrypt, isEncrypted, encryptSecretFields, decryptSecretFields } from './crypto.js';
+import { encrypt, decrypt, isEncrypted, encryptSecretFields, decryptSecretFields } from '../src/crypto.js';
 
 describe('Crypto Module', () => {
   describe('isEncrypted', () => {

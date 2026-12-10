@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { addLog, getStatusSnapshot, shouldShowInChatWidget } from './utils.js';
-import { state } from './state.js';
+import { addLog, getStatusSnapshot, shouldShowInChatWidget } from '../src/utils.js';
+import { state } from '../src/state.js';
 
 describe('Utils Module', () => {
   describe('addLog', () => {

@@ -1,8 +1,8 @@
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkCooldown, handleGiveawayTrigger } from './chat-processor.js';
-import { state } from './state.js';
-import { saveDb } from './storage.js';
+import { checkCooldown, handleGiveawayTrigger } from '../src/chat-processor.js';
+import { state } from '../src/state.js';
+import { saveDb } from '../src/storage.js';
 
 // Моки для зависимостей
 let mockSendChatMessage = null;
