@@ -10,6 +10,7 @@ import { spawn } from 'child_process';
 import http from 'http';
 import path from 'path';
 import fs from 'fs';
+import os from 'os';
 import { state } from './src/state.js';
 import { initCrypto } from './src/crypto.js';
 
@@ -86,10 +87,26 @@ async function main() {
     const nwPath = path.join(process.cwd(), 'nwjs-sdk-v0.121.0-win-x64', 'nw.exe');
     
     if (fs.existsSync(nwPath)) {
-      // NW.js SDK запускаем с флагом --url — официальный способ открыть URL.
-      // detached: true позволяет NW.js работать независимо от Node.js процесса.
-      // stdio: 'inherit' показывает вывод NW.js в консоль для отладки.
-      const child = spawn(nwPath, [`--url=${adminUrl}`], {
+      // Создаём временный package.json с настройками окна
+      // frame: false — без Windows обрамления (кастомный header)
+      // width/height: 1000x900
+      const tmpDir = path.join(os.tmpdir(), 'vzbot-nw-app');
+      if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir, { recursive: true });
+      
+      const pkg = {
+        name: 'vzbot-admin',
+        url: adminUrl,
+        window: {
+          'frame': false,
+          'width': 1000,
+          'height': 900,
+          'show_in_taskbar': true
+        }
+      };
+      fs.writeFileSync(path.join(tmpDir, 'package.json'), JSON.stringify(pkg, null, 2));
+      
+      // Запускаем NW.js с временной директории
+      const child = spawn(nwPath, [tmpDir], {
         detached: true,
         stdio: 'inherit'
       });

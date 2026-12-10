@@ -90,21 +90,14 @@
     }
   }
 
-  /** Закрыть окно NW.js и остановить сервер */
+  /** Закрыть окно NW.js (без остановки сервера) */
   function nwClose() {
     try {
-      fetch('/api/shutdown', { method: 'POST' }).catch(() => {});
+      const nw = require('nw.gui');
+      nw.Window.get().close(true);
     } catch (e) {
-      console.error('Ошибка остановки сервера:', e);
+      console.error('Ошибка закрытия окна:', e);
     }
-    setTimeout(() => {
-      try {
-        const nw = require('nw.gui');
-        nw.Window.get().close(true);
-      } catch (e) {
-        console.error('Ошибка закрытия окна:', e);
-      }
-    }, 300);
   }
 
   /** Инициализация кнопок окна */

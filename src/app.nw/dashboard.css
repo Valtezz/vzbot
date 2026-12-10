@@ -205,6 +205,27 @@ body {
   color: #a0a8c0; 
 }
 
+/* Logs Container */
+.logs-container {
+  max-height: 200px;
+  overflow-y: auto;
+  background: #10131a;
+  border: 1px solid #282d3d;
+  border-radius: 6px;
+  padding: 8px;
+  font-family: 'Consolas', 'Courier New', monospace;
+  font-size: 11px;
+  line-height: 1.6;
+  color: #c0c8e0;
+}
+.logs-container div {
+  padding: 2px 0;
+  border-bottom: 1px solid #1a1d28;
+}
+.logs-container div:last-child {
+  border-bottom: none;
+}
+
 /* Form Elements */
 .row { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
 .col { display: flex; flex-direction: column; gap: 5px; }
