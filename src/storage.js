@@ -137,7 +137,7 @@ export function loadDb(cfg) {
 
       return config;
     } else {
-      saveDb();
+      saveDbSync(dbPath);
       state.config = { ...DEFAULTS };
       state.db = {
         users: {},
@@ -167,13 +167,31 @@ export function saveDb() {
   }, 1000);
 }
 
-function _saveDb() {
+// Сброс debounce для тестов
+export function _resetSaveDbTimer() {
+  if (saveDbTimer) {
+    clearTimeout(saveDbTimer);
+    saveDbTimer = null;
+  }
+}
+
+// Синхронное сохранение для тестов (без debounce)
+export function saveDbSync(dbPath) {
+  _resetSaveDbTimer();
+  // Переопределяем DB_PATH для этого вызова
+  const originalPath = DB_PATH;
+  // eslint-disable-next-line no-undef
+  // Используем переданный путь или глобальный
+  _saveDbImpl(dbPath || originalPath);
+}
+
+function _saveDbImpl(pathToUse) {
   try {
     // Сначала читаем существующий файл, чтобы не потерять данные
     let existingDb = {};
     try {
-      if (fs.existsSync(DB_PATH)) {
-        const raw = fs.readFileSync(DB_PATH, 'utf8');
+      if (fs.existsSync(pathToUse)) {
+        const raw = fs.readFileSync(pathToUse, 'utf8');
         existingDb = JSON.parse(raw);
       }
     } catch (e) {
@@ -216,10 +234,14 @@ function _saveDb() {
     // Шифруем секретные поля перед сохранением
     const encryptedDb = encryptSecretFields(db);
 
-    fs.writeFileSync(DB_PATH, JSON.stringify(encryptedDb, null, 2), 'utf8');
+    fs.writeFileSync(pathToUse, JSON.stringify(encryptedDb, null, 2), 'utf8');
   } catch (e) {
     console.error('Ошибка сохранения db.json:', e.message);
   }
+}
+
+function _saveDb() {
+  _saveDbImpl(DB_PATH);
 }
 
 // === Обновление настроек через API ===
