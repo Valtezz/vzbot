@@ -12,6 +12,7 @@ import path from 'path';
 import fs from 'fs';
 import { state } from './src/state.js';
 import { initCrypto } from './src/crypto.js';
+import os from 'os';
 
 async function main() {
   // Инициализируем модуль шифрования
@@ -86,14 +87,40 @@ async function main() {
     const nwPath = path.join(process.cwd(), 'nwjs-sdk-v0.121.0-win-x64', 'nw.exe');
     
     if (fs.existsSync(nwPath)) {
-      // NW.js SDK запускаем напрямую с URL.
-      // Используем exec() с двойными кавычками для корректной работы с URL на Windows.
-      // Флаг --mixed-context обязателен для загрузки веб-страницы в смешанном контексте.
-      const quotedUrl = `"${adminUrl}"`;
-      const quotedPath = `"${nwPath}"`;
-      const cmd = `${quotedPath} --mixed-context ${quotedUrl}`;
+      // NW.js SDK не принимает URL напрямую — создаём временный package.json
+      // с HTML-файлом, который делает редирект на adminUrl.
+      const tmpDir = path.join(os.tmpdir(), 'vzbot-nw-app');
+      if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir, { recursive: true });
       
-      exec(cmd, { stdio: 'inherit' });
+      // Создаём HTML-файл с редиректом
+      const redirectHtml = `<!DOCTYPE html>
+<html>
+<head>
+  <meta http-equiv="refresh" content="0;url=${adminUrl}" />
+  <script>window.location.href = '${adminUrl}';</script>
+</head>
+<body>
+  <p>Перенаправление на <a href="${adminUrl}">${adminUrl}</a></p>
+</body>
+</html>`;
+      fs.writeFileSync(path.join(tmpDir, 'index.html'), redirectHtml);
+      
+      // Создаём package.json с main: "index.html"
+      const pkg = {
+        name: 'vzbot-admin',
+        main: 'index.html',
+        window: {
+          'toolbar': false,
+          'resizable': true,
+          'show_in_taskbar': true,
+          'frame': true,
+          'width': 1200,
+          'height': 800
+        }
+      };
+      fs.writeFileSync(path.join(tmpDir, 'package.json'), JSON.stringify(pkg, null, 2));
+      
+      exec(`"${nwPath}" "${tmpDir}"`, { stdio: 'inherit' });
       
       addLog('Десктопное окно NW.js открыто', 'success');
     } else {
