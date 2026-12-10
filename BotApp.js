@@ -86,12 +86,14 @@ async function main() {
     const nwPath = path.join(process.cwd(), 'nwjs-sdk-v0.121.0-win-x64', 'nw.exe');
     
     if (fs.existsSync(nwPath)) {
-      // Запускаем NW.js с URL админ-панели.
-      // exec с кавычками — корректно передаёт URL на Windows.
-      const cmd = `"${nwPath}" --mixed-context "${adminUrl}"`;
-      exec(cmd, (err) => {
-        if (err) addLog(`Ошибка NW.js: ${err.message}`, 'error');
-      });
+      // NW.js SDK запускаем напрямую с URL.
+      // Используем exec() с двойными кавычками для корректной работы с URL на Windows.
+      // Флаг --mixed-context обязателен для загрузки веб-страницы в смешанном контексте.
+      const quotedUrl = `"${adminUrl}"`;
+      const quotedPath = `"${nwPath}"`;
+      const cmd = `${quotedPath} --mixed-context ${quotedUrl}`;
+      
+      exec(cmd, { stdio: 'inherit' });
       
       addLog('Десктопное окно NW.js открыто', 'success');
     } else {
