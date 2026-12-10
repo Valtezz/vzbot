@@ -6,11 +6,10 @@ import { initTwitch, stopTwitch, setTwitchConfig } from './src/twitch.js';
 import { initVkplay, stopVkplay, setVkplayConfig } from './src/vkplay.js';
 import { startTimers } from './src/commands.js';
 import { startServer } from './src/routes.js';
-import { spawn, exec } from 'child_process';
+import { spawn } from 'child_process';
 import http from 'http';
 import path from 'path';
 import fs from 'fs';
-import { fileURLToPath } from 'url';
 import { state } from './src/state.js';
 import { initCrypto } from './src/crypto.js';
 
@@ -85,32 +84,17 @@ async function main() {
   
   try {
     const nwPath = path.join(process.cwd(), 'nwjs-sdk-v0.121.0-win-x64', 'nw.exe');
-    const nwAppDir = path.join(process.cwd(), 'nwjs-app');
     
     if (fs.existsSync(nwPath)) {
-      // Обновляем URL в index.html
-      const htmlPath = path.join(nwAppDir, 'index.html');
-      const html = `<!DOCTYPE html>
-<html>
-<head><meta charset="UTF-8"><title>Vz_Bot</title></head>
-<body>
-<iframe src="${adminUrl}" style="width:100%;height:100%;border:none;"></iframe>
-</body>
-</html>`;
-      fs.writeFileSync(htmlPath, html);
-      
-      // Запускаем NW.js через batch-файл — надёжный способ на Windows
-      const batPath = path.join(process.cwd(), 'start-nw.bat');
-      if (fs.existsSync(batPath)) {
-        spawn('cmd.exe', ['/c', batPath], {
-          detached: true,
-          stdio: 'ignore'
-        }).unref();
-      }
+      // Запускаем NW.js напрямую с URL админ-панели
+      spawn(nwPath, [adminUrl], {
+        shell: true,
+        stdio: 'inherit'
+      });
       
       addLog('Десктопное окно NW.js открыто', 'success');
     } else {
-      addLog(`NW.js не найден: ${nwPath}`, 'warn');
+      addLog(`NW.js не найден`, 'warn');
       addLog(`Откройте вручную: ${adminUrl}`, 'info');
     }
   } catch (err) {
