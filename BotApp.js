@@ -6,7 +6,7 @@ import { initTwitch, stopTwitch, setTwitchConfig } from './src/twitch.js';
 import { initVkplay, stopVkplay, setVkplayConfig } from './src/vkplay.js';
 import { startTimers } from './src/commands.js';
 import { startServer } from './src/routes.js';
-import { spawn } from 'child_process';
+import { exec } from 'child_process';
 import http from 'http';
 import path from 'path';
 import fs from 'fs';
@@ -86,10 +86,11 @@ async function main() {
     const nwPath = path.join(process.cwd(), 'nwjs-sdk-v0.121.0-win-x64', 'nw.exe');
     
     if (fs.existsSync(nwPath)) {
-      // Запускаем NW.js напрямую с URL админ-панели (--mixed-context: не требует manifest.json)
-      spawn(nwPath, ['--mixed-context', adminUrl], {
-        shell: true,
-        stdio: 'inherit'
+      // Запускаем NW.js с URL админ-панели.
+      // exec с кавычками — корректно передаёт URL на Windows.
+      const cmd = `"${nwPath}" --mixed-context "${adminUrl}"`;
+      exec(cmd, (err) => {
+        if (err) addLog(`Ошибка NW.js: ${err.message}`, 'error');
       });
       
       addLog('Десктопное окно NW.js открыто', 'success');
