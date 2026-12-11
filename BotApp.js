@@ -6,7 +6,7 @@ import { initTwitch, stopTwitch, setTwitchConfig } from './src/twitch.js';
 import { initVkplay, stopVkplay, setVkplayConfig } from './src/vkplay.js';
 import { startTimers } from './src/commands.js';
 import { startServer } from './src/routes.js';
-import { spawn, execFile } from 'child_process';
+import { spawn } from 'child_process';
 import http from 'http';
 import path from 'path';
 import fs from 'fs';
