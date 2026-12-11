@@ -481,6 +481,25 @@ tr:hover td { background: rgba(79,110,247,.05); }
   to { opacity: 0; transform: translateX(54px); } 
 }
 
+/* === OAuth Status === */
+.oauth-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 0;
+}
+.oauth-status {
+  font-size: 12px;
+  font-weight: 600;
+  min-width: 120px;
+}
+.oauth-profile {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+}
+
 /* === Responsive === */
 @media (max-width: 900px) {
   .grid2 { grid-template-columns: 1fr; }

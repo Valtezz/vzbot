@@ -293,62 +293,71 @@
     if (btnStreamerAuth) btnStreamerAuth.style.display = hasStreamer ? 'none' : '';
     if (btnBotAuth) btnBotAuth.style.display = hasBot ? 'none' : '';
 
+    // Элементы стримера
+    const nameStreamer = document.getElementById('name-streamer');
+    const avatarStreamer = document.getElementById('avatar-streamer');
+    const btnRevokeStreamer = document.getElementById('btn-revoke-streamer');
+
+    // Элементы бота
+    const nameBot = document.getElementById('name-bot');
+    const avatarBot = document.getElementById('avatar-bot');
+    const btnRevokeBot = document.getElementById('btn-revoke-bot');
+
     if (hasStreamer) {
-      streamerStatus.textContent = '✅ Авторизован';
-      streamerStatus.style.color = '#4ade80';
-      document.getElementById('btn-revoke-streamer').style.display = '';
+      if (streamerStatus) { streamerStatus.textContent = '✅ Авторизован'; streamerStatus.style.color = '#4ade80'; }
+      if (btnRevokeStreamer) btnRevokeStreamer.style.display = '';
       
       // Загружаем профиль стримера
       fetch('/api/youtube/profile/streamer')
         .then(r => r.json())
         .then(data => {
           console.log('Streamer profile:', data);
-          if (data.ok) {
-            document.getElementById('name-streamer').textContent = data.displayName;
-            document.getElementById('name-streamer').style.display = '';
-            const avatar = document.getElementById('avatar-streamer');
-            var thumb = null;
-            if (data.thumbnails && data.thumbnails.high) thumb = data.thumbnails.high.url;
-            if (!thumb && data.thumbnails && data.thumbnails.medium) thumb = data.thumbnails.medium.url;
-            if (!thumb && data.thumbnails && data.thumbnails.default) thumb = data.thumbnails.default.url;
-            if (thumb) {
-              avatar.src = thumb;
-              avatar.style.display = 'block';
+          if (data.ok && nameStreamer) {
+            nameStreamer.textContent = data.displayName;
+            nameStreamer.style.display = '';
+            if (avatarStreamer) {
+              var thumb = null;
+              if (data.thumbnails && data.thumbnails.high) thumb = data.thumbnails.high.url;
+              if (!thumb && data.thumbnails && data.thumbnails.medium) thumb = data.thumbnails.medium.url;
+              if (!thumb && data.thumbnails && data.thumbnails.default) thumb = data.thumbnails.default.url;
+              if (thumb) {
+                avatarStreamer.src = thumb;
+                avatarStreamer.style.display = 'block';
+              }
             }
           }
         })
         .catch(e => console.error('Ошибка загрузки профиля стримера:', e));
     } else {
-      streamerStatus.textContent = 'Не авторизован';
-      streamerStatus.style.color = '#555';
-      document.getElementById('btn-revoke-streamer').style.display = 'none';
-      document.getElementById('name-streamer').style.display = 'none';
-      document.getElementById('avatar-streamer').style.display = 'none';
+      if (streamerStatus) { streamerStatus.textContent = 'Не авторизован'; streamerStatus.style.color = '#555'; }
+      if (btnRevokeStreamer) btnRevokeStreamer.style.display = 'none';
+      if (nameStreamer) nameStreamer.style.display = 'none';
+      if (avatarStreamer) avatarStreamer.style.display = 'none';
     }
 
     if (hasBot) {
-      botStatus.textContent = '✅ Авторизован';
-      botStatus.style.color = '#4ade80';
-      document.getElementById('btn-revoke-bot').style.display = '';
+      if (botStatus) { botStatus.textContent = '✅ Авторизован'; botStatus.style.color = '#4ade80'; }
+      if (btnRevokeBot) btnRevokeBot.style.display = '';
       
       // Загружаем профиль бота
       fetch('/api/youtube/profile/bot')
         .then(r => r.json())
         .then(data => {
           console.log('Bot profile response:', data);
-          if (data.ok) {
-            document.getElementById('name-bot').textContent = data.displayName || 'Бот';
-            document.getElementById('name-bot').style.display = '';
-            const avatar = document.getElementById('avatar-bot');
-            var thumb = null;
-            if (data.thumbnails && data.thumbnails.high) thumb = data.thumbnails.high.url;
-            if (!thumb && data.thumbnails && data.thumbnails.medium) thumb = data.thumbnails.medium.url;
-            if (!thumb && data.thumbnails && data.thumbnails.default) thumb = data.thumbnails.default.url;
-            if (thumb) {
-              avatar.src = thumb;
-              avatar.style.display = 'block';
-            } else {
-              console.warn('Bot profile: thumbnails не найдены');
+          if (data.ok && nameBot) {
+            nameBot.textContent = data.displayName || 'Бот';
+            nameBot.style.display = '';
+            if (avatarBot) {
+              var thumb = null;
+              if (data.thumbnails && data.thumbnails.high) thumb = data.thumbnails.high.url;
+              if (!thumb && data.thumbnails && data.thumbnails.medium) thumb = data.thumbnails.medium.url;
+              if (!thumb && data.thumbnails && data.thumbnails.default) thumb = data.thumbnails.default.url;
+              if (thumb) {
+                avatarBot.src = thumb;
+                avatarBot.style.display = 'block';
+              } else {
+                console.warn('Bot profile: thumbnails не найдены');
+              }
             }
           } else {
             console.error('Bot profile error:', data.error);
@@ -356,11 +365,10 @@
         })
         .catch(e => console.error('Ошибка загрузки профиля бота:', e));
     } else {
-      botStatus.textContent = 'Не авторизован';
-      botStatus.style.color = '#555';
-      document.getElementById('btn-revoke-bot').style.display = 'none';
-      document.getElementById('name-bot').style.display = 'none';
-      document.getElementById('avatar-bot').style.display = 'none';
+      if (botStatus) { botStatus.textContent = 'Не авторизован'; botStatus.style.color = '#555'; }
+      if (btnRevokeBot) btnRevokeBot.style.display = 'none';
+      if (nameBot) nameBot.style.display = 'none';
+      if (avatarBot) avatarBot.style.display = 'none';
     }
   }
 
