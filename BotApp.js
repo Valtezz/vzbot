@@ -61,10 +61,15 @@ function setupHolidayIcon(iconName) {
     return;
   }
   
-  // Копируем в src/app.nw/favicon.ico (для favicon на странице)
+  // Копируем в src/app.nw/favicon.ico (для favicon вкладки браузера)
   const faviconDest = path.join(appNwDir, 'favicon.ico');
   fs.copyFileSync(iconSrc, faviconDest);
   addLog(`✅ Favicon обновлён: ${iconName}`, 'success');
+  
+  // Копируем в src/app.nw/icons/ с правильным именем (для header иконки на сервере)
+  const headerIconDest = path.join(iconsDir, iconName + '.ico');
+  fs.copyFileSync(iconSrc, headerIconDest);
+  addLog(`✅ Header иконка обновлена: ${iconName}`, 'success');
   
   // Копируем в src/nw-temp/icon.ico (для иконки NW.js окна)
   if (!fs.existsSync(nwTempDir)) {
