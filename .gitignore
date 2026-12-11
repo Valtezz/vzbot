@@ -40,3 +40,7 @@ build/
 GIGACODE.md
 PROJECT_STATUS.md
 run-nw.bat
+
+# Generated icons (dynamic holiday icons)
+src/app.nw/favicon.ico
+src/nw-temp/icon.ico
