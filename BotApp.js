@@ -6,7 +6,7 @@ import { initTwitch, stopTwitch, setTwitchConfig } from './src/twitch.js';
 import { initVkplay, stopVkplay, setVkplayConfig } from './src/vkplay.js';
 import { startTimers } from './src/commands.js';
 import { startServer } from './src/routes.js';
-import { spawn } from 'child_process';
+import { spawn, execFile } from 'child_process';
 import http from 'http';
 import path from 'path';
 import fs from 'fs';
@@ -86,7 +86,6 @@ async function main() {
     const nwPath = path.join(process.cwd(), 'nwjs-sdk-v0.121.0-win-x64', 'nw.exe');
     
     if (fs.existsSync(nwPath)) {
-      // Создаём временную папку с package.json для NW.js
       const nwTempDir = path.join(process.cwd(), 'src', 'nw-temp');
       if (!fs.existsSync(nwTempDir)) {
         fs.mkdirSync(nwTempDir, { recursive: true });
@@ -94,7 +93,7 @@ async function main() {
       
       const packageJson = {
         name: 'ytbot-admin',
-        url: adminUrl,
+        main: adminUrl,
         window: {
           title: 'YtBot Admin',
           width: 1000,
@@ -104,8 +103,7 @@ async function main() {
           resizable: true,
           fullscreenable: true,
           minimizable: true,
-          maximizable: true,
-          toolbar: true
+          maximizable: true
         }
       };
       
@@ -114,14 +112,21 @@ async function main() {
         JSON.stringify(packageJson, null, 2)
       );
       
-      // NW.js SDK запускаем с папкой содержащей package.json с URL.
-      // Флаг --mixed-context обязателен для загрузки веб-страницы в смешанном контексте.
-      const child = spawn(nwPath, [nwTempDir, '--mixed-context'], {
-        detached: true,
-        stdio: 'inherit'
-      });
+      // Создаём .vbs файл для запуска NW.js через WScript.Shell
+      const vbsPath = path.join(nwTempDir, 'start-nw.vbs');
+      const vbsContent = 'Set objShell = CreateObject("WScript.Shell")\r\nobjShell.Run "' + nwPath.replace(/"/g, '\\"') + ' ' + nwTempDir.replace(/"/g, '\\"') + '", 1, False';
+      fs.writeFileSync(vbsPath, vbsContent);
       
-      child.unref(); // Отвязываем процесс — NW.js переживёт завершение Node.js
+      const child = spawn('wscript', [vbsPath], {
+        detached: true,
+        stdio: 'ignore'
+      });
+
+      child.on('error', (err) => {
+        addLog(`Ошибка процесса NW.js: ${err.message}`, 'error');
+      });
+
+      child.unref();
       
       addLog('Десктопное окно NW.js открыто', 'success');
     } else {

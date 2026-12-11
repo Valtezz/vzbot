@@ -1,6 +1,6 @@
 {
   "name": "ytbot-admin",
-  "url": "http://localhost:3456/admin",
+  "main": "http://localhost:3456/admin",
   "window": {
     "title": "YtBot Admin",
     "width": 1000,
@@ -10,7 +10,6 @@
     "resizable": true,
     "fullscreenable": true,
     "minimizable": true,
-    "maximizable": true,
-    "toolbar": true
+    "maximizable": true
   }
 }
