@@ -86,9 +86,37 @@ async function main() {
     const nwPath = path.join(process.cwd(), 'nwjs-sdk-v0.121.0-win-x64', 'nw.exe');
     
     if (fs.existsSync(nwPath)) {
-      // NW.js SDK запускаем с флагом --url — официальный способ открыть URL.
+      // Создаём временную папку с package.json для NW.js
+      const nwTempDir = path.join(process.cwd(), 'src', 'nw-temp');
+      if (!fs.existsSync(nwTempDir)) {
+        fs.mkdirSync(nwTempDir, { recursive: true });
+      }
+      
+      const packageJson = {
+        name: 'ytbot-admin',
+        url: adminUrl,
+        window: {
+          title: 'YtBot Admin',
+          width: 1000,
+          height: 900,
+          show_in_taskbar: true,
+          kiosk: false,
+          resizable: true,
+          fullscreenable: true,
+          minimizable: true,
+          maximizable: true,
+          toolbar: true
+        }
+      };
+      
+      fs.writeFileSync(
+        path.join(nwTempDir, 'package.json'),
+        JSON.stringify(packageJson, null, 2)
+      );
+      
+      // NW.js SDK запускаем с папкой содержащей package.json с URL.
       // Флаг --mixed-context обязателен для загрузки веб-страницы в смешанном контексте.
-      const child = spawn(nwPath, [`--url=${adminUrl}`, '--mixed-context'], {
+      const child = spawn(nwPath, [nwTempDir, '--mixed-context'], {
         detached: true,
         stdio: 'inherit'
       });

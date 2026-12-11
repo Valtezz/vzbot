@@ -932,15 +932,16 @@
     };
   }
 
-  // Инициализируем SSE после готовности DOM
+  // Инициализируем SSE и окна после готовности DOM
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initSse);
+    document.addEventListener('DOMContentLoaded', () => {
+      initSse();
+      initWindowControls();
+    });
   } else {
     initSse();
+    initWindowControls();
   }
-
-  // Инициализация кнопок окна
-  initWindowControls();
 
   function applyInitData(data) {
     if (initReceived) return;
