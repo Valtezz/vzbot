@@ -1,10 +1,12 @@
 import path from 'path';
+import fs from 'fs';
 import { fileURLToPath } from 'url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const ICONS_DIR = path.join(__dirname, 'icons', 'compressed');
+const ICONS_DIR = path.join(__dirname, 'app.nw', 'icons');
+const ICON_DEST = path.join(__dirname, 'app.nw', 'icon.ico');
 
 /**
  * Определить праздничную иконку по дате
@@ -54,6 +56,25 @@ export function getHolidayIcon(date = new Date()) {
     iconPath: path.join(ICONS_DIR, 'default_ico.ico'),
     label: '🤖 YtBot'
   };
+}
+
+/**
+ * Копировать праздничную иконку в src/app.nw/icon.ico
+ * @param {Date} date - Дата (по умолчанию текущая)
+ * @returns {{ icon: string, label: string }}
+ */
+export function setupHolidayIcon(date = new Date()) {
+  const holiday = getHolidayIcon(date);
+  const iconSrc = path.join(ICONS_DIR, holiday.icon);
+  
+  if (fs.existsSync(iconSrc)) {
+    fs.copyFileSync(iconSrc, ICON_DEST);
+    console.log(`🎨 Праздничная иконка: ${holiday.label} → icon.ico`);
+    return { icon: holiday.icon, label: holiday.label };
+  } else {
+    console.warn(`⚠ Иконка не найдена: ${iconSrc}`);
+    return { icon: 'default', label: '🤖 YtBot' };
+  }
 }
 
 /**

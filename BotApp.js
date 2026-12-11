@@ -12,77 +12,14 @@ import path from 'path';
 import fs from 'fs';
 import { state } from './src/state.js';
 import { initCrypto } from './src/crypto.js';
-
-/**
- * Определить праздничную иконку по текущей дате
- * @returns {{ icon: string, label: string }}
- */
-function getHolidayIcon() {
-  const now = new Date();
-  const month = now.getMonth() + 1; // 1-12
-  const day = now.getDate(); // 1-31
-  
-  // 31 декабря — 2 января: Новый год
-  if ((month === 12 && day >= 30) || (month === 1 && day <= 2)) {
-    return { icon: 'new_year_ico', label: '🎄 Новый год' };
-  }
-  // 7 января: Рождество
-  if (month === 1 && day === 7) {
-    return { icon: 'christmas_ico', label: '🎄 Рождество' };
-  }
-  // 8 марта: Международный женский день
-  if (month === 3 && day === 8) {
-    return { icon: '8march_ico', label: '🌸 8 марта' };
-  }
-  // 1 мая: Праздник Весны и Труда
-  if (month === 5 && day === 1) {
-    return { icon: '1may_ico', label: '🎉 1 мая' };
-  }
-  // 9 мая: День Победы
-  if (month === 5 && day === 9) {
-    return { icon: '9may_ico', label: '🎖 9 мая' };
-  }
-  // По умолчанию
-  return { icon: 'default_ico', label: '🤖 Стандартная' };
-}
-
-/**
- * Скопировать иконку в нужные места
- */
-function setupHolidayIcon(iconName) {
-  const iconsDir = path.join(process.cwd(), 'src', 'app.nw', 'icons');
-  const appNwDir = path.join(process.cwd(), 'src', 'app.nw');
-  const nwTempDir = path.join(process.cwd(), 'src', 'nw-temp');
-  
-  const iconSrc = path.join(iconsDir, iconName + '.ico');
-  
-  if (!fs.existsSync(iconSrc)) {
-    addLog(`⚠ Иконка не найдена: ${iconSrc}`, 'warn');
-    return;
-  }
-  
-  // Копируем в src/app.nw/favicon.ico (для favicon вкладки браузера)
-  const faviconDest = path.join(appNwDir, 'favicon.ico');
-  fs.copyFileSync(iconSrc, faviconDest);
-  addLog(`✅ Favicon обновлён: ${iconName}`, 'success');
-  
-  // Копируем в src/app.nw/icons/ с правильным именем (для header иконки на сервере)
-  const headerIconDest = path.join(iconsDir, iconName + '.ico');
-  fs.copyFileSync(iconSrc, headerIconDest);
-  addLog(`✅ Header иконка обновлена: ${iconName}`, 'success');
-  
-  // Копируем в src/nw-temp/icon.ico (для иконки NW.js окна)
-  if (!fs.existsSync(nwTempDir)) {
-    fs.mkdirSync(nwTempDir, { recursive: true });
-  }
-  const nwIconDest = path.join(nwTempDir, 'icon.ico');
-  fs.copyFileSync(iconSrc, nwIconDest);
-  addLog(`✅ NW.js иконка обновлена: ${iconName}`, 'success');
-}
+import { setupHolidayIcon } from './src/holidayIcon.js';
 
 async function main() {
   // Инициализируем модуль шифрования
   initCrypto();
+  
+  // Определяем и копируем праздничную иконку (до запуска сервера)
+  setupHolidayIcon();
   
   const CONFIG = loadDb();
   state.config = CONFIG;
@@ -147,14 +84,6 @@ async function main() {
 
   // === Автоматический запуск NW.js десктопного окна ===
   const adminUrl = `http://localhost:${CONFIG.WEB_PORT || 3456}/admin`;
-  
-  // Определяем праздничную иконку по дате
-  const holiday = getHolidayIcon();
-  addLog(`📅 Праздничная иконка: ${holiday.label}`, 'info');
-  
-  // Копируем иконку в нужные места
-  setupHolidayIcon(holiday.icon);
-  
   addLog(`Запуск десктопного окна: ${adminUrl}`, 'info');
   
   try {
@@ -169,10 +98,8 @@ async function main() {
       const packageJson = {
         name: 'ytbot-admin',
         main: adminUrl,
-        icon: 'icon.ico',
         window: {
           title: 'YtBot Admin',
-          icon: 'icon.ico',
           width: 1000,
           height: 900,
           show_in_taskbar: true,
@@ -205,7 +132,7 @@ async function main() {
 
       child.unref();
       
-      addLog(`🎨 Десктопное окно NW.js открыто (иконка: ${holiday.icon})`, 'success');
+      addLog('Десктопное окно NW.js открыто', 'success');
     } else {
       addLog(`NW.js не найден: ${nwPath}`, 'warn');
       addLog(`Откройте вручную: ${adminUrl}`, 'info');

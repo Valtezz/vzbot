@@ -49,66 +49,26 @@
   // УТИЛИТЫ И UI-ХЕЛПЕРЫ
   // ==========================================
 
-  /** Загрузить праздничную иконку в заголовок и окно */
-  async function loadHolidayIcon() {
-    // Получаем имя иконки с сервера (единая логика для всех)
-    let icon = 'default_ico';
-    try {
-      const res = await fetch('/api/holiday-icon');
-      const data = await res.json();
-      icon = data.icon || 'default_ico';
-      console.log('🎨 Праздничная иконка:', icon);
-    } catch (e) {
-      console.warn('Не удалось получить праздничную иконку:', e.message);
-    }
+  /** Установить иконку окна NW.js (для панели задач) */
+  function setupNwIcon() {
+    if (!nwGui) return;
     
-    // Установить иконку в header через физический путь (не localhost!)
-    const iconEl = document.getElementById('header-icon');
-    if (iconEl && nwGui) {
-      const fs = nwGui.require('fs');
-      const path = nwGui.require('path');
-      
-      // Получаем путь к папке app.nw
-      const appDir = nwGui.require('path').dirname(nwGui.App.packed || '.');
-      const iconPath = path.join(appDir, 'icons', icon + '.ico');
-      
-      if (fs.existsSync(iconPath)) {
-        // Используем file:// протокол для локального файла
-        const iconSrc = 'file://' + iconPath.replace(/\\/g, '/');
-        iconEl.src = iconSrc;
-        iconEl.onerror = () => {
-          console.warn('Не удалось загрузить иконку:', iconSrc);
-          iconEl.style.display = 'none';
-        };
-        iconEl.onload = () => {
-          console.log('🎨 Иконка header установлена:', icon);
-        };
-      } else {
-        console.warn('Иконка не найдена:', iconPath);
-        iconEl.style.display = 'none';
-      }
-    }
+    const win = nwGui.Window.get();
+    const fs = nwGui.require('fs');
+    const path = nwGui.require('path');
     
-    // Установить иконку окна NW.js (для панели задач)
-    if (nwGui) {
-      const win = nwGui.Window.get();
-      const fs = nwGui.require('fs');
-      const path = nwGui.require('path');
-      
-      // В NW.js используем nw.App.packed для пути к файлам
-      const appDir = nwGui.require('path').dirname(nwGui.App.packed || '.');
-      const possiblePaths = [
-        path.join(appDir, 'src', 'app.nw', 'icons', icon + '.ico'),
-        path.join(appDir, 'src', 'app.nw', 'icon.ico'),
-        path.join(appDir, 'icon.ico')
-      ];
-      
-      for (const p of possiblePaths) {
-        if (fs.existsSync(p)) {
-          win.setIcon(p);
-          console.log('🎨 Иконка NW.js установлена:', p);
-          break;
-        }
+    // В NW.js используем nw.App.packed для пути к файлам
+    const appDir = nwGui.require('path').dirname(nwGui.App.packed || '.');
+    const possiblePaths = [
+      path.join(appDir, 'src', 'app.nw', 'icon.ico'),
+      path.join(appDir, 'icon.ico')
+    ];
+    
+    for (const p of possiblePaths) {
+      if (fs.existsSync(p)) {
+        win.setIcon(p);
+        console.log('🎨 Иконка NW.js установлена:', p);
+        break;
       }
     }
   }
@@ -149,8 +109,8 @@
     // Убираем системную тень
     try { win.setShadow(false); } catch(e) {}
 
-    // Загрузить праздничную иконку
-    loadHolidayIcon();
+    // Установить иконку окна NW.js (иконка header подгружается как icon.ico)
+    setupNwIcon();
 
     // Раскраска кнопок (CSS не работает на SVG в NW.js)
     const minBtn = document.querySelector('.win-min');
