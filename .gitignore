@@ -37,3 +37,6 @@ encryption.key
 # Build output
 dist/
 build/
+GIGACODE.md
+PROJECT_STATUS.md
+run-nw.bat

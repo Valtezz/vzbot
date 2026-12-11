@@ -69,7 +69,8 @@
       icon = '9may_ico';
     }
     
-    const iconSrc = '/icons/' + icon + '.ico?v=' + Date.now();
+    // Используем абсолютный URL для иконки
+    const iconSrc = window.location.protocol + '//' + window.location.host + '/icons/' + icon + '.ico?v=' + Date.now();
     
     // Установить иконку в header
     const iconEl = document.getElementById('header-icon');
@@ -90,11 +91,12 @@
       const fs = nwGui.require('fs');
       const path = nwGui.require('path');
       
-      // Путь к иконке: ищем в нескольких местах
+      // В NW.js используем nw.App.packed для пути к файлам
+      const appDir = nwGui.require('path').dirname(nwGui.App.packed || '.');
       const possiblePaths = [
-        path.join(process.cwd(), 'src', 'app.nw', 'icons', icon + '.ico'),
-        path.join(process.cwd(), 'src', 'app.nw', 'icon.ico'),
-        path.join(process.cwd(), 'icon.ico')
+        path.join(appDir, 'src', 'app.nw', 'icons', icon + '.ico'),
+        path.join(appDir, 'src', 'app.nw', 'icon.ico'),
+        path.join(appDir, 'icon.ico')
       ];
       
       for (const p of possiblePaths) {
