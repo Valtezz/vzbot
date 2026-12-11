@@ -50,39 +50,43 @@
   // ==========================================
 
   /** Загрузить праздничную иконку в заголовок и окно */
-  function loadHolidayIcon() {
-    const now = new Date();
-    const month = now.getMonth() + 1;
-    const day = now.getDate();
-    
-    // Определяем праздничную иконку по дате
+  async function loadHolidayIcon() {
+    // Получаем имя иконки с сервера (единая логика для всех)
     let icon = 'default_ico';
-    if ((month === 12 && day >= 30) || (month === 1 && day <= 2)) {
-      icon = 'new_year_ico';
-    } else if (month === 1 && day === 7) {
-      icon = 'christmas_ico';
-    } else if (month === 3 && day === 8) {
-      icon = '8march_ico';
-    } else if (month === 5 && day === 1) {
-      icon = '1may_ico';
-    } else if (month === 5 && day === 9) {
-      icon = '9may_ico';
+    try {
+      const res = await fetch('/api/holiday-icon');
+      const data = await res.json();
+      icon = data.icon || 'default_ico';
+      console.log('🎨 Праздничная иконка:', icon);
+    } catch (e) {
+      console.warn('Не удалось получить праздничную иконку:', e.message);
     }
     
-    // Используем абсолютный URL для иконки
-    const iconSrc = window.location.protocol + '//' + window.location.host + '/icons/' + icon + '.ico?v=' + Date.now();
-    
-    // Установить иконку в header
+    // Установить иконку в header через физический путь (не localhost!)
     const iconEl = document.getElementById('header-icon');
-    if (iconEl) {
-      iconEl.src = iconSrc;
-      iconEl.onerror = () => {
-        console.warn('Не удалось загрузить иконку:', iconSrc);
+    if (iconEl && nwGui) {
+      const fs = nwGui.require('fs');
+      const path = nwGui.require('path');
+      
+      // Получаем путь к папке app.nw
+      const appDir = nwGui.require('path').dirname(nwGui.App.packed || '.');
+      const iconPath = path.join(appDir, 'icons', icon + '.ico');
+      
+      if (fs.existsSync(iconPath)) {
+        // Используем file:// протокол для локального файла
+        const iconSrc = 'file://' + iconPath.replace(/\\/g, '/');
+        iconEl.src = iconSrc;
+        iconEl.onerror = () => {
+          console.warn('Не удалось загрузить иконку:', iconSrc);
+          iconEl.style.display = 'none';
+        };
+        iconEl.onload = () => {
+          console.log('🎨 Иконка header установлена:', icon);
+        };
+      } else {
+        console.warn('Иконка не найдена:', iconPath);
         iconEl.style.display = 'none';
-      };
-      iconEl.onload = () => {
-        console.log('🎨 Иконка header установлена:', icon);
-      };
+      }
     }
     
     // Установить иконку окна NW.js (для панели задач)
