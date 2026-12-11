@@ -5,7 +5,11 @@
   console.log('[DASHBOARD] Loaded from:', window.location.href);
   console.log('[DASHBOARD] Base href:', document.baseURI);
   console.log('[DASHBOARD] Document readyState:', document.readyState);
-  console.log('[DASHBOARD] NW.js API available:', typeof require !== 'undefined' && typeof require('nw.gui') !== 'undefined');
+  
+  // NW.js API доступен через require, nw.require или window.nw
+  const nwGui = typeof require !== 'undefined' ? require('nw.gui') : 
+                (typeof nw !== 'undefined' && nw.require ? nw.require('nw.gui') : null);
+  console.log('[DASHBOARD] NW.js GUI available:', !!nwGui);
   
   // Глобальная функция addLog — отправляет лог на сервер для отображения в UI
   window.addLog = function(text, type = 'info') {
@@ -81,11 +85,10 @@
     }
     
     // Установить иконку окна NW.js (для панели задач)
-    try {
-      const nw = require('nw.gui');
-      const win = nw.Window.get();
-      const fs = nw.require('fs');
-      const path = nw.require('path');
+    if (nwGui) {
+      const win = nwGui.Window.get();
+      const fs = nwGui.require('fs');
+      const path = nwGui.require('path');
       
       // Путь к иконке: ищем в нескольких местах
       const possiblePaths = [
@@ -101,18 +104,13 @@
           break;
         }
       }
-    } catch (e) {
-      console.warn('Не удалось установить иконку NW.js:', e ? e.message : String(e));
     }
   }
 
   /** Свернуть окно NW.js */
   function nwMinimize() {
-    try {
-      const nw = require('nw.gui');
-      nw.Window.get().minimize();
-    } catch (e) {
-      console.error('Ошибка сворачивания:', e);
+    if (nwGui) {
+      nwGui.Window.get().minimize();
     }
   }
 
@@ -122,62 +120,56 @@
     fetch('/api/shutdown', { method: 'POST' }).catch(() => {});
     
     // Затем закрываем окно NW.js
-    try {
-      const nw = require('nw.gui');
-      nw.Window.get().close(true);
-    } catch (e) {
-      console.error('Ошибка закрытия окна:', e);
+    if (nwGui) {
+      nwGui.Window.get().close(true);
     }
   }
 
   /** Инициализация кнопок окна */
   function initWindowControls() {
-    try {
-      const nw = require('nw.gui');
-      const win = nw.Window.get();
+    if (!nwGui) return;
+    
+    const win = nwGui.Window.get();
 
-      // Устанавливаем название окна
-      win.title = 'Vz_Bot - Панель управления';
+    // Устанавливаем название окна
+    win.title = 'Vz_Bot - Панель управления';
 
-      // Frameless окно (без Windows обрамления)
-      try { win.setFrame(false); } catch(e) { console.warn('setFrame error:', e.message); }
+    // Frameless окно (без Windows обрамления)
+    try { win.setFrame(false); } catch(e) { console.warn('setFrame error:', e.message); }
 
-      // Размеры окна 1000x900
-      try { win.resizeTo(1000, 900); } catch(e) { console.warn('resizeTo error:', e.message); }
+    // Размеры окна 1000x900
+    try { win.resizeTo(1000, 900); } catch(e) { console.warn('resizeTo error:', e.message); }
 
-      // Убираем системную тень
-      try { win.setShadow(false); } catch(e) {}
+    // Убираем системную тень
+    try { win.setShadow(false); } catch(e) {}
 
-      // Загрузить праздничную иконку
-      loadHolidayIcon();
+    // Загрузить праздничную иконку
+    loadHolidayIcon();
 
-      // Раскраска кнопок (CSS не работает на SVG в NW.js)
-      const minBtn = document.querySelector('.win-min');
-      const closeBtn = document.querySelector('.win-close');
-      if (minBtn) {
+    // Раскраска кнопок (CSS не работает на SVG в NW.js)
+    const minBtn = document.querySelector('.win-min');
+    const closeBtn = document.querySelector('.win-close');
+    if (minBtn) {
+      minBtn.style.background = 'rgba(255, 204, 0, 0.15)';
+      minBtn.addEventListener('mouseenter', () => {
+        minBtn.style.background = 'rgba(255, 204, 0, 0.35)';
+      });
+      minBtn.addEventListener('mouseleave', () => {
         minBtn.style.background = 'rgba(255, 204, 0, 0.15)';
-        minBtn.addEventListener('mouseenter', () => {
-          minBtn.style.background = 'rgba(255, 204, 0, 0.35)';
-        });
-        minBtn.addEventListener('mouseleave', () => {
-          minBtn.style.background = 'rgba(255, 204, 0, 0.15)';
-        });
-        const minIcon = minBtn.querySelector('svg rect');
-        if (minIcon) minIcon.setAttribute('fill', '#ffcc00');
-      }
-      if (closeBtn) {
+      });
+      const minIcon = minBtn.querySelector('svg rect');
+      if (minIcon) minIcon.setAttribute('fill', '#ffcc00');
+    }
+    if (closeBtn) {
+      closeBtn.style.background = 'rgba(255, 50, 50, 0.15)';
+      closeBtn.addEventListener('mouseenter', () => {
+        closeBtn.style.background = '#e81123';
+      });
+      closeBtn.addEventListener('mouseleave', () => {
         closeBtn.style.background = 'rgba(255, 50, 50, 0.15)';
-        closeBtn.addEventListener('mouseenter', () => {
-          closeBtn.style.background = '#e81123';
-        });
-        closeBtn.addEventListener('mouseleave', () => {
-          closeBtn.style.background = 'rgba(255, 50, 50, 0.15)';
-        });
-        const closeIcon = closeBtn.querySelector('svg path');
-        if (closeIcon) closeIcon.setAttribute('stroke', '#ff4444');
-      }
-    } catch (e) {
-      console.warn('NW.js GUI недоступен:', e.message);
+      });
+      const closeIcon = closeBtn.querySelector('svg path');
+      if (closeIcon) closeIcon.setAttribute('stroke', '#ff4444');
     }
   }
 
@@ -298,8 +290,8 @@
     const btnBotAuth = document.getElementById('btn-oauth-bot');
 
     // Скрываем/показываем кнопки авторизации
-    btnStreamerAuth.style.display = hasStreamer ? 'none' : '';
-    btnBotAuth.style.display = hasBot ? 'none' : '';
+    if (btnStreamerAuth) btnStreamerAuth.style.display = hasStreamer ? 'none' : '';
+    if (btnBotAuth) btnBotAuth.style.display = hasBot ? 'none' : '';
 
     if (hasStreamer) {
       streamerStatus.textContent = '✅ Авторизован';
@@ -1927,11 +1919,11 @@
 
   // Функция закрытия окна
   function closeWindow() {
-    try {
-      var nwWin = window.require('nw.gui').Window.get();
-      if (nwWin) { nwWin.close(true); return; }
-    } catch(e) {}
-    try { process.exit(0); } catch(e2) {}
+    if (nwGui) {
+      nwGui.Window.get().close(true);
+      return;
+    }
+    try { process.exit(0); } catch(e) {}
   }
 
   // ==========================================
