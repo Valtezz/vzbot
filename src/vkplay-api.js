@@ -1,6 +1,15 @@
 import { addLog } from './utils.js';
+import { createHash } from 'node:crypto';
 
 const BASE_URL = 'https://apidev.live.vkvideo.ru/';
+
+/**
+ * Базовые credentials для OAuth (base64(client_id:secret))
+ */
+function getBasicAuth(clientId, clientSecret) {
+  const credentials = `${clientId}:${clientSecret}`;
+  return 'Basic ' + Buffer.from(credentials).toString('base64');
+}
 
 /**
  * Управление OAuth-токенами VK Play Live
@@ -12,12 +21,14 @@ export class VkplayApi {
     this.refreshToken = null;
     this.expiresAt = null;
     this.clientId = null;
+    this.clientSecret = null;
     this.channelSlug = null;
     this.refreshTimer = null;
   }
 
-  setCredentials(clientId, accessToken, refreshToken, expiresAt) {
+  setCredentials(clientId, clientSecret, accessToken, refreshToken, expiresAt) {
     this.clientId = clientId;
+    this.clientSecret = clientSecret;
     this.accessToken = accessToken;
     this.refreshToken = refreshToken;
     this.expiresAt = expiresAt ? Number(expiresAt) : null;
@@ -46,6 +57,7 @@ export class VkplayApi {
 
   /**
    * Обновить access_token через refresh_token
+   * Endpoint: https://api.live.vkvideo.ru/oauth/server/token
    */
   async refreshToken() {
     if (!this.refreshToken) {
@@ -53,13 +65,18 @@ export class VkplayApi {
     }
 
     try {
-      const response = await fetch('https://oauth.live.vkvideo.ru/token', {
+      const authHeader = getBasicAuth(this.clientId, this.clientSecret);
+      
+      const response = await fetch('https://api.live.vkvideo.ru/oauth/server/token', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        headers: {
+          'Authorization': authHeader,
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
         body: new URLSearchParams({
           grant_type: 'refresh_token',
           refresh_token: this.refreshToken,
-          client_id: this.clientId,
+          redirect_uri: this.config.VKPLAY_REDIRECT_URI || 'http://localhost:3456/api/vkplay/callback',
         }),
       });
 
@@ -71,7 +88,7 @@ export class VkplayApi {
       const data = await response.json();
       this.accessToken = data.access_token;
       this.refreshToken = data.refresh_token;
-      this.expiresAt = data.expires_at;
+      this.expiresAt = data.expires_in ? Math.floor(Date.now() / 1000) + data.expires_in : null;
 
       addLog('access_token VK Play Live обновлён', 'success');
       return data;
@@ -83,18 +100,28 @@ export class VkplayApi {
 
   /**
    * Обмен OAuth code на tokens (после редиректа с callback)
+   * Endpoint: https://api.live.vkvideo.ru/oauth/server/token
+   * Authorization: Basic base64(client_id:secret)
    */
   static async exchangeCode(clientId, clientSecret, code, redirectUri) {
-    const response = await fetch('https://oauth.live.vkvideo.ru/token', {
+    const authHeader = getBasicAuth(clientId, clientSecret);
+    
+    const body = new URLSearchParams({
+      grant_type: 'authorization_code',
+      code: code,
+      redirect_uri: redirectUri,
+    });
+    
+    console.log('Request body:', body.toString());
+    console.log('Auth header:', authHeader.substring(0, 50) + '...');
+    
+    const response = await fetch('https://api.live.vkvideo.ru/oauth/server/token', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        grant_type: 'authorization_code',
-        client_id: clientId,
-        client_secret: clientSecret,
-        code: code,
-        redirect_uri: redirectUri,
-      }),
+      headers: {
+        'Authorization': authHeader,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: body,
     });
 
     if (!response.ok) {

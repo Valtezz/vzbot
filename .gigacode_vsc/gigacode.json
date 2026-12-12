@@ -1,0 +1,16 @@
+{
+  "$schema": "https://app.tmp_not_exist_for_test.ru/config.json",
+  "mcpServers": {
+    "context7": {
+      "type": "http",
+      "url": "https://mcp.context7.com/mcp/oauth",
+      "headers": {
+        "Authorization": "Bearer ctx7sk-53d71efc-2052-4aee-a5b6-4437b7c9cb13"
+      },
+      "enabled": true
+    }
+  },
+  "permission": {
+    "webfetch": "allow"
+  }
+}
