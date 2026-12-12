@@ -1999,6 +1999,7 @@
       showToast('Ошибка проверки обновлений', true);
     }
   }
+  window.checkForUpdates = checkForUpdates;
 
   async function applyUpdate() {
     const btn = document.getElementById('btn-update');
@@ -2039,6 +2040,7 @@
       }
     }
   }
+  window.applyUpdate = applyUpdate;
 
   // ==========================================
   // TWITCH OAUTH
