@@ -253,9 +253,6 @@
           if (document.getElementById('vkplay-stream-key')) {
             document.getElementById('vkplay-stream-key').value = cfg.VKPLAY_STREAM_KEY || '';
           }
-          if (document.getElementById('vkplay-token')) {
-            document.getElementById('vkplay-token').value = cfg.VKPLAY_TOKEN || '';
-          }
           break;
 
         case 'commands':
@@ -1008,9 +1005,7 @@
     
     // Инициализация полей VK Play Live
     var vkStreamKey = document.getElementById('vkplay-stream-key');
-    var vkToken = document.getElementById('vkplay-token');
     if (vkStreamKey) vkStreamKey.value = data.config.VKPLAY_STREAM_KEY || '';
-    if (vkToken) vkToken.value = data.config.VKPLAY_TOKEN || '';
     
     updateOAuthStatus(data.config);
     
@@ -2153,8 +2148,7 @@
 
   async function saveVkplayConfig() {
     const updates = {
-      VKPLAY_STREAM_KEY: document.getElementById('vkplay-stream-key')?.value || '',
-      VKPLAY_TOKEN: document.getElementById('vkplay-token')?.value || ''
+      VKPLAY_STREAM_KEY: document.getElementById('vkplay-stream-key')?.value || ''
     };
     
     try {

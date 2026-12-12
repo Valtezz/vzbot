@@ -70,13 +70,13 @@ async function main() {
     addLog('Twitch чат отключён — нет TWITCH_CHANNEL или TWITCH_OAUTH', 'info');
   }
 
-  // VK Play Live чат подключается, если есть VKPLAY_STREAM_KEY и VKPLAY_TOKEN
-  if (CONFIG.VKPLAY_STREAM_KEY && CONFIG.VKPLAY_TOKEN) {
+  // VK Play Live чат подключается, если есть VKPLAY_STREAM_KEY и VKPLAY_ACCESS_TOKEN
+  if (CONFIG.VKPLAY_STREAM_KEY && CONFIG.VKPLAY_ACCESS_TOKEN) {
     await initVkplay(CONFIG);
     state.vkplayConnected = true;
     addLog('VK Play Live чат подключён', 'success');
   } else {
-    addLog('VK Play Live чат отключён — нет VKPLAY_STREAM_KEY или VKPLAY_TOKEN', 'info');
+    addLog('VK Play Live чат отключён — нет VKPLAY_STREAM_KEY или VKPLAY_ACCESS_TOKEN', 'info');
   }
   
   // VK Play Live API подключается, если есть OAuth токены

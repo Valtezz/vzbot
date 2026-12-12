@@ -104,10 +104,10 @@ describe('Crypto Module', () => {
       assert.strictEqual(isEncrypted(result.TWITCH_OAUTH), true);
     });
 
-    it('должен шифровать VKPLAY_TOKEN', () => {
-      const obj = { VKPLAY_TOKEN: 'vkplay_token_456' };
+    it('должен шифровать VKPLAY_ACCESS_TOKEN', () => {
+      const obj = { VKPLAY_ACCESS_TOKEN: 'vkplay_token_456' };
       const result = encryptSecretFields(obj);
-      assert.strictEqual(isEncrypted(result.VKPLAY_TOKEN), true);
+      assert.strictEqual(isEncrypted(result.VKPLAY_ACCESS_TOKEN), true);
     });
 
     it('должен шифровать BOT_REFRESH_TOKEN', () => {

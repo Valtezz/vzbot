@@ -20,12 +20,12 @@ export function setVkplayConfig(cfg) {
 export async function initVkplay(cfg) {
   const config = cfg || state.config;
   
-  // Нужно: VKPLAY_STREAM_KEY (ключ стрима) и VKPLAY_TOKEN (OAuth токен)
+  // Нужно: VKPLAY_STREAM_KEY (ключ стрима) и VKPLAY_ACCESS_TOKEN (OAuth токен)
   const streamKey = config.VKPLAY_STREAM_KEY || '';
-  const token = config.VKPLAY_TOKEN || '';
+  const token = config.VKPLAY_ACCESS_TOKEN || '';
   
   if (!streamKey || !token) {
-    addLog('VK Play Live чат отключён — нет VKPLAY_STREAM_KEY или VKPLAY_TOKEN', 'warn');
+    addLog('VK Play Live чат отключён — нет VKPLAY_STREAM_KEY или VKPLAY_ACCESS_TOKEN', 'warn');
     return;
   }
   
@@ -82,7 +82,7 @@ export async function initVkplay(cfg) {
       broadcastAdmin('status', getStatusSnapshot());
       
       // Переподключение через 10 секунд
-      if (config.VKPLAY_STREAM_KEY && config.VKPLAY_TOKEN) {
+      if (config.VKPLAY_STREAM_KEY && config.VKPLAY_ACCESS_TOKEN) {
         setTimeout(() => {
           addLog('Попытка переподключения к VK Play Live...', 'info');
           initVkplay(config).catch(() => {});

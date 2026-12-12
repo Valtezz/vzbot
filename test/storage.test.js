@@ -33,7 +33,6 @@ function getDefaultDb() {
     TWITCH_CHANNEL: '',
     TWITCH_OAUTH: '',
     VKPLAY_STREAM_KEY: '',
-    VKPLAY_TOKEN: '',
     CHAT_MESSAGE_HIDE_MS: 15000,
     CLIENT_ID: '',
     CLIENT_SECRET: '',
