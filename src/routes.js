@@ -1215,6 +1215,18 @@ export function startServer(cfg) {
     }
   });
 
+  app.post('/api/vkplay/open-url', async (req, res) => {
+    const { url } = req.body;
+    if (!url) return res.status(400).json({ ok: false, error: 'Нет URL' });
+    try {
+      const open = (await import('open')).default;
+      await open(url);
+      res.json({ ok: true });
+    } catch (e) {
+      res.status(500).json({ ok: false, error: e.message });
+    }
+  });
+
   // === Деавторизация YouTube ===
   app.post('/api/youtube/revoke/:type', (req, res) => {
     const { type } = req.params;

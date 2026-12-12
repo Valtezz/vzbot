@@ -2213,11 +2213,12 @@
         showToast('Ошибка: ' + data.error, true);
         return;
       }
-      // Открываем окно авторизации
-      const authWin = window.open(data.authUrl, 'vkplay_auth', 'width=800,height=600');
-      if (!authWin) {
-        showToast('Разрешите всплывающие окна для авторизации', true);
-      }
+      // Открываем URL в системном браузере через API
+      await fetch('/api/vkplay/open-url', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: data.authUrl })
+      });
     } catch (e) {
       showToast('Ошибка: ' + e.message, true);
     }
