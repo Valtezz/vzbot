@@ -75,9 +75,8 @@
 
   /** Свернуть окно NW.js */
   function nwMinimize() {
-    if (nwGui) {
-      nwGui.Window.get().minimize();
-    }
+    console.log('[nwMinimize] Кнопка сворачивания нажата');
+    try { nw.Window.get().minimize(); console.log('[nwMinimize] Использован nw.Window.get().minimize()'); } catch(e) { console.error('[nwMinimize] error:', e); }
   }
 
   /** Закрыть окно NW.js и остановить сервер */
