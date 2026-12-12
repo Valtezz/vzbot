@@ -82,6 +82,8 @@
 
   /** Закрыть окно NW.js и остановить сервер */
   function nwClose() {
+    console.log('[nwClose] Кнопка закрытия нажата');
+    
     // Сначала останавливаем сервер
     fetch('/api/shutdown', { method: 'POST' }).catch(() => {});
     

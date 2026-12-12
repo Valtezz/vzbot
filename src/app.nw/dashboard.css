@@ -131,6 +131,7 @@ body {
   padding: 0;
   line-height: 1;
   -webkit-app-region: no-drag !important;
+  pointer-events: auto !important;
 }
 .win-btn.minimize {
   background: rgba(255, 204, 0, 0.2);
