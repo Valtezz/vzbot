@@ -1218,28 +1218,11 @@ export function startServer(cfg) {
   app.post('/api/vkplay/open-url', async (req, res) => {
     const { url } = req.body;
     if (!url) return res.status(400).json({ ok: false, error: 'Нет URL' });
-    
-    // Открываем OAuth окно через NW.js Window API
     try {
-      // NW.js Window API доступен в объединённом контексте
-      const nw = require('nw.gui');
-      const win = new nw.Window.open(url, {
-        show: true,
-        width: 800,
-        height: 600,
-        toolbar: true,
-        location: true,
-        position: 'center',
-        focus: true,
-      });
-      
-      win.on('closed', () => {
-        addLog('OAuth окно закрыто', 'info');
-      });
-      
+      const open = (await import('open')).default;
+      await open(url);
       res.json({ ok: true });
     } catch (e) {
-      addLog(`Ошибка открытия OAuth окна: ${e.message}`, 'error');
       res.status(500).json({ ok: false, error: e.message });
     }
   });
