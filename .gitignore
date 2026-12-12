@@ -43,3 +43,8 @@ run-nw.bat
 
 # Generated icons (dynamic holiday icons)
 src/app.nw/favicon.ico
+
+# Documentation (reference only)
+twitch_api_bot_docs.md
+vkvideo_live_api_bot_docs.md
+*.pdf
