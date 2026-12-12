@@ -1532,27 +1532,6 @@ export function startServer(cfg) {
     }
   });
 
-  // === Получить список наград канала ===
-  app.get('/api/vkplay/rewards', async (req, res) => {
-    try {
-      const api = new VkplayApi(CONFIG);
-      api.setCredentials(
-        VKPLAY_CLIENT_ID,
-        VKPLAY_CLIENT_SECRET,
-        CONFIG.VKPLAY_ACCESS_TOKEN,
-        CONFIG.VKPLAY_REFRESH_TOKEN,
-        CONFIG.VKPLAY_EXPIRES_AT
-      );
-      api.setChannelSlug(VKPLAY_CHANNEL_SLUG);
-      
-      const rewards = await api.getRewards();
-      res.json({ ok: true, rewards });
-    } catch (e) {
-      addLog(`Ошибка получения наград: ${e.message}`, 'error');
-      res.status(500).json({ ok: false, error: e.message });
-    }
-  });
-
   return new Promise((resolve) => {
     app.listen(CONFIG.WEB_PORT, () => {
       addLog(`Веб-сервер запущен: http://localhost:${CONFIG.WEB_PORT}/admin`, 'success');
