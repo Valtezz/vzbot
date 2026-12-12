@@ -3,9 +3,11 @@ import { state } from './state.js';
 import { getOrCreateUser, saveDb } from './storage.js';
 import { checkCooldown, handleGiveawayTrigger } from './chat-processor.js';
 import { playSoundInOBS } from './obs.js';
+import { VkplayApi } from './vkplay-api.js';
 
 let vkplayWs = null;
 let vkplayConnected = false;
+let vkplayApi = null;
 
 export function setVkplayConfig(cfg) {
   state.config = cfg;
@@ -59,7 +61,9 @@ export async function initVkplay(cfg) {
     vkplayWs.onmessage = (event) => {
       try {
         const data = JSON.parse(event.data);
-        handleVkplayMessage(data);
+        handleVkplayMessage(data).catch(err => {
+          addLog(`Ошибка обработки VK Play Live сообщения: ${err.message}`, 'error');
+        });
       } catch (e) {
         addLog(`Ошибка парсинга VK Play Live сообщения: ${e.message}`, 'warn');
       }
@@ -94,6 +98,41 @@ export async function initVkplay(cfg) {
 }
 
 /**
+ * Инициализация VK Play Live API и WebSocket-каналов
+ */
+export async function initVkplayApi() {
+  const config = state.config;
+  
+  const accessToken = config.VKPLAY_ACCESS_TOKEN;
+  const refreshToken = config.VKPLAY_REFRESH_TOKEN;
+  const clientId = config.VKPLAY_CLIENT_ID;
+  const channelSlug = config.VKPLAY_CHANNEL_SLUG;
+  
+  if (!accessToken || !clientId || !channelSlug) {
+    addLog('VK Play Live API отключён — нет VKPLAY_ACCESS_TOKEN, VKPLAY_CLIENT_ID или VKPLAY_CHANNEL_SLUG', 'warn');
+    return;
+  }
+  
+  try {
+    addLog('Инициализация VK Play Live API...', 'info');
+    
+    vkplayApi = new VkplayApi(config);
+    vkplayApi.setCredentials(clientId, accessToken, refreshToken, config.VKPLAY_EXPIRES_AT);
+    vkplayApi.setChannelSlug(channelSlug);
+    
+    // Получаем WebSocket-каналы для подписки
+    const wsChannels = await vkplayApi.getWebSocketChannels();
+    addLog(`VK Play Live API подключён, WebSocket-каналы: ${Object.keys(wsChannels).join(', ')}`, 'success');
+    
+    // Запускаем Centrifugo WebSocket-подключение
+    await initCentrifugo(wsChannels, accessToken);
+    
+  } catch (err) {
+    addLog(`Ошибка инициализации VK Play Live API: ${err.message}`, 'error');
+  }
+}
+
+/**
  * Обработка сообщения из VK Play Live
  */
 function handleVkplayMessage(data) {
@@ -115,7 +154,7 @@ function handleVkplayMessage(data) {
 /**
  * Обработка команд из VK Play Live чата
  */
-function processVkplayCommand(userId, author, text, isOwner, isMod, isVip) {
+async function processVkplayCommand(userId, author, text, isOwner, isMod, isVip) {
   const config = state.config;
   const user = getOrCreateUser(userId, author, { isOwner, isMod, isVip });
   user.messages += 1;
@@ -160,8 +199,213 @@ function processVkplayCommand(userId, author, text, isOwner, isMod, isVip) {
   
   const parts = trimmed.split(/\s+/);
   const cmd = parts[0].toLowerCase();
+  const args = trimmed.slice(cmd.length).trim();
   
-  // Встроенные команды
+  // Модераторские команды (должны быть перед обычными)
+  const isModOrOwner = isOwner || isMod;
+  
+  // === Команды управления стримом (только модераторы/владелец) ===
+  
+  // !название — изменение названия стрима
+  if (cmd === '!название' && isModOrOwner) {
+    if (!args) {
+      sendVkplayMessage('Использование: !название <новый название стрима>');
+      return;
+    }
+    if (!vkplayApi) {
+      sendVkplayMessage('VK Play Live API не инициализирован. Настройте VKPLAY_ACCESS_TOKEN и VKPLAY_CHANNEL_SLUG.');
+      return;
+    }
+    try {
+      const res = await vkplayApi.setStreamTitle(args);
+      const newTitle = res?.stream?.title || args;
+      sendVkplayMessage(`✅ Название стрима обновлено: ${newTitle}`);
+      addLog(`[VK Play] Название стрима изменено на: ${newTitle}`, 'success');
+    } catch (err) {
+      sendVkplayMessage(`❌ Ошибка обновления названия: ${err.message}`);
+      addLog(`[VK Play] Ошибка смены названия: ${err.message}`, 'error');
+    }
+    return;
+  }
+  
+  // !категория — изменение категории стрима
+  if (cmd === '!категория' && isModOrOwner) {
+    if (!args) {
+      sendVkplayMessage('Использование: !категория <название категории>');
+      return;
+    }
+    if (!vkplayApi) {
+      sendVkplayMessage('VK Play Live API не инициализирован. Настройте VKPLAY_ACCESS_TOKEN и VKPLAY_CHANNEL_SLUG.');
+      return;
+    }
+    try {
+      // Ищем категорию по названию
+      const searchRes = await vkplayApi.searchCategory(args, 5);
+      const categories = searchRes?.categories || searchRes?.items || [];
+      if (!categories.length) {
+        sendVkplayMessage(`❌ Категория "${args}" не найдена`);
+        return;
+      }
+      const cat = categories[0];
+      const catId = cat.category_id || cat.id;
+      const catName = cat.name || cat.title;
+      
+      // Устанавливаем категорию
+      const res = await vkplayApi.setStreamCategory(catId);
+      const newCategory = res?.stream?.category?.name || res?.category?.name || catName;
+      sendVkplayMessage(`✅ Категория стрима изменена: ${newCategory}`);
+      addLog(`[VK Play] Категория стрима изменена на: ${newCategory}`, 'success');
+    } catch (err) {
+      sendVkplayMessage(`❌ Ошибка смены категории: ${err.message}`);
+      addLog(`[VK Play] Ошибка смены категории: ${err.message}`, 'error');
+    }
+    return;
+  }
+  
+  // !награды — управление наградами канала
+  if (cmd === '!награды' && isModOrOwner) {
+    if (!vkplayApi) {
+      sendVkplayMessage('VK Play Live API не инициализирован. Настройте VKPLAY_ACCESS_TOKEN и VKPLAY_CHANNEL_SLUG.');
+      return;
+    }
+    
+    // !награды список — показать список наград
+    if (args === 'список' || args === 'list' || !args) {
+      try {
+        const rewards = await vkplayApi.getRewards();
+        const items = rewards?.rewards || [];
+        if (!items.length) {
+          sendVkplayMessage('Награды не найдены');
+          return;
+        }
+        const rewardList = items.map(r => 
+          `• ${r.title} (${r.cost} ${config.CURRENCY_NAME}) — ${r.is_enabled ? '✅' : '❌'}${r.is_paused ? '⏸️' : ''}`
+        ).join('\n');
+        sendVkplayMessage(`🏆 Награды канала:\n${rewardList}`);
+      } catch (err) {
+        sendVkplayMessage(`❌ Ошибка получения наград: ${err.message}`);
+      }
+      return;
+    }
+    
+    // !награды вкл <название> — включить награду
+    if (args.startsWith('вкл ') || args.startsWith('on ') || args.startsWith('enable ')) {
+      const rewardName = args.replace(/^(вкл|on|enable)\s+/i, '').trim();
+      try {
+        const rewards = await vkplayApi.getRewards();
+        const items = rewards?.rewards || [];
+        const reward = items.find(r => r.title.toLowerCase().includes(rewardName.toLowerCase()));
+        if (!reward) {
+          sendVkplayMessage(`❌ Награда "${rewardName}" не найдена`);
+          return;
+        }
+        const res = await vkplayApi.updateReward(reward.id, { is_enabled: true, is_paused: false });
+        sendVkplayMessage(`✅ Награда "${reward.title}" включена`);
+      } catch (err) {
+        sendVkplayMessage(`❌ Ошибка включения награды: ${err.message}`);
+      }
+      return;
+    }
+    
+    // !награды выкл <название> — выключить награду
+    if (args.startsWith('выкл ') || args.startsWith('off ') || args.startsWith('disable ')) {
+      const rewardName = args.replace(/^(выкл|off|disable)\s+/i, '').trim();
+      try {
+        const rewards = await vkplayApi.getRewards();
+        const items = rewards?.rewards || [];
+        const reward = items.find(r => r.title.toLowerCase().includes(rewardName.toLowerCase()));
+        if (!reward) {
+          sendVkplayMessage(`❌ Награда "${rewardName}" не найдена`);
+          return;
+        }
+        const res = await vkplayApi.updateReward(reward.id, { is_enabled: false });
+        sendVkplayMessage(`✅ Награда "${reward.title}" выключена`);
+      } catch (err) {
+        sendVkplayMessage(`❌ Ошибка выключения награды: ${err.message}`);
+      }
+      return;
+    }
+    
+    // !награды пауза <название> — поставить на паузу
+    if (args.startsWith('пауза ') || args.startsWith('pause ')) {
+      const rewardName = args.replace(/^(пауза|pause)\s+/i, '').trim();
+      try {
+        const rewards = await vkplayApi.getRewards();
+        const items = rewards?.rewards || [];
+        const reward = items.find(r => r.title.toLowerCase().includes(rewardName.toLowerCase()));
+        if (!reward) {
+          sendVkplayMessage(`❌ Награда "${rewardName}" не найдена`);
+          return;
+        }
+        const res = await vkplayApi.updateReward(reward.id, { is_paused: true });
+        sendVkplayMessage(`✅ Награда "${reward.title}" поставлена на паузу`);
+      } catch (err) {
+        sendVkplayMessage(`❌ Ошибка паузы награды: ${err.message}`);
+      }
+      return;
+    }
+    
+    sendVkplayMessage('Использование: !награды [список|вкл|выкл|пауза] <название>');
+    return;
+  }
+  
+  // !redemptions — обработка активаций наград (только модераторы/владелец)
+  if (cmd === '!redemptions' && isModOrOwner) {
+    if (!vkplayApi) {
+      sendVkplayMessage('VK Play Live API не инициализирован.');
+      return;
+    }
+    
+    // !redemptions список — показать ожидающие активации
+    if (args === 'список' || args === 'list' || !args) {
+      try {
+        const redemptions = await vkplayApi.getRewardRedemptions('pending');
+        const items = redemptions?.redemptions || [];
+        if (!items.length) {
+          sendVkplayMessage('Нет ожидающих активаций');
+          return;
+        }
+        const list = items.map(r => 
+          `• #${r.id}: ${r.user?.display_name || 'Unknown'} — ${r.reward?.title || '???'}${r.user_input ? ` (${r.user_input})` : ''}`
+        ).join('\n');
+        sendVkplayMessage(`⏳ Ожидающие активаций:\n${list}`);
+      } catch (err) {
+        sendVkplayMessage(`❌ Ошибка получения активаций: ${err.message}`);
+      }
+      return;
+    }
+    
+    // !redemptions одобрить <id> — подтвердить активацию
+    if (args.startsWith('одобрить ') || args.startsWith('approve ') || args.startsWith('confirm ')) {
+      const redemptionId = args.replace(/^(одобрить|approve|confirm)\s+/i, '').trim();
+      try {
+        await vkplayApi.confirmRedemption(redemptionId);
+        sendVkplayMessage(`✅ Активация #${redemptionId} одобрена`);
+        addLog(`[VK Play] Активация #${redemptionId} одобрена`, 'success');
+      } catch (err) {
+        sendVkplayMessage(`❌ Ошибка одобрения: ${err.message}`);
+      }
+      return;
+    }
+    
+    // !redemptions отклонить <id> — отклонить активацию
+    if (args.startsWith('отклонить ') || args.startsWith('reject ') || args.startsWith('decline ')) {
+      const redemptionId = args.replace(/^(отклонить|reject|decline)\s+/i, '').trim();
+      try {
+        await vkplayApi.rejectRedemption(redemptionId);
+        sendVkplayMessage(`❌ Активация #${redemptionId} отклонена`);
+        addLog(`[VK Play] Активация #${redemptionId} отклонена`, 'warn');
+      } catch (err) {
+        sendVkplayMessage(`❌ Ошибка отклонения: ${err.message}`);
+      }
+      return;
+    }
+    
+    sendVkplayMessage('Использование: !redemptions [список|одобрить|отклонить] <id>');
+    return;
+  }
+  
+  // Встроенные команды (работают всегда)
   if (cmd === '!баланс' || cmd === '!коины') {
     sendVkplayMessage(`@${user.name}, у вас ${user.coins} ${config.CURRENCY_NAME}.`);
     return;
@@ -173,6 +417,9 @@ function processVkplayCommand(userId, author, text, isOwner, isMod, isVip) {
     sendVkplayMessage(`Звуки (${config.SOUND_PRICE} ${config.CURRENCY_NAME}): ${sounds || 'нет'} | Инфо: ${texts || 'нет'}`);
     return;
   }
+  
+  // В тестовом режиме не обрабатываем команды
+  if (config.TEST_MODE) return;
   
   // Текстовые команды
   if (config.TEXT_COMMANDS && config.TEXT_COMMANDS[cmd]) {

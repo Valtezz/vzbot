@@ -248,6 +248,28 @@
           renderUsers();
           break;
 
+        case 'vkplay':
+          // Инициализация полей VK Play Live
+          if (document.getElementById('vkplay-stream-key')) {
+            document.getElementById('vkplay-stream-key').value = cfg.VKPLAY_STREAM_KEY || '';
+          }
+          if (document.getElementById('vkplay-token')) {
+            document.getElementById('vkplay-token').value = cfg.VKPLAY_TOKEN || '';
+          }
+          if (document.getElementById('vkplay-client-id')) {
+            document.getElementById('vkplay-client-id').value = cfg.VKPLAY_CLIENT_ID || '';
+          }
+          if (document.getElementById('vkplay-client-secret')) {
+            document.getElementById('vkplay-client-secret').value = cfg.VKPLAY_CLIENT_SECRET || '';
+          }
+          if (document.getElementById('vkplay-redirect-uri')) {
+            document.getElementById('vkplay-redirect-uri').value = cfg.VKPLAY_REDIRECT_URI || '';
+          }
+          if (document.getElementById('vkplay-channel-slug')) {
+            document.getElementById('vkplay-channel-slug').value = cfg.VKPLAY_CHANNEL_SLUG || '';
+          }
+          break;
+
         case 'commands':
           // Обновляем команды
           renderSoundCommands(cfg.SOUND_COMMANDS || {});
@@ -995,6 +1017,21 @@
     var modEl = document.getElementById('mod-sound-price-input');
     if (vipEl) vipEl.value = data.config.VIP_SOUND_PRICE != null ? data.config.VIP_SOUND_PRICE : 20;
     if (modEl) modEl.value = data.config.MOD_SOUND_PRICE != null ? data.config.MOD_SOUND_PRICE : 15;
+    
+    // Инициализация полей VK Play Live
+    var vkStreamKey = document.getElementById('vkplay-stream-key');
+    var vkToken = document.getElementById('vkplay-token');
+    var vkClientId = document.getElementById('vkplay-client-id');
+    var vkClientSecret = document.getElementById('vkplay-client-secret');
+    var vkRedirectUri = document.getElementById('vkplay-redirect-uri');
+    var vkChannelSlug = document.getElementById('vkplay-channel-slug');
+    if (vkStreamKey) vkStreamKey.value = data.config.VKPLAY_STREAM_KEY || '';
+    if (vkToken) vkToken.value = data.config.VKPLAY_TOKEN || '';
+    if (vkClientId) vkClientId.value = data.config.VKPLAY_CLIENT_ID || '';
+    if (vkClientSecret) vkClientSecret.value = data.config.VKPLAY_CLIENT_SECRET || '';
+    if (vkRedirectUri) vkRedirectUri.value = data.config.VKPLAY_REDIRECT_URI || '';
+    if (vkChannelSlug) vkChannelSlug.value = data.config.VKPLAY_CHANNEL_SLUG || '';
+    
     updateOAuthStatus(data.config);
     data.logs.forEach(appendLog);
   }
@@ -2129,7 +2166,11 @@
   async function saveVkplayConfig() {
     const updates = {
       VKPLAY_STREAM_KEY: document.getElementById('vkplay-stream-key')?.value || '',
-      VKPLAY_TOKEN: document.getElementById('vkplay-token')?.value || ''
+      VKPLAY_TOKEN: document.getElementById('vkplay-token')?.value || '',
+      VKPLAY_CLIENT_ID: document.getElementById('vkplay-client-id')?.value || '',
+      VKPLAY_CLIENT_SECRET: document.getElementById('vkplay-client-secret')?.value || '',
+      VKPLAY_REDIRECT_URI: document.getElementById('vkplay-redirect-uri')?.value || '',
+      VKPLAY_CHANNEL_SLUG: document.getElementById('vkplay-channel-slug')?.value || ''
     };
     
     try {
@@ -2138,13 +2179,44 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(updates)
       });
+      
+      // Сохраняем OAuth-настройки через отдельный endpoint
+      await fetch('/api/vkplay/save-config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          VKPLAY_CLIENT_ID: updates.VKPLAY_CLIENT_ID,
+          VKPLAY_CLIENT_SECRET: updates.VKPLAY_CLIENT_SECRET,
+          VKPLAY_REDIRECT_URI: updates.VKPLAY_REDIRECT_URI,
+          VKPLAY_CHANNEL_SLUG: updates.VKPLAY_CHANNEL_SLUG
+        })
+      });
+      
       showToast('VK Play Live настройки сохранены', false);
       
       // Обновляем статус
       const statusEl = document.getElementById('vkplay-status');
       if (statusEl) {
-        statusEl.innerHTML = '✅ Подключено';
+        statusEl.innerHTML = '✅ Настройки сохранены';
         statusEl.style.color = '#22c55e';
+      }
+    } catch (e) {
+      showToast('Ошибка: ' + e.message, true);
+    }
+  }
+
+  async function openVkplayAuth() {
+    try {
+      const res = await fetch('/api/vkplay/oauth');
+      const data = await res.json();
+      if (!data.ok) {
+        showToast('Ошибка: ' + data.error, true);
+        return;
+      }
+      // Открываем окно авторизации
+      const authWin = window.open(data.authUrl, 'vkplay_auth', 'width=800,height=600');
+      if (!authWin) {
+        showToast('Разрешите всплывающие окна для авторизации', true);
       }
     } catch (e) {
       showToast('Ошибка: ' + e.message, true);

@@ -3,7 +3,7 @@ import { addLog } from './src/utils.js';
 import { connectObs, setObsConfig } from './src/obs.js';
 import { initYouTube, stopYouTube, setYoutubeConfig } from './src/youtube.js';
 import { initTwitch, stopTwitch, setTwitchConfig } from './src/twitch.js';
-import { initVkplay, stopVkplay, setVkplayConfig } from './src/vkplay.js';
+import { initVkplay, stopVkplay, setVkplayConfig, initVkplayApi } from './src/vkplay.js';
 import { startTimers } from './src/commands.js';
 import { startServer } from './src/routes.js';
 import { spawn } from 'child_process';
@@ -78,6 +78,9 @@ async function main() {
   } else {
     addLog('VK Play Live чат отключён — нет VKPLAY_STREAM_KEY или VKPLAY_TOKEN', 'info');
   }
+  
+  // VK Play Live API подключается, если есть OAuth токены
+  await initVkplayApi();
 
   startTimers(CONFIG);
   addLog('Таймеры запущены', 'success');

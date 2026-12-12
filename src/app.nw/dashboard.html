@@ -325,7 +325,26 @@
           <label>Токен авторизации</label>
           <input type="password" id="vkplay-token" placeholder="Токен" />
         </div>
-        <button class="btn" onclick="saveVkplayConfig()">💾 Сохранить и подключить</button>
+        <hr style="border-color: #333; margin: 15px 0;">
+        <h3>🔐 OAuth авторизация</h3>
+        <div class="field">
+          <label>Client ID (из кабинета разработчика)</label>
+          <input type="text" id="vkplay-client-id" placeholder="client_id" />
+        </div>
+        <div class="field">
+          <label>Client Secret</label>
+          <input type="password" id="vkplay-client-secret" placeholder="client_secret" />
+        </div>
+        <div class="field">
+          <label>Redirect URI</label>
+          <input type="text" id="vkplay-redirect-uri" placeholder="http://localhost:3456/api/vkplay/callback" />
+        </div>
+        <div class="field">
+          <label>Slug канала (blogUrl)</label>
+          <input type="text" id="vkplay-channel-slug" placeholder="slug-канала" />
+        </div>
+        <button class="btn" onclick="saveVkplayConfig()">💾 Сохранить настройки</button>
+        <button class="btn" onclick="openVkplayAuth()" style="margin-top:10px; background: #6c5ce7;">🔗 Авторизовать через OAuth</button>
       </div>
     </div>
   </div>
