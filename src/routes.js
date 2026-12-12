@@ -1218,11 +1218,28 @@ export function startServer(cfg) {
   app.post('/api/vkplay/open-url', async (req, res) => {
     const { url } = req.body;
     if (!url) return res.status(400).json({ ok: false, error: 'Нет URL' });
+    
+    // Открываем OAuth окно через NW.js Window API
     try {
-      const open = (await import('open')).default;
-      await open(url);
+      // NW.js Window API доступен в объединённом контексте
+      const nw = require('nw.gui');
+      const win = new nw.Window.open(url, {
+        show: true,
+        width: 800,
+        height: 600,
+        toolbar: true,
+        location: true,
+        position: 'center',
+        focus: true,
+      });
+      
+      win.on('closed', () => {
+        addLog('OAuth окно закрыто', 'info');
+      });
+      
       res.json({ ok: true });
     } catch (e) {
+      addLog(`Ошибка открытия OAuth окна: ${e.message}`, 'error');
       res.status(500).json({ ok: false, error: e.message });
     }
   });
@@ -1349,13 +1366,62 @@ export function startServer(cfg) {
     const state = crypto.randomUUID();
     vkplayOauthPending[state] = { createdAt: Date.now() };
     
-    const authUrl = `https://id.live.vkvideo.ru/authorize?client_id=${VKPLAY_CLIENT_ID}&redirect_uri=${encodeURIComponent(VKPLAY_REDIRECT_URI)}&response_type=code&scope=channel_points,channel_roles&state=${state}`;
+    // Пользовательская авторизация через auth.live.vkvideo.ru
+    const authUrl = `https://auth.live.vkvideo.ru/app/oauth2/authorize?client_id=${VKPLAY_CLIENT_ID}&redirect_uri=${encodeURIComponent(VKPLAY_REDIRECT_URI)}&response_type=code&scope=channel_points,channel_roles&state=${state}&response_mode=form_post&display='popup'`;
     
     res.json({ ok: true, authUrl, state });
   });
   
   app.get('/api/vkplay/callback', async (req, res) => {
     const { code, state, error } = req.query;
+    
+    if (error) {
+      return res.send(`<html><body style="background:#0b0d12;color:#fff;font-family:sans-serif;text-align:center;padding:40px;"><h2>❌ Ошибка авторизации</h2><p>${error}</p></body></html>`);
+    }
+    
+    if (!code || !state) {
+      return res.send(`<html><body style="background:#0b0d12;color:#fff;font-family:sans-serif;text-align:center;padding:40px;"><h2>❌ Ошибка авторизации</h2><p>Не получен code или state</p></body></html>`);
+    }
+    
+    const pending = vkplayOauthPending[state];
+    if (!pending) {
+      return res.send(`<html><body style="background:#0b0d12;color:#fff;font-family:sans-serif;text-align:center;padding:40px;"><h2>❌ Ошибка авторизации</h2><p>State истек или недействителен</p></body></html>`);
+    }
+    
+    if (Date.now() - pending.createdAt > 600000) {
+      delete vkplayOauthPending[state];
+      return res.send(`<html><body style="background:#0b0d12;color:#fff;font-family:sans-serif;text-align:center;padding:40px;"><h2>❌ Ошибка авторизации</h2><p>State истек</p></body></html>`);
+    }
+    
+    delete vkplayOauthPending[state];
+    
+    try {
+      const tokens = await VkplayApi.exchangeCode(VKPLAY_CLIENT_ID, VKPLAY_CLIENT_SECRET, code, VKPLAY_REDIRECT_URI);
+      
+      CONFIG.VKPLAY_ACCESS_TOKEN = tokens.access_token;
+      CONFIG.VKPLAY_REFRESH_TOKEN = tokens.refresh_token;
+      CONFIG.VKPLAY_EXPIRES_AT = tokens.expires_at;
+      CONFIG.VKPLAY_CLIENT_ID = VKPLAY_CLIENT_ID;
+      
+      updateConfig({
+        VKPLAY_ACCESS_TOKEN: tokens.access_token,
+        VKPLAY_REFRESH_TOKEN: tokens.refresh_token,
+        VKPLAY_EXPIRES_AT: tokens.expires_at,
+        VKPLAY_CLIENT_ID: VKPLAY_CLIENT_ID,
+      });
+      
+      addLog('VK Play Live OAuth токен получен', 'success');
+      
+      return res.send(`<html><body style="background:#0b0d12;color:#fff;font-family:sans-serif;text-align:center;padding:40px;"><h2>✅ Авторизация выполнена</h2><p>Теперь эту вкладку можно закрыть</p><script>setTimeout(()=>window.close(),3000)</script></body></html>`);
+    } catch (e) {
+      addLog(`Ошибка OAuth VK Play Live: ${e.message}`, 'error');
+      return res.send(`<html><body style="background:#0b0d12;color:#fff;font-family:sans-serif;text-align:center;padding:40px;"><h2>❌ Ошибка</h2><p>${e.message}</p></body></html>`);
+    }
+  });
+  
+  // POST callback для пользовательской авторизации (response_mode=form_post)
+  app.post('/api/vkplay/callback', async (req, res) => {
+    const { code, state, error } = req.body || {};
     
     if (error) {
       return res.send(`<html><body style="background:#0b0d12;color:#fff;font-family:sans-serif;text-align:center;padding:40px;"><h2>❌ Ошибка авторизации</h2><p>${error}</p></body></html>`);
