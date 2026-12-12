@@ -82,13 +82,16 @@
 
   /** Закрыть окно NW.js и остановить сервер */
   function nwClose() {
-    // Сначала закрываем окно NW.js
-    if (nwGui) {
-      nwGui.Window.get().close(true);
-    }
-    
-    // Затем останавливаем сервер
+    // Сначала останавливаем сервер
     fetch('/api/shutdown', { method: 'POST' }).catch(() => {});
+    
+    // Затем закрываем окно NW.js через quit всего процесса
+    if (nwGui) {
+      try { nwGui.App.quit(); } catch(e) {
+        // Fallback: пробуем закрыть окно
+        try { nwGui.Window.get().close(true); } catch(e2) {}
+      }
+    }
   }
 
   /** Инициализация кнопок окна */
