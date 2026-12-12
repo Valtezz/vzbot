@@ -6,10 +6,10 @@
   console.log('[DASHBOARD] Base href:', document.baseURI);
   console.log('[DASHBOARD] Document readyState:', document.readyState);
   
-  // NW.js API доступен через require, nw.require или window.nw
-  const nwGui = typeof require !== 'undefined' ? require('nw.gui') : 
-                (typeof nw !== 'undefined' && nw.require ? nw.require('nw.gui') : null);
+  // NW.js API доступен через глобальный объект nw (mixed-context режим)
+  const nwGui = typeof nw !== 'undefined' && nw.require ? nw.require('nw.gui') : null;
   console.log('[DASHBOARD] NW.js GUI available:', !!nwGui);
+  console.log('[DASHBOARD] Global nw available:', typeof nw !== 'undefined');
   
   // Глобальная функция addLog — отправляет лог на сервер для отображения в UI
   window.addLog = function(text, type = 'info') {
@@ -76,7 +76,13 @@
   /** Свернуть окно NW.js */
   function nwMinimize() {
     console.log('[nwMinimize] Кнопка сворачивания нажата');
-    try { nw.Window.get().minimize(); console.log('[nwMinimize] Использован nw.Window.get().minimize()'); } catch(e) { console.error('[nwMinimize] error:', e); }
+    try {
+      const win = nwGui ? nwGui.Window.get() : nw.Window.get();
+      win.minimize();
+      console.log('[nwMinimize] Окно свернуто');
+    } catch(e) {
+      console.error('[nwMinimize] error:', e);
+    }
   }
 
   /** Закрыть окно NW.js и остановить сервер */
@@ -86,8 +92,18 @@
     // Сначала останавливаем сервер
     fetch('/api/shutdown', { method: 'POST' }).catch(() => {});
     
-    // Затем закрываем окно
-    window.close();
+    // Затем закрываем окно NW.js
+    try {
+      if (nwGui) {
+        nwGui.Window.get().close(true);
+        console.log('[nwClose] Окно закрыто через nwGui.Window.get().close(true)');
+      } else if (nw) {
+        nw.Window.get().close(true);
+        console.log('[nwClose] Окно закрыто через nw.Window.get().close(true)');
+      }
+    } catch(e) {
+      console.error('[nwClose] error:', e);
+    }
   }
 
   /** Инициализация кнопок окна */
