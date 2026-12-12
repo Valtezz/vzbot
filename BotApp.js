@@ -101,11 +101,12 @@ async function main() {
           width: 1000,
           height: 900,
           show_in_taskbar: true,
+          frame: false,
           kiosk: false,
-          resizable: true,
-          fullscreenable: true,
+          resizable: false,
+          fullscreenable: false,
           minimizable: true,
-          maximizable: true
+          maximizable: false
         }
       };
       
@@ -116,7 +117,7 @@ async function main() {
       
       // Создаём .vbs файл для запуска NW.js через WScript.Shell
       const vbsPath = path.join(appNwDir, 'start-nw.vbs');
-      const vbsContent = 'Set objShell = CreateObject("WScript.Shell")\r\nobjShell.Run "' + nwPath.replace(/"/g, '\\"') + ' ' + appNwDir.replace(/"/g, '\\"') + '", 1, False';
+      const vbsContent = 'Set objShell = CreateObject("WScript.Shell")\r\nobjShell.Run "' + nwPath.replace(/"/g, '\\"') + ' --mixed-context ' + appNwDir.replace(/"/g, '\\"') + '", 1, False';
       fs.writeFileSync(vbsPath, vbsContent);
       
       const child = spawn('wscript', [vbsPath], {

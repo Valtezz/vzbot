@@ -81,8 +81,16 @@ export function startServer(cfg) {
 
   // Статический JS дашборда
   app.get('/dashboard.js', (req, res) => {
-    res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.set('Cache-Control', 'no-cache, no-store, no-transform');
+    res.set('Content-Type', 'application/javascript');
     res.sendFile(path.join(__dirname, 'app.nw', 'dashboard.js'));
+  });
+
+  // Иконка дашборда (праздничная)
+  app.get('/icon.ico', (req, res) => {
+    res.set('Cache-Control', 'no-cache, no-store, no-transform');
+    res.set('Content-Type', 'image/x-icon');
+    res.sendFile(path.join(__dirname, 'app.nw', 'icon.ico'));
   });
 
   // === Виджет чата OBS ===

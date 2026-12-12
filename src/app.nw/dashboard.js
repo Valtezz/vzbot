@@ -2,16 +2,15 @@
   // ГЛОБАЛЬНЫЙ ОБРАБОТЧИК ОШИБОК
   // ==========================================
 
+  console.log('=== DASHBOARD.JS v20 LOADED ===');
   console.log('[DASHBOARD] Loaded from:', window.location.href);
   console.log('[DASHBOARD] Base href:', document.baseURI);
   console.log('[DASHBOARD] Document readyState:', document.readyState);
-  console.log('[DASHBOARD] Global nw available:', typeof nw !== 'undefined');
-  console.log('[DASHBOARD] Global nw.Window available:', typeof nw !== 'undefined' && !!nw.Window);
-  console.log('[DASHBOARD] Global nw.App available:', typeof nw !== 'undefined' && !!nw.App);
   
   // NW.js API доступен через глобальный объект nw (mixed-context режим)
-  const nwGui = typeof nw !== 'undefined' ? nw : null;
-  console.log('[DASHBOARD] NW.js GUI available:', !!nwGui);
+  const nwWin = nw && nw.Window ? nw.Window : null;
+  console.log('[DASHBOARD] nw available:', typeof nw !== 'undefined');
+  console.log('[DASHBOARD] nw.Window available:', !!nwWin);
   
   // Глобальная функция addLog — отправляет лог на сервер для отображения в UI
   window.addLog = function(text, type = 'info') {
@@ -81,7 +80,7 @@
   }
 
   /** Свернуть окно NW.js */
-  function nwMinimize() {
+  window.nwMinimize = function() {
     console.log('[nwMinimize] Кнопка сворачивания нажата');
     try {
       if (typeof nw !== 'undefined' && nw.Window) {
@@ -93,16 +92,16 @@
     } catch(e) {
       console.error('[nwMinimize] error:', e);
     }
-  }
+  };
 
   /** Закрыть окно NW.js и остановить сервер */
-  function nwClose() {
+  window.nwClose = function() {
     console.log('[nwClose] Кнопка закрытия нажата');
     
     // Сначала останавливаем сервер
     fetch('/api/shutdown', { method: 'POST' }).catch(() => {});
     
-    // Затем закрываем окно NW.js
+    // Затем закрываем окно NW.js (force=true чтобы игнорировать событие close)
     try {
       if (typeof nw !== 'undefined' && nw.Window) {
         nw.Window.get().close(true);
@@ -113,13 +112,19 @@
     } catch(e) {
       console.error('[nwClose] error:', e);
     }
-  }
+  };
 
   /** Инициализация кнопок окна */
   function initWindowControls() {
-    if (typeof nw === 'undefined' || !nw.Window) return;
+    console.log('[initWindowControls] nwWin:', nwWin ? 'OK' : 'NULL');
+    if (!nwWin) {
+      console.warn('[initWindowControls] NW.js Window API недоступен — кнопки не будут привязаны');
+      return;
+    }
     
-    const win = nw.Window.get();
+    const win = nwWin.get();
+    console.log('[initWindowControls] nwWin.get() OK, win:', !!win);
+    console.log('[initWindowControls] win:', win);
 
     // Устанавливаем название окна
     win.title = 'Vz_Bot - Панель управления';
@@ -160,6 +165,41 @@
       });
       const closeIcon = closeBtn.querySelectorAll('svg line');
       closeIcon.forEach(line => line.setAttribute('stroke', '#ff4444'));
+    }
+
+    // Обработчики кликов по кнопкам окна
+    if (minBtn) {
+      minBtn.addEventListener('click', () => {
+        console.log('[click] minimize button clicked, nwWin:', nwWin ? 'OK' : 'NULL');
+        try {
+          if (nwWin) {
+            nwWin.get().minimize();
+            console.log('[click] window minimized');
+          } else {
+            console.error('[click] nwWin unavailable');
+          }
+        } catch(e) {
+          console.error('[click] minimize error:', e);
+        }
+      });
+    }
+    if (closeBtn) {
+      closeBtn.addEventListener('click', () => {
+        console.log('[click] close button clicked, nwWin:', nwWin ? 'OK' : 'NULL');
+        try {
+          // Сначала останавливаем сервер
+          fetch('/api/shutdown', { method: 'POST' }).catch(() => {});
+          // Затем закрываем окно (force=true)
+          if (nwWin) {
+            nwWin.get().close(true);
+            console.log('[click] window closed');
+          } else {
+            console.error('[click] nwWin unavailable');
+          }
+        } catch(e) {
+          console.error('[click] close error:', e);
+        }
+      });
     }
   }
 
@@ -1886,19 +1926,19 @@
     xhr.open('POST', serverUrl + '/api/heartbeat', true);
     xhr.onload = function() {
       heartbeatFailedCount = 0;
-      console.log('[HEARTBEAT] OK');
     };
     xhr.onerror = function() {
       heartbeatFailedCount++;
-      console.error('[HEARTBEAT] failed (' + heartbeatFailedCount + ') - cannot reach server');
+      if (heartbeatFailedCount <= 3 || heartbeatFailedCount % 10 === 0) {
+        console.error('[HEARTBEAT] failed (' + heartbeatFailedCount + ') - cannot reach server');
+      }
     };
     xhr.ontimeout = function() {
-      console.warn('[HEARTBEAT] timeout');
+      // silently ignore timeouts
     };
     xhr.timeout = 5000;
     try {
       xhr.send();
-      console.log('[HEARTBEAT] sent');
     } catch(e) {
       console.error('[HEARTBEAT] exception:', e);
     }
