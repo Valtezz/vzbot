@@ -1033,6 +1033,14 @@
     if (vkChannelSlug) vkChannelSlug.value = data.config.VKPLAY_CHANNEL_SLUG || '';
     
     updateOAuthStatus(data.config);
+    
+    // Обновляем статус VK Play
+    if (data.config.VKPLAY_ACCESS_TOKEN) {
+      updateVkplayStatus(true);
+    } else {
+      updateVkplayStatus(false);
+    }
+    
     data.logs.forEach(appendLog);
   }
 
@@ -2221,6 +2229,49 @@
       });
     } catch (e) {
       showToast('Ошибка: ' + e.message, true);
+    }
+  }
+
+  async function exchangeVkplayCode() {
+    const code = document.getElementById('vkplay-auth-code')?.value?.trim();
+    if (!code) {
+      showToast('Вставьте код авторизации', true);
+      return;
+    }
+    
+    try {
+      const res = await fetch('/api/vkplay/exchange-code', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code })
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        showToast('Ошибка: ' + data.error, true);
+        return;
+      }
+      showToast('✅ Токены получены!', false);
+      
+      // Очищаем поле кода
+      document.getElementById('vkplay-auth-code').value = '';
+      
+      // Обновляем статус
+      updateVkplayStatus(true);
+    } catch (e) {
+      showToast('Ошибка: ' + e.message, true);
+    }
+  }
+
+  function updateVkplayStatus(hasToken) {
+    const statusEl = document.getElementById('vkplay-status');
+    if (!statusEl) return;
+    
+    if (hasToken) {
+      statusEl.innerHTML = '✅ Авторизован<br><small>Токен получен</small>';
+      statusEl.style.color = '#22c55e';
+    } else {
+      statusEl.innerHTML = '❌ Не авторизован<br><small>Нет токена</small>';
+      statusEl.style.color = '#e74c3c';
     }
   }
 

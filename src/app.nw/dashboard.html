@@ -328,6 +328,11 @@
         <hr style="border-color: #333; margin: 15px 0;">
         <h3>🔐 OAuth авторизация</h3>
         <div class="field">
+          <label>Код авторизации (после авторизации в браузере)</label>
+          <input type="text" id="vkplay-auth-code" placeholder="Вставьте code из URL после авторизации" />
+        </div>
+        <button class="btn" onclick="exchangeVkplayCode()" style="margin-bottom:10px; background: #00b894;">🔄 Обменять код на токен</button>
+        <div class="field">
           <label>Client ID (из кабинета разработчика)</label>
           <input type="text" id="vkplay-client-id" placeholder="client_id" />
         </div>

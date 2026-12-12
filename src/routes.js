@@ -1477,6 +1477,37 @@ export function startServer(cfg) {
     res.json({ ok: true });
   });
 
+  // === Обмен кода на токен (ручной ввод) ===
+  app.post('/api/vkplay/exchange-code', async (req, res) => {
+    const { code } = req.body || {};
+    if (!code) return res.status(400).json({ ok: false, error: 'Нет code' });
+    
+    try {
+      const tokens = await VkplayApi.exchangeCode(
+        CONFIG.VKPLAY_CLIENT_ID,
+        CONFIG.VKPLAY_CLIENT_SECRET,
+        code,
+        CONFIG.VKPLAY_REDIRECT_URI || 'http://localhost:3456/api/vkplay/callback'
+      );
+      
+      CONFIG.VKPLAY_ACCESS_TOKEN = tokens.access_token;
+      CONFIG.VKPLAY_REFRESH_TOKEN = tokens.refresh_token;
+      CONFIG.VKPLAY_EXPIRES_AT = tokens.expires_in ? Math.floor(Date.now() / 1000) + tokens.expires_in : 0;
+      
+      updateConfig({
+        VKPLAY_ACCESS_TOKEN: tokens.access_token,
+        VKPLAY_REFRESH_TOKEN: tokens.refresh_token,
+        VKPLAY_EXPIRES_AT: CONFIG.VKPLAY_EXPIRES_AT,
+      });
+      
+      addLog('VK Play Live OAuth токен получен', 'success');
+      res.json({ ok: true });
+    } catch (e) {
+      addLog(`Ошибка OAuth VK Play Live: ${e.message}`, 'error');
+      res.status(400).json({ ok: false, error: e.message });
+    }
+  });
+
   return new Promise((resolve) => {
     app.listen(CONFIG.WEB_PORT, () => {
       addLog(`Веб-сервер запущен: http://localhost:${CONFIG.WEB_PORT}/admin`, 'success');
