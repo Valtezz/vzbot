@@ -85,13 +85,8 @@
     // Сначала останавливаем сервер
     fetch('/api/shutdown', { method: 'POST' }).catch(() => {});
     
-    // Затем закрываем окно NW.js через quit всего процесса
-    if (nwGui) {
-      try { nwGui.App.quit(); } catch(e) {
-        // Fallback: пробуем закрыть окно
-        try { nwGui.Window.get().close(true); } catch(e2) {}
-      }
-    }
+    // Затем закрываем окно
+    window.close();
   }
 
   /** Инициализация кнопок окна */
