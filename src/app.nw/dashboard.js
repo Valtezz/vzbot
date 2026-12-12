@@ -146,9 +146,6 @@
     // Устанавливаем название окна
     win.title = 'Vz_Bot - Панель управления';
 
-    // Frameless окно (без Windows обрамления)
-    try { win.setFrame(false); } catch(e) { console.warn('setFrame error:', e.message); }
-
     // Размеры окна 1000x900
     try { win.resizeTo(1000, 900); } catch(e) { console.warn('resizeTo error:', e.message); }
 

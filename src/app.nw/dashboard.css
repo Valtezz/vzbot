@@ -133,19 +133,30 @@ body {
   -webkit-app-region: no-drag !important;
   pointer-events: auto !important;
 }
-.win-btn.minimize {
+.win-btn.minimize,
+.win-btn.close,
+.win-min,
+.win-close {
+  -webkit-app-region: no-drag;
+  cursor: pointer;
+}
+.win-btn.minimize,
+.win-min {
   background: rgba(255, 204, 0, 0.2);
   color: #ffcc00;
 }
-.win-btn.minimize:hover {
+.win-btn.minimize:hover,
+.win-min:hover {
   background: rgba(255, 204, 0, 0.4);
   color: #fff;
 }
-.win-btn.close {
+.win-btn.close,
+.win-close {
   background: rgba(255, 50, 50, 0.2);
   color: #ff4444;
 }
-.win-btn.close:hover {
+.win-btn.close:hover,
+.win-close:hover {
   background: #e81123;
   color: #fff;
 }
