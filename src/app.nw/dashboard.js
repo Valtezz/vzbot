@@ -67,33 +67,10 @@
   // УТИЛИТЫ И UI-ХЕЛПЕРЫ
   // ==========================================
 
-  /** Установить иконку окна NW.js (для панели задач) */
+  /** Иконка окна задаётся через "icon" в package.json — ничего делать не нужно */
   function setupNwIcon() {
-    if (typeof nw === 'undefined' || !nw.Window) return;
-    
-    const win = nw.Window.get();
-    const fs = typeof nw.require !== 'undefined' ? nw.require('fs') : null;
-    const path = typeof nw.require !== 'undefined' ? nw.require('path') : null;
-    
-    if (!fs || !path) {
-      console.warn('[setupNwIcon] fs или path недоступны');
-      return;
-    }
-    
-    // В NW.js используем nw.App.packed для пути к файлам
-    const appDir = path.dirname(nw.App.packed || '.');
-    const possiblePaths = [
-      path.join(appDir, 'src', 'app.nw', 'icon.ico'),
-      path.join(appDir, 'icon.ico')
-    ];
-    
-    for (const p of possiblePaths) {
-      if (fs.existsSync(p)) {
-        win.setIcon(p);
-        console.log('🎨 Иконка NW.js установлена:', p);
-        break;
-      }
-    }
+    // Иконка устанавливается через package.json "icon": "icon.png"
+    // Метода setIcon в NW.js Window API не существует
   }
 
   /** Свернуть окно NW.js */
