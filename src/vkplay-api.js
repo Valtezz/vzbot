@@ -179,6 +179,14 @@ export class VkplayApi {
   }
 
   /**
+   * Получить streamKey для WebSocket подключения
+   */
+  async getStreamKey() {
+    const info = await this.getStreamInfo();
+    return info?.stream?.streamKey || null;
+  }
+
+  /**
    * Получить информацию о канале
    */
   async getChannelInfo() {

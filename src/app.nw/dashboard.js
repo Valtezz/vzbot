@@ -248,13 +248,6 @@
           renderUsers();
           break;
 
-        case 'vkplay':
-          // Инициализация полей VK Play Live
-          if (document.getElementById('vkplay-stream-key')) {
-            document.getElementById('vkplay-stream-key').value = cfg.VKPLAY_STREAM_KEY || '';
-          }
-          break;
-
         case 'commands':
           // Обновляем команды
           renderSoundCommands(cfg.SOUND_COMMANDS || {});
@@ -1002,10 +995,6 @@
     var modEl = document.getElementById('mod-sound-price-input');
     if (vipEl) vipEl.value = data.config.VIP_SOUND_PRICE != null ? data.config.VIP_SOUND_PRICE : 20;
     if (modEl) modEl.value = data.config.MOD_SOUND_PRICE != null ? data.config.MOD_SOUND_PRICE : 15;
-    
-    // Инициализация полей VK Play Live
-    var vkStreamKey = document.getElementById('vkplay-stream-key');
-    if (vkStreamKey) vkStreamKey.value = data.config.VKPLAY_STREAM_KEY || '';
     
     updateOAuthStatus(data.config);
     
@@ -2146,23 +2135,6 @@
     }
   }
 
-  async function saveVkplayConfig() {
-    const updates = {
-      VKPLAY_STREAM_KEY: document.getElementById('vkplay-stream-key')?.value || ''
-    };
-    
-    try {
-      await fetch('/api/config', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(updates)
-      });
-      showToast('VK Play Live настройки сохранены', false);
-    } catch (e) {
-      showToast('Ошибка: ' + e.message, true);
-    }
-  }
-
   async function openVkplayAuth() {
     try {
       const res = await fetch('/api/vkplay/oauth');
@@ -2177,6 +2149,21 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url: data.authUrl })
       });
+      
+      // После авторизации ждём и обновляем статус
+      setTimeout(async () => {
+        try {
+          // Получаем streamKey через API
+          const keyRes = await fetch('/api/vkplay/stream-key');
+          const keyData = await keyRes.json();
+          if (keyData.ok) {
+            showToast('✅ VK Play Live подключён!', false);
+            updateVkplayStatus(true);
+          }
+        } catch (e) {
+          showToast('Авторизация выполнена. Перезапустите бота для подключения.', false);
+        }
+      }, 3000);
     } catch (e) {
       showToast('Ошибка: ' + e.message, true);
     }

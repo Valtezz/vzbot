@@ -312,20 +312,15 @@
         </div>
         <button class="btn" onclick="openVkplayAuth()" style="margin-top:10px; background: #6c5ce7;">🔗 Авторизовать через OAuth</button>
         <p class="text-muted" style="font-size:12px; margin-top:10px;">
-          VK Play Live использует WebSocket API. Введите ключ стрима и токен для подключения.
+          Ключ стрима и токен авторизации получаются автоматически через API
         </p>
       </div>
 
       <div class="card">
         <h3>⚙️ Настройки VK Play Live</h3>
-        <div class="field">
-          <label>Ключ стрима (Stream Key)</label>
-          <input type="text" id="vkplay-stream-key" placeholder="Ключ стрима" />
-        </div>
-        <p class="text-muted" style="font-size:12px; margin-top:8px;">
-          Токен авторизации получается автоматически через OAuth
+        <p class="text-muted" style="font-size:12px;">
+          Все параметры (stream key, access token) получаются автоматически после OAuth авторизации
         </p>
-        <button class="btn" onclick="saveVkplayConfig()" style="margin-top:10px;">💾 Сохранить настройки</button>
       </div>
     </div>
   </div>

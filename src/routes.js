@@ -1502,6 +1502,36 @@ export function startServer(cfg) {
     }
   });
 
+  // === Получить streamKey через API ===
+  app.get('/api/vkplay/stream-key', async (req, res) => {
+    try {
+      const api = new VkplayApi(CONFIG);
+      api.setCredentials(
+        VKPLAY_CLIENT_ID,
+        VKPLAY_CLIENT_SECRET,
+        CONFIG.VKPLAY_ACCESS_TOKEN,
+        CONFIG.VKPLAY_REFRESH_TOKEN,
+        CONFIG.VKPLAY_EXPIRES_AT
+      );
+      api.setChannelSlug(VKPLAY_CHANNEL_SLUG);
+      
+      const streamKey = await api.getStreamKey();
+      if (!streamKey) {
+        return res.status(404).json({ ok: false, error: 'Stream key не найден' });
+      }
+      
+      // Сохраняем streamKey
+      CONFIG.VKPLAY_STREAM_KEY = streamKey;
+      updateConfig({ VKPLAY_STREAM_KEY: streamKey });
+      
+      addLog('VK Play Live stream key получен', 'success');
+      res.json({ ok: true, streamKey });
+    } catch (e) {
+      addLog(`Ошибка получения stream key: ${e.message}`, 'error');
+      res.status(500).json({ ok: false, error: e.message });
+    }
+  });
+
   return new Promise((resolve) => {
     app.listen(CONFIG.WEB_PORT, () => {
       addLog(`Веб-сервер запущен: http://localhost:${CONFIG.WEB_PORT}/admin`, 'success');
