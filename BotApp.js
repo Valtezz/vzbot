@@ -88,18 +88,16 @@ async function main() {
   
   try {
     const nwPath = path.join(process.cwd(), 'nwjs-sdk-v0.121.0-win-x64', 'nw.exe');
+    const appNwDir = path.join(process.cwd(), 'src', 'app.nw');
     
     if (fs.existsSync(nwPath)) {
-      const nwTempDir = path.join(process.cwd(), 'src', 'nw-temp');
-      if (!fs.existsSync(nwTempDir)) {
-        fs.mkdirSync(nwTempDir, { recursive: true });
-      }
-      
+      // package.json и иконка уже в src/app.nw — ничего не создаём отдельно
       const packageJson = {
         name: 'ytbot-admin',
         main: adminUrl,
         window: {
           title: 'YtBot Admin',
+          icon: 'icon.png',
           width: 1000,
           height: 900,
           show_in_taskbar: true,
@@ -112,13 +110,13 @@ async function main() {
       };
       
       fs.writeFileSync(
-        path.join(nwTempDir, 'package.json'),
+        path.join(appNwDir, 'package.json'),
         JSON.stringify(packageJson, null, 2)
       );
       
       // Создаём .vbs файл для запуска NW.js через WScript.Shell
-      const vbsPath = path.join(nwTempDir, 'start-nw.vbs');
-      const vbsContent = 'Set objShell = CreateObject("WScript.Shell")\r\nobjShell.Run "' + nwPath.replace(/"/g, '\\"') + ' ' + nwTempDir.replace(/"/g, '\\"') + '", 1, False';
+      const vbsPath = path.join(appNwDir, 'start-nw.vbs');
+      const vbsContent = 'Set objShell = CreateObject("WScript.Shell")\r\nobjShell.Run "' + nwPath.replace(/"/g, '\\"') + ' ' + appNwDir.replace(/"/g, '\\"') + '", 1, False';
       fs.writeFileSync(vbsPath, vbsContent);
       
       const child = spawn('wscript', [vbsPath], {

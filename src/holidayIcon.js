@@ -11,8 +11,8 @@ const ICONS_DIR_PNG = path.join(__dirname, 'icons');
 const ICONS_DIR_ICO = path.join(__dirname, 'app.nw', 'icons');
 // Иконка для дашборда (favicon + header)
 const ICON_DEST_APP = path.join(__dirname, 'app.nw', 'icon.ico');
-// Иконка для NW.js окна (PNG)
-const ICON_DEST_NW = path.join(__dirname, 'nw-temp', 'icon.png');
+// Иконка для NW.js окна (PNG) — та же папка app.nw
+const ICON_DEST_NW = path.join(__dirname, 'app.nw', 'icon.png');
 
 /**
  * Определить праздничную иконку по дате
@@ -66,7 +66,7 @@ export function getHolidayIcon(date = new Date()) {
 
 /**
  * Копировать праздничную иконку:
- * - PNG в src/nw-temp/icon.png (для NW.js окна)
+ * - PNG в src/app.nw/icon.png (для NW.js окна)
  * - ICO в src/app.nw/icon.ico (для favicon и header дашборда)
  * @param {Date} date - Дата (по умолчанию текущая)
  * @returns {{ icon: string, label: string }}
@@ -77,10 +77,6 @@ export function setupHolidayIcon(date = new Date()) {
   // Копируем PNG иконку для NW.js окна
   const iconSrcPng = path.join(ICONS_DIR_PNG, holiday.icon + '.png');
   if (fs.existsSync(iconSrcPng)) {
-    const nwTempDir = path.dirname(ICON_DEST_NW);
-    if (!fs.existsSync(nwTempDir)) {
-      fs.mkdirSync(nwTempDir, { recursive: true });
-    }
     fs.copyFileSync(iconSrcPng, ICON_DEST_NW);
     console.log(`🎨 Праздничная иконка: ${holiday.label} → icon.png (NW.js)`);
   } else {
