@@ -2,15 +2,32 @@
   // ГЛОБАЛЬНЫЙ ОБРАБОТЧИК ОШИБОК
   // ==========================================
 
-  console.log('=== DASHBOARD.JS v20 LOADED ===');
+  console.log('=== DASHBOARD.JS v23 LOADED ===');
   console.log('[DASHBOARD] Loaded from:', window.location.href);
   console.log('[DASHBOARD] Base href:', document.baseURI);
   console.log('[DASHBOARD] Document readyState:', document.readyState);
   
-  // NW.js API доступен через глобальный объект nw (mixed-context режим)
-  const nwWin = nw && nw.Window ? nw.Window : null;
-  console.log('[DASHBOARD] nw available:', typeof nw !== 'undefined');
-  console.log('[DASHBOARD] nw.Window available:', !!nwWin);
+  // NW.js API: пробуем window.nw, затем require('nw.gui')
+  let nwWin = null;
+  if (typeof window.nw !== 'undefined' && window.nw.Window) {
+    nwWin = window.nw.Window;
+    console.log('[DASHBOARD] Using window.nw.Window');
+  } else if (typeof require === 'function') {
+    try {
+      const gui = require('nw.gui');
+      if (gui.Window) {
+        nwWin = gui.Window;
+        console.log('[DASHBOARD] Using require("nw.gui").Window');
+      } else {
+        console.error('[DASHBOARD] require("nw.gui") returned, but no Window property');
+      }
+    } catch(e) {
+      console.error('[DASHBOARD] require("nw.gui") error:', e.message);
+    }
+  } else {
+    console.error('[DASHBOARD] require is not available — running in browser, not NW.js');
+  }
+  console.log('[DASHBOARD] nwWin:', nwWin ? 'OK' : 'NULL');
   
   // Глобальная функция addLog — отправляет лог на сервер для отображения в UI
   window.addLog = function(text, type = 'info') {
@@ -83,11 +100,11 @@
   window.nwMinimize = function() {
     console.log('[nwMinimize] Кнопка сворачивания нажата');
     try {
-      if (typeof nw !== 'undefined' && nw.Window) {
-        nw.Window.get().minimize();
-        console.log('[nwMinimize] Окно свернуто через nw.Window.get().minimize()');
+      if (nwWin) {
+        nwWin.get().minimize();
+        console.log('[nwMinimize] Окно свернуто через nwWin.get().minimize()');
       } else {
-        console.error('[nwMinimize] nw.Window недоступен');
+        console.error('[nwMinimize] nwWin недоступен');
       }
     } catch(e) {
       console.error('[nwMinimize] error:', e);
@@ -103,11 +120,11 @@
     
     // Затем закрываем окно NW.js (force=true чтобы игнорировать событие close)
     try {
-      if (typeof nw !== 'undefined' && nw.Window) {
-        nw.Window.get().close(true);
-        console.log('[nwClose] Окно закрыто через nw.Window.get().close(true)');
+      if (nwWin) {
+        nwWin.get().close(true);
+        console.log('[nwClose] Окно закрыто через nwWin.get().close(true)');
       } else {
-        console.error('[nwClose] nw.Window недоступен');
+        console.error('[nwClose] nwWin недоступен');
       }
     } catch(e) {
       console.error('[nwClose] error:', e);
@@ -116,7 +133,7 @@
 
   /** Инициализация кнопок окна */
   function initWindowControls() {
-    console.log('[initWindowControls] nwWin:', nwWin ? 'OK' : 'NULL');
+    console.log('[initWindowControls] window.nw:', typeof window.nw, 'nwWin:', nwWin ? 'OK' : 'NULL');
     if (!nwWin) {
       console.warn('[initWindowControls] NW.js Window API недоступен — кнопки не будут привязаны');
       return;

@@ -1,0 +1,19 @@
+{
+  "name": "ytbot-admin",
+  "main": "http://localhost:3456/admin",
+  "nodejs": true,
+  "node-remote": "<all>",
+  "window": {
+    "title": "YtBot Admin",
+    "icon": "icon.png",
+    "width": 1000,
+    "height": 900,
+    "show_in_taskbar": true,
+    "frame": false,
+    "kiosk": false,
+    "resizable": false,
+    "fullscreenable": false,
+    "minimizable": true,
+    "maximizable": false
+  }
+}
