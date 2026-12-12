@@ -178,6 +178,8 @@ body {
   font-size: 10px; 
   background: #262b3a; 
   white-space: nowrap;
+  -webkit-app-region: no-drag;
+  cursor: pointer;
 }
 .ok { background: #194d33; color: #6ef2a8; }
 
@@ -269,7 +271,7 @@ button:hover { opacity: .85; }
 button.primary { background: #4f6ef7; color: #fff; }
 button.sec { background: #2a3042; color: #ccc; }
 button.danger { background: #d94343; color: #fff; }
-button.success { background: #2a7a4f; color: #fff; }
+button.success { background: #2a7a4f; color: #fff; -webkit-app-region: no-drag; cursor: pointer; }
 button.sm { padding: 3px 7px; font-size: 10px; }
 
 /* Tables */
