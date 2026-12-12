@@ -1,18 +1,9 @@
 import { addLog } from './utils.js';
-import { createHash } from 'node:crypto';
 
 const BASE_URL = 'https://apidev.live.vkvideo.ru/';
 
 /**
- * Базовые credentials для OAuth (base64(client_id:secret))
- */
-function getBasicAuth(clientId, clientSecret) {
-  const credentials = `${clientId}:${clientSecret}`;
-  return 'Basic ' + Buffer.from(credentials).toString('base64');
-}
-
-/**
- * Управление OAuth-токенами VK Play Live
+ * Управление OAuth-токенами VK Video Live
  */
 export class VkplayApi {
   constructor(config) {
@@ -23,7 +14,7 @@ export class VkplayApi {
     this.clientId = null;
     this.clientSecret = null;
     this.channelSlug = null;
-    this.refreshTimer = null;
+    this.refreshPromise = null;
   }
 
   setCredentials(clientId, clientSecret, accessToken, refreshToken, expiresAt) {
@@ -48,8 +39,8 @@ export class VkplayApi {
 
     // Проверяем, истёк ли токен (за 5 минут до истечения)
     if (this.expiresAt && Date.now() >= (this.expiresAt * 1000 - 5 * 60 * 1000)) {
-      addLog('Обновление access_token VK Play Live...', 'info');
-      await this.refreshToken();
+      addLog('Обновление access_token VK Video Live...', 'info');
+      await this.refreshAccessToken();
     }
 
     return `Bearer ${this.accessToken}`;
@@ -57,71 +48,67 @@ export class VkplayApi {
 
   /**
    * Обновить access_token через refresh_token
-   * Endpoint: https://api.live.vkvideo.ru/oauth/server/token
+   * Endpoint: POST /v1/token/refresh
    */
-  async refreshToken() {
+  async refreshAccessToken() {
+    if (this.refreshPromise) return this.refreshPromise;
     if (!this.refreshToken) {
       throw new Error('Нет refresh_token для обновления');
     }
 
-    try {
-      const authHeader = getBasicAuth(this.clientId, this.clientSecret);
-      
-      const response = await fetch('https://api.live.vkvideo.ru/oauth/server/token', {
-        method: 'POST',
-        headers: {
-          'Authorization': authHeader,
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-        body: new URLSearchParams({
-          grant_type: 'refresh_token',
-          refresh_token: this.refreshToken,
-          redirect_uri: this.config.VKPLAY_REDIRECT_URI || 'http://localhost:3456/api/vkplay/callback',
-        }),
-      });
+    this.refreshPromise = (async () => {
+      try {
+        const response = await fetch(`${BASE_URL}v1/token/refresh`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            client_id: this.clientId,
+            client_secret: this.clientSecret,
+            refresh_token: this.refreshToken,
+            grant_type: 'refresh_token',
+          }),
+        });
 
-      if (!response.ok) {
-        const text = await response.text();
-        throw new Error(`Refresh token failed: ${response.status} ${text}`);
+        if (!response.ok) {
+          const text = await response.text();
+          throw new Error(`Token refresh failed: ${response.status} ${text}`);
+        }
+
+        const data = await response.json();
+        this.accessToken = data.access_token;
+        if (data.refresh_token) this.refreshToken = data.refresh_token;
+        if (data.expires_in) {
+          this.expiresAt = Math.floor(Date.now() / 1000) + data.expires_in;
+        }
+
+        addLog('access_token VK Video Live обновлён', 'success');
+        return data;
+      } finally {
+        this.refreshPromise = null;
       }
+    })();
 
-      const data = await response.json();
-      this.accessToken = data.access_token;
-      this.refreshToken = data.refresh_token;
-      this.expiresAt = data.expires_in ? Math.floor(Date.now() / 1000) + data.expires_in : null;
-
-      addLog('access_token VK Play Live обновлён', 'success');
-      return data;
-    } catch (e) {
-      addLog(`Ошибка обновления токена: ${e.message}`, 'error');
-      throw e;
-    }
+    return this.refreshPromise;
   }
 
   /**
-   * Обмен OAuth code на tokens (после редиректа с callback)
-   * Endpoint: https://api.live.vkvideo.ru/oauth/server/token
-   * Authorization: Basic base64(client_id:secret)
+   * Обмен OAuth code на tokens
+   * Endpoint: POST /oauth/server/token
    */
   static async exchangeCode(clientId, clientSecret, code, redirectUri) {
-    const authHeader = getBasicAuth(clientId, clientSecret);
-    
-    const body = new URLSearchParams({
-      grant_type: 'authorization_code',
-      code: code,
-      redirect_uri: redirectUri,
-    });
-    
-    console.log('Request body:', body.toString());
-    console.log('Auth header:', authHeader.substring(0, 50) + '...');
+    const credentials = Buffer.from(`${clientId}:${clientSecret}`).toString('base64');
     
     const response = await fetch('https://api.live.vkvideo.ru/oauth/server/token', {
       method: 'POST',
       headers: {
-        'Authorization': authHeader,
+        'Authorization': `Basic ${credentials}`,
         'Content-Type': 'application/x-www-form-urlencoded',
       },
-      body: body,
+      body: new URLSearchParams({
+        grant_type: 'authorization_code',
+        code: code,
+        redirect_uri: redirectUri,
+      }),
     });
 
     if (!response.ok) {
@@ -135,47 +122,33 @@ export class VkplayApi {
   /**
    * Выполнить REST-запрос к API
    */
-  async request(path, options = {}) {
-    const authHeader = await this.getAuthHeader();
-    const url = `${BASE_URL}${path}`;
+  async request(endpoint, options = {}) {
+    const url = `${BASE_URL}${endpoint}`;
+    
+    const makeFetch = () =>
+      fetch(url, {
+        ...options,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${this.accessToken}`,
+          ...options.headers,
+        },
+      });
 
-    const defaultOptions = {
-      headers: {
-        'Authorization': authHeader,
-        'Content-Type': 'application/json',
-      },
-      ...options,
-    };
+    let response = await makeFetch();
 
-    if (defaultOptions.body && typeof defaultOptions.body === 'object') {
-      defaultOptions.body = JSON.stringify(defaultOptions.body);
-    }
-
-    const response = await fetch(url, defaultOptions);
-
-    // При 401 — пробуем обновить токен и повторить
+    // При 401 — обновляем токен и повторяем
     if (response.status === 401 && this.refreshToken) {
-      try {
-        await this.refreshToken();
-        defaultOptions.headers['Authorization'] = await this.getAuthHeader();
-        const retryResponse = await fetch(url, defaultOptions);
-        if (!retryResponse.ok) {
-          const text = await retryResponse.text();
-          throw new Error(`Request failed after token refresh: ${retryResponse.status} ${text}`);
-        }
-        return retryResponse.json();
-      } catch (e) {
-        addLog(`Ошибка после обновления токена: ${e.message}`, 'error');
-        throw e;
-      }
+      await this.refreshAccessToken();
+      response = await makeFetch();
     }
 
     if (!response.ok) {
-      const text = await response.text();
-      throw new Error(`Request failed: ${response.status} ${text}`);
+      const errBody = await response.text();
+      throw new Error(`VKLiveAPI [${response.status}] ${options.method || 'GET'} ${endpoint}: ${errBody}`);
     }
 
-    return response.json();
+    return response.status === 204 ? null : response.json();
   }
 
   /**
@@ -190,23 +163,23 @@ export class VkplayApi {
    * Получить информацию о канале
    */
   async getChannelInfo() {
-    return this.request(`channel/${this.channelSlug}`);
+    return this.request(`/v1/channel/${this.channelSlug}`);
   }
 
   /**
    * Получить информацию о текущем стриме
    */
   async getStreamInfo() {
-    return this.request(`stream/${this.channelSlug}`);
+    return this.request(`/v1/channel/${this.channelSlug}/stream`);
   }
 
   /**
    * Изменить название стрима
    */
   async setStreamTitle(newTitle) {
-    return this.request(`stream/${this.channelSlug}`, {
+    return this.request(`/v1/channel/${this.channelSlug}/stream`, {
       method: 'PATCH',
-      body: { title: newTitle },
+      body: JSON.stringify({ title: newTitle }),
     });
   }
 
@@ -214,33 +187,26 @@ export class VkplayApi {
    * Изменить категорию стрима
    */
   async setStreamCategory(categoryId) {
-    return this.request(`stream/${this.channelSlug}`, {
+    return this.request(`/v1/channel/${this.channelSlug}/stream`, {
       method: 'PATCH',
-      body: { category_id: categoryId },
+      body: JSON.stringify({ category_id: categoryId }),
     });
-  }
-
-  /**
-   * Поиск категории по названию
-   */
-  async searchCategory(query, limit = 10) {
-    return this.request(`category/search?query=${encodeURIComponent(query)}&limit=${limit}`);
   }
 
   /**
    * Получить список наград канала
    */
   async getRewards() {
-    return this.request(`rewards`);
+    return this.request(`/v1/channel/${this.channelSlug}/channel_points/rewards`);
   }
 
   /**
    * Обновить параметр награды (is_enabled, is_paused, cost)
    */
   async updateReward(rewardId, updates) {
-    return this.request(`channel_points/${this.channelSlug}/rewards/${rewardId}`, {
+    return this.request(`/v1/channel/${this.channelSlug}/channel_points/rewards/${rewardId}`, {
       method: 'PATCH',
-      body: updates,
+      body: JSON.stringify(updates),
     });
   }
 
@@ -248,15 +214,16 @@ export class VkplayApi {
    * Получить список ожидающих активаций наград
    */
   async getRewardRedemptions(status = 'pending') {
-    return this.request(`channel_points/${this.channelSlug}/redemptions?status=${status}`);
+    return this.request(`/v1/channel/${this.channelSlug}/channel_points/redemptions?status=${status}`);
   }
 
   /**
    * Подтвердить активацию награды
    */
   async confirmRedemption(redemptionId) {
-    return this.request(`channel_points/${this.channelSlug}/redemptions/${redemptionId}/confirm`, {
-      method: 'POST',
+    return this.request(`/v1/channel/${this.channelSlug}/channel_points/redemptions/${redemptionId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status: 'confirmed' }),
     });
   }
 
@@ -264,8 +231,9 @@ export class VkplayApi {
    * Отклонить активацию награды (с возвратом баллов)
    */
   async rejectRedemption(redemptionId) {
-    return this.request(`channel_points/${this.channelSlug}/redemptions/${redemptionId}/reject`, {
-      method: 'POST',
+    return this.request(`/v1/channel/${this.channelSlug}/channel_points/redemptions/${redemptionId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status: 'cancelled' }),
     });
   }
 

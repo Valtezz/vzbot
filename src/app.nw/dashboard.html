@@ -317,12 +317,11 @@
       </div>
 
       <div class="card">
-        <h3>ℹ️ О платформе</h3>
-        <p style="font-size:13px; line-height:1.6; color:#aaa;">
-          VK Play Live использует WebSocket API для чата и событий.<br>
-          Награды управляются через WebSocket-события (reward, redemptions).<br>
-          Команды в чате: <code style="color:#6c5ce7;">!название</code>, <code style="color:#6c5ce7;">!категория</code>, <code style="color:#6c5ce7;">!награды</code>, <code style="color:#6c5ce7;">!redemptions</code>
-        </p>
+        <h3>🏆 Награды канала</h3>
+        <button class="btn" onclick="loadVkplayRewards()" style="margin-bottom:10px;">🔄 Загрузить награды</button>
+        <div id="vkplay-rewards-list" style="max-height: 400px; overflow-y: auto;">
+          <p class="text-muted">Награды не загружены</p>
+        </div>
       </div>
     </div>
   </div>
