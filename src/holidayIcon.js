@@ -5,8 +5,14 @@ import { fileURLToPath } from 'url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const ICONS_DIR = path.join(__dirname, 'app.nw', 'icons');
-const ICON_DEST = path.join(__dirname, 'app.nw', 'icon.ico');
+// PNG иконки в src/icons/ (используются для NW.js окна)
+const ICONS_DIR_PNG = path.join(__dirname, 'icons');
+// ICO иконки в src/app.nw/icons/ (используются для favicon и header дашборда)
+const ICONS_DIR_ICO = path.join(__dirname, 'app.nw', 'icons');
+// Иконка для дашборда (favicon + header)
+const ICON_DEST_APP = path.join(__dirname, 'app.nw', 'icon.ico');
+// Иконка для NW.js окна (PNG)
+const ICON_DEST_NW = path.join(__dirname, 'nw-temp', 'icon.png');
 
 /**
  * Определить праздничную иконку по дате
@@ -18,14 +24,14 @@ export function getHolidayIcon(date = new Date()) {
   const today = new Date(date.getFullYear(), date.getMonth(), date.getDate());
   
   const holidays = [
-    { month: 1,  day: 1,   icon: 'new_year_ico.ico',       label: '🎄 Новый год' },
-    { month: 1,  day: 7,   icon: 'christmas_ico.ico',      label: '🎄 Рождество' },
-    { month: 2,  day: 23,  icon: 'red_ico.ico',            label: '🎖️ День защитника Отечества' },
-    { month: 3,  day: 8,   icon: '8march_ico.ico',         label: '🌸 8 Марта' },
-    { month: 5,  day: 1,   icon: '1may_ico.ico',           label: '🌷 Праздник Весны и Труда' },
-    { month: 5,  day: 9,   icon: '9may_ico.ico',           label: '🎖️ День Победы' },
-    { month: 6,  day: 12,  icon: 'russia_ico.ico',         label: '🇷🇺 День России' },
-    { month: 11, day: 4,   icon: 'unite_ico.ico',          label: '🤝 День народного единства' },
+    { month: 1,  day: 1,   icon: 'new_year_ico',         label: '🎄 Новый год' },
+    { month: 1,  day: 7,   icon: 'christmas_ico',        label: '🎄 Рождество' },
+    { month: 2,  day: 23,  icon: 'red_ico',              label: '🎖️ День защитника Отечества' },
+    { month: 3,  day: 8,   icon: '8march_ico',           label: '🌸 8 Марта' },
+    { month: 5,  day: 1,   icon: '1may_ico',             label: '🌷 Праздник Весны и Труда' },
+    { month: 5,  day: 9,   icon: '9may_ico',             label: '🎖️ День Победы' },
+    { month: 6,  day: 12,  icon: 'russia_ico',           label: '🇷🇺 День России' },
+    { month: 11, day: 4,   icon: 'unite_ico',            label: '🤝 День народного единства' },
   ];
   
   for (const holiday of holidays) {
@@ -43,7 +49,7 @@ export function getHolidayIcon(date = new Date()) {
       return {
         name: holiday.label,
         icon: holiday.icon,
-        iconPath: path.join(ICONS_DIR, holiday.icon),
+        iconPath: holiday.icon,
         label: holiday.label,
         daysDiff: diffDays
       };
@@ -52,29 +58,44 @@ export function getHolidayIcon(date = new Date()) {
   
   return {
     name: 'default',
-    icon: 'default_ico.ico',
-    iconPath: path.join(ICONS_DIR, 'default_ico.ico'),
+    icon: 'default_ico',
+    iconPath: 'default_ico',
     label: '🤖 YtBot'
   };
 }
 
 /**
- * Копировать праздничную иконку в src/app.nw/icon.ico
+ * Копировать праздничную иконку:
+ * - PNG в src/nw-temp/icon.png (для NW.js окна)
+ * - ICO в src/app.nw/icon.ico (для favicon и header дашборда)
  * @param {Date} date - Дата (по умолчанию текущая)
  * @returns {{ icon: string, label: string }}
  */
 export function setupHolidayIcon(date = new Date()) {
   const holiday = getHolidayIcon(date);
-  const iconSrc = path.join(ICONS_DIR, holiday.icon);
   
-  if (fs.existsSync(iconSrc)) {
-    fs.copyFileSync(iconSrc, ICON_DEST);
-    console.log(`🎨 Праздничная иконка: ${holiday.label} → icon.ico`);
-    return { icon: holiday.icon, label: holiday.label };
+  // Копируем PNG иконку для NW.js окна
+  const iconSrcPng = path.join(ICONS_DIR_PNG, holiday.icon + '.png');
+  if (fs.existsSync(iconSrcPng)) {
+    const nwTempDir = path.dirname(ICON_DEST_NW);
+    if (!fs.existsSync(nwTempDir)) {
+      fs.mkdirSync(nwTempDir, { recursive: true });
+    }
+    fs.copyFileSync(iconSrcPng, ICON_DEST_NW);
+    console.log(`🎨 Праздничная иконка: ${holiday.label} → icon.png (NW.js)`);
   } else {
-    console.warn(`⚠ Иконка не найдена: ${iconSrc}`);
-    return { icon: 'default', label: '🤖 YtBot' };
+    console.warn(`⚠ PNG иконка не найдена: ${iconSrcPng}`);
   }
+  
+  // Копируем ICO иконку для favicon и header дашборда
+  const iconSrcIco = path.join(ICONS_DIR_ICO, holiday.icon + '.ico');
+  if (fs.existsSync(iconSrcIco)) {
+    fs.copyFileSync(iconSrcIco, ICON_DEST_APP);
+  } else {
+    console.warn(`⚠ ICO иконка не найдена: ${iconSrcIco}`);
+  }
+  
+  return { icon: holiday.icon, label: holiday.label };
 }
 
 /**
