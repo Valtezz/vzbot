@@ -1350,7 +1350,8 @@ export function startServer(cfg) {
     vkplayOauthPending[state] = { createdAt: Date.now() };
     
     // Пользовательская авторизация через auth.live.vkvideo.ru
-    const authUrl = `https://auth.live.vkvideo.ru/app/oauth2/authorize?client_id=${VKPLAY_CLIENT_ID}&redirect_uri=${encodeURIComponent(VKPLAY_REDIRECT_URI)}&response_type=code&scope=channel_points,channel_roles&state=${state}&response_mode=form_post&display='popup'`;
+    // scope не указывается — права выбираются в настройках приложения в dev.live.vkvideo.ru
+    const authUrl = `https://auth.live.vkvideo.ru/app/oauth2/authorize?client_id=${VKPLAY_CLIENT_ID}&redirect_uri=${encodeURIComponent(VKPLAY_REDIRECT_URI)}&response_type=code&state=${state}&response_mode=form_post`;
     
     res.json({ ok: true, authUrl, state });
   });
