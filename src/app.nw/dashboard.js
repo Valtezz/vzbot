@@ -82,13 +82,13 @@
 
   /** Закрыть окно NW.js и остановить сервер */
   function nwClose() {
-    // Сначала останавливаем сервер
-    fetch('/api/shutdown', { method: 'POST' }).catch(() => {});
-    
-    // Затем закрываем окно NW.js
+    // Сначала закрываем окно NW.js
     if (nwGui) {
       nwGui.Window.get().close(true);
     }
+    
+    // Затем останавливаем сервер
+    fetch('/api/shutdown', { method: 'POST' }).catch(() => {});
   }
 
   /** Инициализация кнопок окна */
@@ -134,8 +134,8 @@
       closeBtn.addEventListener('mouseleave', () => {
         closeBtn.style.background = 'rgba(255, 50, 50, 0.15)';
       });
-      const closeIcon = closeBtn.querySelector('svg path');
-      if (closeIcon) closeIcon.setAttribute('stroke', '#ff4444');
+      const closeIcon = closeBtn.querySelectorAll('svg line');
+      closeIcon.forEach(line => line.setAttribute('stroke', '#ff4444'));
     }
   }
 
