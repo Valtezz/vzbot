@@ -5,11 +5,13 @@
   console.log('[DASHBOARD] Loaded from:', window.location.href);
   console.log('[DASHBOARD] Base href:', document.baseURI);
   console.log('[DASHBOARD] Document readyState:', document.readyState);
+  console.log('[DASHBOARD] Global nw available:', typeof nw !== 'undefined');
+  console.log('[DASHBOARD] Global nw.Window available:', typeof nw !== 'undefined' && !!nw.Window);
+  console.log('[DASHBOARD] Global nw.App available:', typeof nw !== 'undefined' && !!nw.App);
   
   // NW.js API доступен через глобальный объект nw (mixed-context режим)
-  const nwGui = typeof nw !== 'undefined' && nw.require ? nw.require('nw.gui') : null;
+  const nwGui = typeof nw !== 'undefined' ? nw : null;
   console.log('[DASHBOARD] NW.js GUI available:', !!nwGui);
-  console.log('[DASHBOARD] Global nw available:', typeof nw !== 'undefined');
   
   // Глобальная функция addLog — отправляет лог на сервер для отображения в UI
   window.addLog = function(text, type = 'info') {
@@ -51,14 +53,19 @@
 
   /** Установить иконку окна NW.js (для панели задач) */
   function setupNwIcon() {
-    if (!nwGui) return;
+    if (typeof nw === 'undefined' || !nw.Window) return;
     
-    const win = nwGui.Window.get();
-    const fs = nwGui.require('fs');
-    const path = nwGui.require('path');
+    const win = nw.Window.get();
+    const fs = typeof nw.require !== 'undefined' ? nw.require('fs') : null;
+    const path = typeof nw.require !== 'undefined' ? nw.require('path') : null;
+    
+    if (!fs || !path) {
+      console.warn('[setupNwIcon] fs или path недоступны');
+      return;
+    }
     
     // В NW.js используем nw.App.packed для пути к файлам
-    const appDir = nwGui.require('path').dirname(nwGui.App.packed || '.');
+    const appDir = path.dirname(nw.App.packed || '.');
     const possiblePaths = [
       path.join(appDir, 'src', 'app.nw', 'icon.ico'),
       path.join(appDir, 'icon.ico')
@@ -77,9 +84,12 @@
   function nwMinimize() {
     console.log('[nwMinimize] Кнопка сворачивания нажата');
     try {
-      const win = nwGui ? nwGui.Window.get() : nw.Window.get();
-      win.minimize();
-      console.log('[nwMinimize] Окно свернуто');
+      if (typeof nw !== 'undefined' && nw.Window) {
+        nw.Window.get().minimize();
+        console.log('[nwMinimize] Окно свернуто через nw.Window.get().minimize()');
+      } else {
+        console.error('[nwMinimize] nw.Window недоступен');
+      }
     } catch(e) {
       console.error('[nwMinimize] error:', e);
     }
@@ -94,12 +104,11 @@
     
     // Затем закрываем окно NW.js
     try {
-      if (nwGui) {
-        nwGui.Window.get().close(true);
-        console.log('[nwClose] Окно закрыто через nwGui.Window.get().close(true)');
-      } else if (nw) {
+      if (typeof nw !== 'undefined' && nw.Window) {
         nw.Window.get().close(true);
         console.log('[nwClose] Окно закрыто через nw.Window.get().close(true)');
+      } else {
+        console.error('[nwClose] nw.Window недоступен');
       }
     } catch(e) {
       console.error('[nwClose] error:', e);
@@ -108,9 +117,9 @@
 
   /** Инициализация кнопок окна */
   function initWindowControls() {
-    if (!nwGui) return;
+    if (typeof nw === 'undefined' || !nw.Window) return;
     
-    const win = nwGui.Window.get();
+    const win = nw.Window.get();
 
     // Устанавливаем название окна
     win.title = 'Vz_Bot - Панель управления';
@@ -1909,8 +1918,8 @@
 
   // Функция закрытия окна
   function closeWindow() {
-    if (nwGui) {
-      nwGui.Window.get().close(true);
+    if (typeof nw !== 'undefined' && nw.Window) {
+      nw.Window.get().close(true);
       return;
     }
     try { process.exit(0); } catch(e) {}
