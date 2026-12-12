@@ -2169,6 +2169,54 @@
     }
   }
 
+  async function loadVkplayRewards() {
+    const listEl = document.getElementById('vkplay-rewards-list');
+    listEl.innerHTML = '<p class="text-muted">Загрузка...</p>';
+    
+    try {
+      const res = await fetch('/api/vkplay/rewards');
+      const data = await res.json();
+      
+      if (!data.ok) {
+        listEl.innerHTML = `<p class="text-muted" style="color:#e74c3c;">Ошибка: ${data.error}</p>`;
+        return;
+      }
+      
+      const rewards = data.rewards?.rewards || [];
+      
+      if (!rewards.length) {
+        listEl.innerHTML = '<p class="text-muted">Награды не найдены</p>';
+        return;
+      }
+      
+      let html = '<div style="display:flex;flex-direction:column;gap:8px;">';
+      
+      for (const r of rewards) {
+        const enabled = r.is_enabled ? '✅' : '❌';
+        const paused = r.is_paused ? '⏸️' : '';
+        const status = enabled + paused;
+        
+        html += `
+          <div style="padding:10px;background:#1a1d26;border-radius:6px;border-left:3px solid ${r.is_enabled ? '#22c55e' : '#666'};">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+              <strong style="font-size:14px;">${r.title || 'Без названия'}</strong>
+              <span style="font-size:12px;color:#888;">${status}</span>
+            </div>
+            <div style="font-size:12px;color:#aaa;">
+              💰 ${r.cost} ${state.config.CURRENCY_NAME || 'коины'}
+              ${r.description ? `<br>📝 ${r.description}` : ''}
+            </div>
+          </div>
+        `;
+      }
+      
+      html += '</div>';
+      listEl.innerHTML = html;
+    } catch (e) {
+      listEl.innerHTML = `<p class="text-muted" style="color:#e74c3c;">Ошибка загрузки: ${e.message}</p>`;
+    }
+  }
+
   function updateVkplayStatus(hasToken) {
     const statusEl = document.getElementById('vkplay-status');
     if (!statusEl) return;

@@ -317,10 +317,11 @@
       </div>
 
       <div class="card">
-        <h3>⚙️ Настройки VK Play Live</h3>
-        <p class="text-muted" style="font-size:12px;">
-          Все параметры (stream key, access token) получаются автоматически после OAuth авторизации
-        </p>
+        <h3>🏆 Награды канала</h3>
+        <button class="btn" onclick="loadVkplayRewards()" style="margin-bottom:10px;">🔄 Загрузить награды</button>
+        <div id="vkplay-rewards-list" style="max-height: 400px; overflow-y: auto;">
+          <p class="text-muted">Награды не загружены</p>
+        </div>
       </div>
     </div>
   </div>
