@@ -231,7 +231,7 @@ export class VkplayApi {
    * Получить список наград канала
    */
   async getRewards() {
-    return this.request(`channel_points/${this.channelSlug}/rewards`);
+    return this.request(`rewards`);
   }
 
   /**
