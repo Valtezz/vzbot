@@ -95,7 +95,10 @@ async function main() {
       const packageJson = {
         name: 'ytbot-admin',
         main: adminUrl,
-        'node-remote': 'http://localhost:*',
+        'node-remote': [
+          'http://localhost/*',
+          'http://127.0.0*'
+        ],
         window: {
           title: 'YtBot Admin',
           icon: 'icon.png',

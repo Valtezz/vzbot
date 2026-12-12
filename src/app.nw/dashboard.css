@@ -140,6 +140,11 @@ body {
   -webkit-app-region: no-drag;
   cursor: pointer;
 }
+
+/* Запрет перехвата кликов дочерними элементами (SVG, span и т.д.) */
+.win-btn * {
+  pointer-events: none;
+}
 .win-btn.minimize,
 .win-min {
   background: rgba(255, 204, 0, 0.2);

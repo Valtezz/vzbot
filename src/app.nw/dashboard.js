@@ -156,8 +156,8 @@
     setupNwIcon();
 
     // Раскраска кнопок (CSS не работает на SVG в NW.js)
-    const minBtn = document.querySelector('.win-min');
-    const closeBtn = document.querySelector('.win-close');
+    const minBtn = document.querySelector('.win-min, .win-btn.minimize');
+    const closeBtn = document.querySelector('.win-close, .win-btn.close');
     if (minBtn) {
       minBtn.style.background = 'rgba(255, 204, 0, 0.15)';
       minBtn.addEventListener('mouseenter', () => {
