@@ -1335,22 +1335,19 @@ export function startServer(cfg) {
   });
 
   // === OAuth авторизация VK Play Live ===
-  const VKPLAY_CLIENT_ID = CONFIG.VKPLAY_CLIENT_ID || '';
-  const VKPLAY_CLIENT_SECRET = CONFIG.VKPLAY_CLIENT_SECRET || '';
-  const VKPLAY_REDIRECT_URI = CONFIG.VKPLAY_REDIRECT_URI || 'http://localhost:3456/api/vkplay/callback';
+  // Захардкоженные данные приложения
+  const VKPLAY_CLIENT_ID = 'lf9i56ckorhfkgh9';
+  const VKPLAY_CLIENT_SECRET = 'UiKNbsv7190mG97inUi35cWjbq2B27ae38Li7Ra4jZ76G0cgFPCt0BsJsbTVmT89';
+  const VKPLAY_REDIRECT_URI = 'http://localhost:3456/api/vkplay/callback';
+  const VKPLAY_CHANNEL_SLUG = CONFIG.VKPLAY_CHANNEL_SLUG || 'vallez';
   
   const vkplayOauthPending = {};
   
   app.get('/api/vkplay/oauth', (req, res) => {
-    if (!VKPLAY_CLIENT_ID || !VKPLAY_CLIENT_SECRET) {
-      return res.status(400).json({ ok: false, error: 'Не настроен VKPLAY_CLIENT_ID или VKPLAY_CLIENT_SECRET' });
-    }
-    
     const state = crypto.randomUUID();
     vkplayOauthPending[state] = { createdAt: Date.now() };
     
     // Пользовательская авторизация через auth.live.vkvideo.ru
-    // scope не указывается — права выбираются в настройках приложения в dev.live.vkvideo.ru
     const authUrl = `https://auth.live.vkvideo.ru/app/oauth2/authorize?client_id=${VKPLAY_CLIENT_ID}&redirect_uri=${encodeURIComponent(VKPLAY_REDIRECT_URI)}&response_type=code&state=${state}&response_mode=form_post`;
     
     res.json({ ok: true, authUrl, state });
@@ -1384,14 +1381,14 @@ export function startServer(cfg) {
       
       CONFIG.VKPLAY_ACCESS_TOKEN = tokens.access_token;
       CONFIG.VKPLAY_REFRESH_TOKEN = tokens.refresh_token;
-      CONFIG.VKPLAY_EXPIRES_AT = tokens.expires_at;
-      CONFIG.VKPLAY_CLIENT_ID = VKPLAY_CLIENT_ID;
+      CONFIG.VKPLAY_EXPIRES_AT = tokens.expires_in ? Math.floor(Date.now() / 1000) + tokens.expires_in : 0;
+      CONFIG.VKPLAY_CHANNEL_SLUG = VKPLAY_CHANNEL_SLUG;
       
       updateConfig({
         VKPLAY_ACCESS_TOKEN: tokens.access_token,
         VKPLAY_REFRESH_TOKEN: tokens.refresh_token,
-        VKPLAY_EXPIRES_AT: tokens.expires_at,
-        VKPLAY_CLIENT_ID: VKPLAY_CLIENT_ID,
+        VKPLAY_EXPIRES_AT: CONFIG.VKPLAY_EXPIRES_AT,
+        VKPLAY_CHANNEL_SLUG: VKPLAY_CHANNEL_SLUG,
       });
       
       addLog('VK Play Live OAuth токен получен', 'success');
@@ -1432,14 +1429,14 @@ export function startServer(cfg) {
       
       CONFIG.VKPLAY_ACCESS_TOKEN = tokens.access_token;
       CONFIG.VKPLAY_REFRESH_TOKEN = tokens.refresh_token;
-      CONFIG.VKPLAY_EXPIRES_AT = tokens.expires_at;
-      CONFIG.VKPLAY_CLIENT_ID = VKPLAY_CLIENT_ID;
+      CONFIG.VKPLAY_EXPIRES_AT = tokens.expires_in ? Math.floor(Date.now() / 1000) + tokens.expires_in : 0;
+      CONFIG.VKPLAY_CHANNEL_SLUG = VKPLAY_CHANNEL_SLUG;
       
       updateConfig({
         VKPLAY_ACCESS_TOKEN: tokens.access_token,
         VKPLAY_REFRESH_TOKEN: tokens.refresh_token,
-        VKPLAY_EXPIRES_AT: tokens.expires_at,
-        VKPLAY_CLIENT_ID: VKPLAY_CLIENT_ID,
+        VKPLAY_EXPIRES_AT: CONFIG.VKPLAY_EXPIRES_AT,
+        VKPLAY_CHANNEL_SLUG: VKPLAY_CHANNEL_SLUG,
       });
       
       addLog('VK Play Live OAuth токен получен', 'success');
@@ -1483,21 +1480,18 @@ export function startServer(cfg) {
     if (!code) return res.status(400).json({ ok: false, error: 'Нет code' });
     
     try {
-      const tokens = await VkplayApi.exchangeCode(
-        CONFIG.VKPLAY_CLIENT_ID,
-        CONFIG.VKPLAY_CLIENT_SECRET,
-        code,
-        CONFIG.VKPLAY_REDIRECT_URI || 'http://localhost:3456/api/vkplay/callback'
-      );
+      const tokens = await VkplayApi.exchangeCode(VKPLAY_CLIENT_ID, VKPLAY_CLIENT_SECRET, code, VKPLAY_REDIRECT_URI);
       
       CONFIG.VKPLAY_ACCESS_TOKEN = tokens.access_token;
       CONFIG.VKPLAY_REFRESH_TOKEN = tokens.refresh_token;
       CONFIG.VKPLAY_EXPIRES_AT = tokens.expires_in ? Math.floor(Date.now() / 1000) + tokens.expires_in : 0;
+      CONFIG.VKPLAY_CHANNEL_SLUG = VKPLAY_CHANNEL_SLUG;
       
       updateConfig({
         VKPLAY_ACCESS_TOKEN: tokens.access_token,
         VKPLAY_REFRESH_TOKEN: tokens.refresh_token,
         VKPLAY_EXPIRES_AT: CONFIG.VKPLAY_EXPIRES_AT,
+        VKPLAY_CHANNEL_SLUG: VKPLAY_CHANNEL_SLUG,
       });
       
       addLog('VK Play Live OAuth токен получен', 'success');

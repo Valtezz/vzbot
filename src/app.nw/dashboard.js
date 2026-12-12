@@ -256,18 +256,6 @@
           if (document.getElementById('vkplay-token')) {
             document.getElementById('vkplay-token').value = cfg.VKPLAY_TOKEN || '';
           }
-          if (document.getElementById('vkplay-client-id')) {
-            document.getElementById('vkplay-client-id').value = cfg.VKPLAY_CLIENT_ID || '';
-          }
-          if (document.getElementById('vkplay-client-secret')) {
-            document.getElementById('vkplay-client-secret').value = cfg.VKPLAY_CLIENT_SECRET || '';
-          }
-          if (document.getElementById('vkplay-redirect-uri')) {
-            document.getElementById('vkplay-redirect-uri').value = cfg.VKPLAY_REDIRECT_URI || '';
-          }
-          if (document.getElementById('vkplay-channel-slug')) {
-            document.getElementById('vkplay-channel-slug').value = cfg.VKPLAY_CHANNEL_SLUG || '';
-          }
           break;
 
         case 'commands':
@@ -1021,16 +1009,8 @@
     // Инициализация полей VK Play Live
     var vkStreamKey = document.getElementById('vkplay-stream-key');
     var vkToken = document.getElementById('vkplay-token');
-    var vkClientId = document.getElementById('vkplay-client-id');
-    var vkClientSecret = document.getElementById('vkplay-client-secret');
-    var vkRedirectUri = document.getElementById('vkplay-redirect-uri');
-    var vkChannelSlug = document.getElementById('vkplay-channel-slug');
     if (vkStreamKey) vkStreamKey.value = data.config.VKPLAY_STREAM_KEY || '';
     if (vkToken) vkToken.value = data.config.VKPLAY_TOKEN || '';
-    if (vkClientId) vkClientId.value = data.config.VKPLAY_CLIENT_ID || '';
-    if (vkClientSecret) vkClientSecret.value = data.config.VKPLAY_CLIENT_SECRET || '';
-    if (vkRedirectUri) vkRedirectUri.value = data.config.VKPLAY_REDIRECT_URI || '';
-    if (vkChannelSlug) vkChannelSlug.value = data.config.VKPLAY_CHANNEL_SLUG || '';
     
     updateOAuthStatus(data.config);
     
@@ -2174,11 +2154,7 @@
   async function saveVkplayConfig() {
     const updates = {
       VKPLAY_STREAM_KEY: document.getElementById('vkplay-stream-key')?.value || '',
-      VKPLAY_TOKEN: document.getElementById('vkplay-token')?.value || '',
-      VKPLAY_CLIENT_ID: document.getElementById('vkplay-client-id')?.value || '',
-      VKPLAY_CLIENT_SECRET: document.getElementById('vkplay-client-secret')?.value || '',
-      VKPLAY_REDIRECT_URI: document.getElementById('vkplay-redirect-uri')?.value || '',
-      VKPLAY_CHANNEL_SLUG: document.getElementById('vkplay-channel-slug')?.value || ''
+      VKPLAY_TOKEN: document.getElementById('vkplay-token')?.value || ''
     };
     
     try {
@@ -2187,27 +2163,7 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(updates)
       });
-      
-      // Сохраняем OAuth-настройки через отдельный endpoint
-      await fetch('/api/vkplay/save-config', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          VKPLAY_CLIENT_ID: updates.VKPLAY_CLIENT_ID,
-          VKPLAY_CLIENT_SECRET: updates.VKPLAY_CLIENT_SECRET,
-          VKPLAY_REDIRECT_URI: updates.VKPLAY_REDIRECT_URI,
-          VKPLAY_CHANNEL_SLUG: updates.VKPLAY_CHANNEL_SLUG
-        })
-      });
-      
       showToast('VK Play Live настройки сохранены', false);
-      
-      // Обновляем статус
-      const statusEl = document.getElementById('vkplay-status');
-      if (statusEl) {
-        statusEl.innerHTML = '✅ Настройки сохранены';
-        statusEl.style.color = '#22c55e';
-      }
     } catch (e) {
       showToast('Ошибка: ' + e.message, true);
     }
@@ -2227,36 +2183,6 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url: data.authUrl })
       });
-    } catch (e) {
-      showToast('Ошибка: ' + e.message, true);
-    }
-  }
-
-  async function exchangeVkplayCode() {
-    const code = document.getElementById('vkplay-auth-code')?.value?.trim();
-    if (!code) {
-      showToast('Вставьте код авторизации', true);
-      return;
-    }
-    
-    try {
-      const res = await fetch('/api/vkplay/exchange-code', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code })
-      });
-      const data = await res.json();
-      if (!data.ok) {
-        showToast('Ошибка: ' + data.error, true);
-        return;
-      }
-      showToast('✅ Токены получены!', false);
-      
-      // Очищаем поле кода
-      document.getElementById('vkplay-auth-code').value = '';
-      
-      // Обновляем статус
-      updateVkplayStatus(true);
     } catch (e) {
       showToast('Ошибка: ' + e.message, true);
     }

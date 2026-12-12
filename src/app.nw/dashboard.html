@@ -310,7 +310,8 @@
         <div id="vkplay-status">
           <p class="text-muted">Не подключён</p>
         </div>
-        <p class="text-muted" style="font-size:12px;">
+        <button class="btn" onclick="openVkplayAuth()" style="margin-top:10px; background: #6c5ce7;">🔗 Авторизовать через OAuth</button>
+        <p class="text-muted" style="font-size:12px; margin-top:10px;">
           VK Play Live использует WebSocket API. Введите ключ стрима и токен для подключения.
         </p>
       </div>
@@ -325,31 +326,7 @@
           <label>Токен авторизации</label>
           <input type="password" id="vkplay-token" placeholder="Токен" />
         </div>
-        <hr style="border-color: #333; margin: 15px 0;">
-        <h3>🔐 OAuth авторизация</h3>
-        <div class="field">
-          <label>Код авторизации (после авторизации в браузере)</label>
-          <input type="text" id="vkplay-auth-code" placeholder="Вставьте code из URL после авторизации" />
-        </div>
-        <button class="btn" onclick="exchangeVkplayCode()" style="margin-bottom:10px; background: #00b894;">🔄 Обменять код на токен</button>
-        <div class="field">
-          <label>Client ID (из кабинета разработчика)</label>
-          <input type="text" id="vkplay-client-id" placeholder="client_id" />
-        </div>
-        <div class="field">
-          <label>Client Secret</label>
-          <input type="password" id="vkplay-client-secret" placeholder="client_secret" />
-        </div>
-        <div class="field">
-          <label>Redirect URI</label>
-          <input type="text" id="vkplay-redirect-uri" placeholder="http://localhost:3456/api/vkplay/callback" />
-        </div>
-        <div class="field">
-          <label>Slug канала (blogUrl)</label>
-          <input type="text" id="vkplay-channel-slug" placeholder="slug-канала" />
-        </div>
-        <button class="btn" onclick="saveVkplayConfig()">💾 Сохранить настройки</button>
-        <button class="btn" onclick="openVkplayAuth()" style="margin-top:10px; background: #6c5ce7;">🔗 Авторизовать через OAuth</button>
+        <button class="btn" onclick="saveVkplayConfig()" style="margin-top:10px;">💾 Сохранить настройки</button>
       </div>
     </div>
   </div>
