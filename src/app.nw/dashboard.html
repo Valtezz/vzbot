@@ -218,34 +218,10 @@
     <div class="grid2">
       <div class="card">
         <h3>🔑 Авторизация</h3>
-        
-        <!-- Статус стримера -->
-        <div id="oauth-status">
-          <div class="oauth-item">
-            <span id="status-streamer" class="oauth-status">Не авторизован</span>
-            <button class="btn" onclick="startOAuth('streamer')" id="btn-oauth-streamer">🔐 Авторизовать стримера</button>
-            <button class="btn danger" onclick="revokeOAuth('streamer')" style="display:none;" id="btn-revoke-streamer">Отключить</button>
-            <div class="oauth-profile">
-              <img id="avatar-streamer" src="" alt="" style="display:none; width:32px; height:32px; border-radius:50%; margin-right:8px;" />
-              <span id="name-streamer" style="display:none;"></span>
-            </div>
-          </div>
-          
-          <div class="oauth-item" style="margin-top:12px;">
-            <span id="status-bot" class="oauth-status">Не авторизован</span>
-            <button class="btn" onclick="startOAuth('bot')" id="btn-oauth-bot">🔐 Авторизовать бота</button>
-            <button class="btn danger" onclick="revokeOAuth('bot')" style="display:none;" id="btn-revoke-bot">Отключить</button>
-            <div class="oauth-profile">
-              <img id="avatar-bot" src="" alt="" style="display:none; width:32px; height:32px; border-radius:50%; margin-right:8px;" />
-              <span id="name-bot" style="display:none;"></span>
-            </div>
-          </div>
-        </div>
-        
-        <div style="margin-top:12px;">
-          <button class="btn" onclick="startOAuth('chat')">🔐 Авторизовать чат</button>
-          <button class="btn" onclick="startOAuth('likes')">🔐 Авторизовать лайки</button>
-        </div>
+        <p style="font-size:13px; line-height:1.6; color:#aaa;">
+          Авторизация YouTube происходит автоматически при запуске трансляции.<br>
+          Для подключения введите Client ID, Client Secret и Redirect URI в настройки ниже.
+        </p>
       </div>
 
       <div class="card">

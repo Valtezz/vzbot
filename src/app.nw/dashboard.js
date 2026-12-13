@@ -234,7 +234,6 @@
             document.getElementById('mode-checkbox').checked = !cfg.TEST_MODE;
             document.getElementById('stream-video-id').value = cfg.MANUAL_VIDEO_ID || '';
             updateModeLabels(cfg.TEST_MODE);
-            updateOAuthStatus(cfg);
           }).catch(function() {});
           break;
 
@@ -295,7 +294,7 @@
   }
 
   // ==========================================
-  // OAUTH (YOUTUBE)
+  // РЕЖИМ (MODE TOGGLE)
   // ==========================================
 
   async   function updateOAuthStatus(cfg) {
@@ -995,8 +994,6 @@
     var modEl = document.getElementById('mod-sound-price-input');
     if (vipEl) vipEl.value = data.config.VIP_SOUND_PRICE != null ? data.config.VIP_SOUND_PRICE : 20;
     if (modEl) modEl.value = data.config.MOD_SOUND_PRICE != null ? data.config.MOD_SOUND_PRICE : 15;
-    
-    updateOAuthStatus(data.config);
     
     // Обновляем статус VK Play
     updateVkplayStatus(data.config);
