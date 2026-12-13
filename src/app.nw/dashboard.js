@@ -2078,7 +2078,7 @@
       const data = await res.json();
       
       if (!data.ok || !data.authUrl) {
-        showToast('Ошибка получения URL авторизации', true);
+        showToast('Ошибка: ' + (data.error || 'Не настроен Client ID или Client Secret'), true);
         return;
       }
 
