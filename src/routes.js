@@ -1367,7 +1367,10 @@ export function startServer(cfg) {
         return res.status(401).json({ ok: false, error: 'Не авторизован' });
       }
       
-      const response = await fetch('https://api.twitch.tv/helix/users', {
+      const login = CONFIG.TWITCH_CHANNEL || '';
+      const url = `https://api.twitch.tv/helix/users?login=${encodeURIComponent(login)}`;
+      
+      const response = await fetch(url, {
         headers: {
           'Authorization': `Bearer ${CONFIG.TWITCH_OAUTH}`,
           'Client-Id': CONFIG.TWITCH_CLIENT_ID,
@@ -1382,15 +1385,15 @@ export function startServer(cfg) {
       
       const userData = data.data[0];
       const avatarUrl = userData.profile_image_url || '';
-      const login = userData.login || '';
+      const channelLogin = userData.login || '';
       
       // Сохраняем логин если не установлен
-      if (login && CONFIG.TWITCH_CHANNEL !== login) {
-        CONFIG.TWITCH_CHANNEL = login;
-        updateConfig({ TWITCH_CHANNEL: login });
+      if (channelLogin && CONFIG.TWITCH_CHANNEL !== channelLogin) {
+        CONFIG.TWITCH_CHANNEL = channelLogin;
+        updateConfig({ TWITCH_CHANNEL: channelLogin });
       }
       
-      res.json({ ok: true, avatarUrl, login });
+      res.json({ ok: true, avatarUrl, login: channelLogin });
     } catch (err) {
       addLog(`Ошибка получения аватарки Twitch: ${err.message}`, 'error');
       res.status(500).json({ ok: false, error: err.message });
