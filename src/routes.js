@@ -1617,8 +1617,9 @@ export function startServer(cfg) {
         return res.status(404).json({ ok: false, error: 'Не удалось получить информацию о канале' });
       }
       
-      const avatarUrl = channelInfo.avatar || '';
-      const slug = channelInfo.slug || channelInfo.blogUrl || VKPLAY_CHANNEL_SLUG;
+      // Пытаемся получить аватарку из channel или owner
+      const avatarUrl = channelInfo.channel?.avatar_url || channelInfo.owner?.avatar_url || '';
+      const slug = channelInfo.channel?.name || channelInfo.channel?.blogUrl || VKPLAY_CHANNEL_SLUG;
       
       // Сохраняем slug если не установлен
       if (slug && CONFIG.VKPLAY_CHANNEL_SLUG !== slug) {

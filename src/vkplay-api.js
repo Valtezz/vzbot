@@ -152,6 +152,36 @@ export class VkplayApi {
   }
 
   /**
+   * Выполнить запрос к полному URL (не к BASE_URL)
+   */
+  async requestFullUrl(fullUrl, options = {}) {
+    const makeFetch = () =>
+      fetch(fullUrl, {
+        ...options,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${this.accessToken}`,
+          ...options.headers,
+        },
+      });
+
+    let response = await makeFetch();
+
+    // При 401 — обновляем токен и повторяем
+    if (response.status === 401 && this.refreshToken) {
+      await this.refreshAccessToken();
+      response = await makeFetch();
+    }
+
+    if (!response.ok) {
+      const errBody = await response.text();
+      throw new Error(`VKLiveAPI [${response.status}] ${options.method || 'GET'} ${fullUrl}: ${errBody}`);
+    }
+
+    return response.status === 204 ? null : response.json();
+  }
+
+  /**
    * Получить streamKey для WebSocket подключения
    */
   async getStreamKey() {
@@ -161,9 +191,10 @@ export class VkplayApi {
 
   /**
    * Получить информацию о канале
+   * URL: GET https://vkvideo.ru/{channel_slug}
    */
   async getChannelInfo() {
-    return this.request(`/v1/channel/${this.channelSlug}`);
+    return this.requestFullUrl(`https://vkvideo.ru/${this.channelSlug}`);
   }
 
   /**

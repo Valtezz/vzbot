@@ -2296,7 +2296,7 @@
       // Показываем кнопку отключения
       if (btnRevoke) btnRevoke.style.display = '';
       
-      // Показываем название канала если известно
+      // Показываем slug канала если известен
       if (cfg.VKPLAY_CHANNEL_SLUG) {
         if (nameEl) {
           nameEl.textContent = cfg.VKPLAY_CHANNEL_SLUG;
