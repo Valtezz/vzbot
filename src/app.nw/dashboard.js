@@ -1212,9 +1212,11 @@
       allUsers = users || {};
       renderUsers();
     });
-    es.addEventListener('chatMessage', (e) => {
+    es.addEventListener('chatMsg', (e) => {
+      console.log('[chatMsg] Received SSE event:', e.data);
       var msg = JSON.parse(e.data);
       if (msg && msg.author && msg.text) {
+        console.log('[chatMsg] Adding message:', msg.author, msg.text);
         addLiveChatMessage(msg.author, msg.text, msg.isOwner, msg.isMod, msg.platform);
         // Обновляем данные пользователя
         fetch('/api/users').then(function(r) {
