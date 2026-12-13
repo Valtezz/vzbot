@@ -127,6 +127,22 @@
       </div>
 
       <div class="card">
+        <h3>📺 Мультиканал</h3>
+        <div class="field">
+          <label>
+            <input type="checkbox" id="multi-channel-enabled" onchange="saveMultiChannelSettings()" />
+            Включить мультиканал
+          </label>
+          <small class="text-muted">Позволяет боту работать с несколькими YouTube/Twitch/VK Play каналами одновременно</small>
+        </div>
+        <div id="channels-list" style="margin-top:15px;">
+          <!-- Каналы будут добавляться сюда -->
+        </div>
+        <button class="btn" onclick="addChannel()" style="margin-top:10px;">➕ Добавить канал</button>
+        <button class="btn" onclick="saveMultiChannelSettings()" style="margin-top:10px;">💾 Сохранить каналы</button>
+      </div>
+
+      <div class="card">
         <h3>🏆 Лайки</h3>
         <div class="field">
           <label>Монет за сообщение</label>

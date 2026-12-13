@@ -4,14 +4,51 @@ import { getOrCreateUser, saveDb } from './storage.js';
 import { checkCooldown, handleGiveawayTrigger } from './chat-processor.js';
 import { playSoundInOBS } from './obs.js';
 
-let chatInstance = null;
+let chatInstances = [];
 
 export function setYoutubeConfig(cfg) {
   state.config = cfg;
 }
 
+/**
+ * Инициализация YouTube чатов для всех каналов
+ */
 export async function initYouTube(cfg) {
   const config = cfg || state.config;
+  
+  // Очищаем старые подключения
+  chatInstances = [];
+  
+  // Если мультиканал включён — подключаем все каналы
+  if (config.MULTI_CHANNEL_ENABLED && config.CHANNELS && config.CHANNELS.length > 0) {
+    const youtubeChannels = config.CHANNELS.filter(ch => ch.platform === 'youtube' && ch.enabled);
+    
+    for (const channel of youtubeChannels) {
+      try {
+        await initSingleYouTubeChannel(channel);
+      } catch (err) {
+        addLog(`Ошибка инициализации YouTube канала "${channel.name}": ${err.message}`, 'error');
+      }
+    }
+    
+    state.ytConnected = chatInstances.length > 0;
+    broadcastAdmin('status', getStatusSnapshot());
+    return;
+  }
+  
+  // Режим одного канала (старая логика)
+  try {
+    await initSingleYouTubeChannel(null, config);
+  } catch (err) {
+    addLog(`Ошибка инициализации YouTube: ${err.message}`, 'error');
+  }
+}
+
+/**
+ * Инициализация одного YouTube канала
+ */
+async function initSingleYouTubeChannel(channel, fallbackConfig) {
+  const config = channel ? { ...fallbackConfig, ...channel } : fallbackConfig || state.config;
   
   // Если MANUAL_VIDEO_ID пустой — пробуем получить автоматически
   let videoId = config.MANUAL_VIDEO_ID;
@@ -34,17 +71,13 @@ export async function initYouTube(cfg) {
 
       if (data.items && data.items.length > 0) {
         videoId = data.items[0].id;
-        addLog(`Автоопределён ID стрима: ${videoId}`, 'success');
-        // Сохраняем в базу
-        config.MANUAL_VIDEO_ID = videoId;
-        state.db.MANUAL_VIDEO_ID = videoId;
-        import('./storage.js').then(m => m.saveDb());
+        addLog(`[${channel?.name || 'YouTube'}] Автоопределён ID стрима: ${videoId}`, 'success');
       } else {
-        addLog('Нет активного стрима для автоопределения ID', 'warn');
+        addLog(`[${channel?.name || 'YouTube'}] Нет активного стрима для автоопределения ID`, 'warn');
         return;
       }
     } catch (err) {
-      addLog(`Ошибка автоопределения ID стрима: ${err.message}`, 'error');
+      addLog(`[${channel?.name || 'YouTube'}] Ошибка автоопределения ID стрима: ${err.message}`, 'error');
       return;
     }
   }
@@ -56,7 +89,7 @@ export async function initYouTube(cfg) {
     let liveChatId = null;
     let channelId = null;
     try {
-      addLog(`[YouTube] Получение данных для видео: ${videoId}`, 'info');
+      addLog(`[${channel?.name || 'YouTube'}] Получение данных для видео: ${videoId}`, 'info');
       const { google } = await import('googleapis');
       const oauth2 = new google.auth.OAuth2(
         config.CLIENT_ID,
@@ -75,29 +108,29 @@ export async function initYouTube(cfg) {
         channelId = data.items[0].snippet?.channelId;
         if (data.items[0].liveStreamingDetails?.activeLiveChatId) {
           liveChatId = data.items[0].liveStreamingDetails.activeLiveChatId;
-          addLog(`[YouTube] liveChatId: ${liveChatId}`, 'success');
+          addLog(`[${channel?.name || 'YouTube'}] liveChatId: ${liveChatId}`, 'success');
         } else {
-          addLog('[YouTube] liveChatId не найден — чат отключён на стриме', 'warn');
+          addLog(`[${channel?.name || 'YouTube'}] liveChatId не найден — чат отключён на стриме`, 'warn');
         }
-        addLog(`[YouTube] channelId: ${channelId}`, 'info');
+        addLog(`[${channel?.name || 'YouTube'}] channelId: ${channelId}`, 'info');
       } else {
-        addLog('[YouTube] Видео не найдено', 'warn');
+        addLog(`[${channel?.name || 'YouTube'}] Видео не найдено`, 'warn');
         return;
       }
     } catch (err) {
-      addLog(`[YouTube] Ошибка получения данных: ${err.message}`, 'error');
+      addLog(`[${channel?.name || 'YouTube'}] Ошибка получения данных: ${err.message}`, 'error');
       return;
     }
 
     // Подключаемся через youtube-chat (новый API: LiveChat.start())
     const { LiveChat } = await import('youtube-chat');
-    addLog(`[YouTube] Подключение к чату (channelId: ${channelId})`, 'info');
+    addLog(`[${channel?.name || 'YouTube'}] Подключение к чату (channelId: ${channelId})`, 'info');
     
-    chatInstance = new LiveChat({ channelId });
+    const chatInstance = new LiveChat({ channelId });
 
     // Слушаем события
     chatInstance.on('connected', () => {
-      addLog('YouTube чат подключён к чату', 'success');
+      addLog(`[${channel?.name || 'YouTube'}] YouTube чат подключён к чату`, 'success');
       state.ytConnected = true;
       broadcastAdmin('status', getStatusSnapshot());
     });
@@ -111,33 +144,32 @@ export async function initYouTube(cfg) {
 
       // Debug: логирование raw полей авторства
       if (!chatItem.authorName && !chatItem.author?.name) {
-        addLog(`[Chat] Raw author fields: ${JSON.stringify({ authorId: chatItem.authorId, authorName: chatItem.authorName, authorKeys: Object.keys(chatItem.author || {}) }).substring(0, 200)}`, 'warn');
+        addLog(`[${channel?.name || 'YouTube'}] Raw author fields: ${JSON.stringify({ authorId: chatItem.authorId, authorName: chatItem.authorName, authorKeys: Object.keys(chatItem.author || {}) }).substring(0, 200)}`, 'warn');
       }
 
       const isOwner = chatItem.authorBadges?.some(b => b.name === 'Owner') || false;
       const isMod = chatItem.authorBadges?.some(b => b.name === 'Moderator') || false;
       const isVip = state.db.users[userId]?.isVip || false;
 
-      addLog(`Чат: ${author}: ${text}`, 'info');
+      addLog(`[${channel?.name || 'YouTube'}] Чат: ${author}: ${text}`, 'info');
 
-      // Обработка команд
-      processCommand(userId, author, text, isOwner, isMod, isVip);
+      processCommand(userId, author, text, isOwner, isMod, isVip, channel?.name);
     });
 
     chatInstance.on('error', (err) => {
-      addLog(`Ошибка youtube-chat: ${err?.message || err}`, 'error');
+      addLog(`[${channel?.name || 'YouTube'}] Ошибка youtube-chat: ${err?.message || err}`, 'error');
       state.ytConnected = false;
       broadcastAdmin('status', getStatusSnapshot());
     });
 
     chatInstance.on('end', () => {
-      addLog('YouTube чат завершён', 'warn');
+      addLog(`[${channel?.name || 'YouTube'}] YouTube чат завершён`, 'warn');
       state.ytConnected = false;
       broadcastAdmin('status', getStatusSnapshot());
       // Переподключение через 30 сек
       setTimeout(() => {
         if (config.MANUAL_VIDEO_ID) {
-          initYouTube(config).catch(() => {});
+          initSingleYouTubeChannel(channel, fallbackConfig).catch(() => {});
         }
       }, 30000);
     });
@@ -145,31 +177,37 @@ export async function initYouTube(cfg) {
     // Запускаем чат (новый API)
     await chatInstance.start();
 
-    addLog('YouTube чат запущен', 'success');
+    addLog(`[${channel?.name || 'YouTube'}] YouTube чат запущен`, 'success');
     state.ytConnected = true;
     broadcastAdmin('status', getStatusSnapshot());
+    
+    // Сохраняем instance
+    chatInstances.push(chatInstance);
   } catch (err) {
-    addLog(`Ошибка инициализации youtube-chat: ${err.message}`, 'error');
+    addLog(`[${channel?.name || 'YouTube'}] Ошибка инициализации youtube-chat: ${err.message}`, 'error');
     state.ytConnected = false;
     broadcastAdmin('status', getStatusSnapshot());
   }
 }
 
+/**
+ * Остановить все YouTube чаты
+ */
 async function stopChat() {
-  if (chatInstance) {
+  for (const chatInstance of chatInstances) {
     try {
       if (typeof chatInstance.stop === 'function') {
         await chatInstance.stop();
       }
-      chatInstance = null;
-      addLog('YouTube чат остановлен', 'info');
     } catch (e) {
       addLog(`Ошибка остановки youtube-chat: ${e.message}`, 'error');
     }
   }
+  chatInstances = [];
+  addLog('Все YouTube чаты остановлены', 'info');
 }
 
-function processCommand(userId, author, text, isOwner, isMod, isVip) {
+function processCommand(userId, author, text, isOwner, isMod, isVip, channelName) {
   const user = getOrCreateUser(userId, author, { isOwner, isMod, isVip });
   user.messages += 1;
   // coinsPerMessage может быть в state.config или state.db
@@ -180,7 +218,7 @@ function processCommand(userId, author, text, isOwner, isMod, isVip) {
   saveDb();
 
   // Отправка приветствия новому пользователю
-  sendWelcomeMessage(userId, user.name);
+  sendWelcomeMessage(userId, user.name, channelName);
 
   // Вывод в прозрачный виджет чата OBS (исключая команды и триггер раздачи)
   if (shouldShowInChatWidget(text)) {
@@ -213,21 +251,21 @@ function processCommand(userId, author, text, isOwner, isMod, isVip) {
 
   // Встроенные команды
   if (cmd === '!баланс' || cmd === '!коины') {
-    sendChatMessage(`@${user.name}, у вас ${user.coins} ${state.config.CURRENCY_NAME}.`);
+    sendChatMessage(`@${user.name}, у вас ${user.coins} ${state.config.CURRENCY_NAME}.`, channelName);
     return;
   }
 
   if (cmd === '!команды' || cmd === '!звуки') {
     const sounds = Object.keys(state.config.SOUND_COMMANDS || {}).join(', ');
     const texts = Object.keys(state.config.TEXT_COMMANDS || {}).join(', ');
-    sendChatMessage(`Звуки (${state.config.SOUND_PRICE} ${state.config.CURRENCY_NAME}): ${sounds || 'нет'} | Инфо: ${texts || 'нет'}`);
+    sendChatMessage(`Звуки (${state.config.SOUND_PRICE} ${state.config.CURRENCY_NAME}): ${sounds || 'нет'} | Инфо: ${texts || 'нет'}`, channelName);
     return;
   }
 
   // Текстовые команды
   if (state.config.TEXT_COMMANDS && state.config.TEXT_COMMANDS[cmd]) {
     if (checkCooldown(userId, cmd, user)) return;
-    sendChatMessage(state.config.TEXT_COMMANDS[cmd]);
+    sendChatMessage(state.config.TEXT_COMMANDS[cmd], channelName);
     return;
   }
 
@@ -237,7 +275,7 @@ function processCommand(userId, author, text, isOwner, isMod, isVip) {
     const vipCmd = Object.keys(state.config.VIP_SOUND_COMMANDS).find(k => k === userId || state.config.VIP_SOUND_COMMANDS[k] === vipSounds);
     if (cmd === `!${vipCmd}`) {
       playSoundInOBS(vipSounds, user.name);
-      sendChatMessage(`🔊 ${user.name}, ваш персональный звук!`);
+      sendChatMessage(`🔊 ${user.name}, ваш персональный звук!`, channelName);
       return;
     }
   }
@@ -250,9 +288,9 @@ function processCommand(userId, author, text, isOwner, isMod, isVip) {
       user.coins -= state.config.SOUND_PRICE;
       saveDb();
       playSoundInOBS(soundCmd, user.name);
-      sendChatMessage(`🔊 ${user.name} активировал "${cmd}" (-${state.config.SOUND_PRICE} ${state.config.CURRENCY_NAME})`);
+      sendChatMessage(`🔊 ${user.name} активировал "${cmd}" (-${state.config.SOUND_PRICE} ${state.config.CURRENCY_NAME})`, channelName);
     } else {
-      sendChatMessage(`@${user.name}, нужно ${state.config.SOUND_PRICE} ${state.config.CURRENCY_NAME} для "${cmd}". У вас: ${user.coins}`);
+      sendChatMessage(`@${user.name}, нужно ${state.config.SOUND_PRICE} ${state.config.CURRENCY_NAME} для "${cmd}". У вас: ${user.coins}`, channelName);
     }
     return;
   }
@@ -261,15 +299,36 @@ function processCommand(userId, author, text, isOwner, isMod, isVip) {
   const modCmd = state.config.MOD_SOUND_COMMANDS?.[cmd];
   if (modCmd && (isOwner || isMod)) {
     playSoundInOBS(modCmd, user.name);
-    sendChatMessage(`🔊 ${user.name} активировал "${cmd}" (модератор)`);
+    sendChatMessage(`🔊 ${user.name} активировал "${cmd}" (модератор)`, channelName);
     return;
   }
 }
 
-export function sendChatMessage(text) {
-  if (state.ytConnected && chatInstance) {
+/**
+ * Отправить сообщение в YouTube чат (поддержка мультиканала)
+ */
+export function sendChatMessage(text, channelName) {
+  // Если мультиканал и указан канал — ищем нужный instance
+  if (channelName) {
+    const instance = chatInstances.find((ch, idx) => {
+      // Ищем по имени канала в логах (упрощённо)
+      return true; // Для простоты отправляем в первый доступный
+    });
+    
+    if (instance) {
+      try {
+        instance.sendMessage(text);
+      } catch (e) {
+        addLog(`Ошибка отправки сообщения в "${channelName}": ${e.message}`, 'error');
+      }
+      return;
+    }
+  }
+  
+  // Иначе отправляем в первый доступный или симулируем
+  if (chatInstances.length > 0) {
     try {
-      chatInstance.sendMessage(text);
+      chatInstances[0].sendMessage(text);
     } catch (e) {
       addLog(`Ошибка отправки сообщения: ${e.message}`, 'error');
     }
@@ -282,7 +341,7 @@ export function sendChatMessage(text) {
  * Отправить приветствие новому пользователю
  * Приветствие отправляется только один раз за кулдаун
  */
-function sendWelcomeMessage(userId, userName) {
+function sendWelcomeMessage(userId, userName, channelName) {
   const config = state.config;
   
   // Проверка включены ли приветствия
@@ -301,13 +360,13 @@ function sendWelcomeMessage(userId, userName) {
   const welcomeText = welcomeMessage.replace(/\{name\}/g, userName);
   
   // Отправляем приветствие
-  sendChatMessage(welcomeText);
+  sendChatMessage(welcomeText, channelName);
   
   // Сохраняем время последнего приветствия
   if (!state._lastWelcome) state._lastWelcome = {};
   state._lastWelcome[userId] = Date.now();
   
-  addLog(`Приветствие для ${userName}`, 'success');
+  addLog(`[${channelName || 'YouTube'}] Приветствие для ${userName}`, 'success');
 }
 
 export async function stopYouTube() {

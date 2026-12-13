@@ -577,6 +577,199 @@
     showToast('Настройки приветствий сохранены');
   }
 
+  // ==========================================
+  // МУЛЬТИКАНАЛ
+  // ==========================================
+
+  let channelCounter = 0;
+
+  function initMultiChannel(cfg) {
+    const enabled = document.getElementById('multi-channel-enabled');
+    if (enabled) enabled.checked = cfg.MULTI_CHANNEL_ENABLED || false;
+    
+    renderChannels(cfg.CHANNELS || []);
+  }
+
+  function renderChannels(channels) {
+    const container = document.getElementById('channels-list');
+    if (!container) return;
+    
+    container.innerHTML = '';
+    
+    if (!channels || channels.length === 0) {
+      container.innerHTML = '<p class="text-muted" style="text-align:center;padding:10px;">Нет добавленных каналов</p>';
+      return;
+    }
+    
+    channels.forEach((channel, index) => {
+      const div = document.createElement('div');
+      div.className = 'channel-item';
+      div.style.cssText = 'background:#1e293b;padding:12px;border-radius:8px;margin-bottom:10px;border:1px solid #334155;';
+      
+      const platformIcons = { youtube: '🔴', twitch: '🟣', vkplay: '🟢' };
+      const platformIcon = platformIcons[channel.platform] || '📺';
+      
+      div.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span style="font-size:18px;">${platformIcon}</span>
+            <strong style="color:#f1f5f9;">${channel.name || 'Канал ' + (index + 1)}</strong>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <label style="display:flex;align-items:center;gap:4px;font-size:12px;color:#94a3b8;">
+              <input type="checkbox" class="channel-enabled" data-index="${index}" ${channel.enabled !== false ? 'checked' : ''} />
+              Вкл
+            </label>
+            <button class="btn danger" onclick="removeChannel(${index})" style="padding:4px 8px;font-size:12px;">🗑️</button>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <div>
+            <label style="font-size:11px;color:#64748b;">Название</label>
+            <input type="text" class="channel-name" data-index="${index}" value="${channel.name || ''}" placeholder="Мой канал" style="width:100%;margin-top:2px;" />
+          </div>
+          <div>
+            <label style="font-size:11px;color:#64748b;">Платформа</label>
+            <select class="channel-platform" data-index="${index}" style="width:100%;margin-top:2px;">
+              <option value="youtube" ${channel.platform === 'youtube' ? 'selected' : ''}>YouTube</option>
+              <option value="twitch" ${channel.platform === 'twitch' ? 'selected' : ''}>Twitch</option>
+              <option value="vkplay" ${channel.platform === 'vkplay' ? 'selected' : ''}>VK Play Live</option>
+            </select>
+          </div>
+        </div>
+        <div id="channel-fields-${index}" style="margin-top:10px;">
+          ${renderChannelFields(channel.platform, index, channel)}
+        </div>
+      `;
+      
+      container.appendChild(div);
+    });
+  }
+
+  function renderChannelFields(platform, index, channel) {
+    let fields = '';
+    
+    if (platform === 'youtube') {
+      fields = `
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <div>
+            <label style="font-size:11px;color:#64748b;">ID видео</label>
+            <input type="text" class="channel-field" data-index="${index}" data-field="MANUAL_VIDEO_ID" value="${channel.MANUAL_VIDEO_ID || ''}" placeholder="ID видео YouTube" style="width:100%;margin-top:2px;" />
+          </div>
+          <div>
+            <label style="font-size:11px;color:#64748b;">Client ID</label>
+            <input type="text" class="channel-field" data-index="${index}" data-field="CLIENT_ID" value="${channel.CLIENT_ID || ''}" placeholder="Client ID" style="width:100%;margin-top:2px;" />
+          </div>
+        </div>
+        <div style="margin-top:8px;">
+          <label style="font-size:11px;color:#64748b;">Client Secret</label>
+          <input type="text" class="channel-field" data-index="${index}" data-field="CLIENT_SECRET" value="${channel.CLIENT_SECRET || ''}" placeholder="Client Secret" style="width:100%;margin-top:2px;" />
+        </div>
+      `;
+    } else if (platform === 'twitch') {
+      fields = `
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <div>
+            <label style="font-size:11px;color:#64748b;">Канал</label>
+            <input type="text" class="channel-field" data-index="${index}" data-field="TWITCH_CHANNEL" value="${channel.TWITCH_CHANNEL || ''}" placeholder="Никнейм канала" style="width:100%;margin-top:2px;" />
+          </div>
+          <div>
+            <label style="font-size:11px;color:#64748b;">OAuth токен</label>
+            <input type="text" class="channel-field" data-index="${index}" data-field="TWITCH_OAUTH" value="${channel.TWITCH_OAUTH || ''}" placeholder="oauth:xxxxx" style="width:100%;margin-top:2px;" />
+          </div>
+        </div>
+      `;
+    } else if (platform === 'vkplay') {
+      fields = `
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <div>
+            <label style="font-size:11px;color:#64748b;">Stream Key</label>
+            <input type="text" class="channel-field" data-index="${index}" data-field="VKPLAY_STREAM_KEY" value="${channel.VKPLAY_STREAM_KEY || ''}" placeholder="Ключ стрима" style="width:100%;margin-top:2px;" />
+          </div>
+          <div>
+            <label style="font-size:11px;color:#64748b;">Access Token</label>
+            <input type="text" class="channel-field" data-index="${index}" data-field="VKPLAY_ACCESS_TOKEN" value="${channel.VKPLAY_ACCESS_TOKEN || ''}" placeholder="OAuth токен" style="width:100%;margin-top:2px;" />
+          </div>
+        </div>
+        <div style="margin-top:8px;">
+          <label style="font-size:11px;color:#64748b;">Client ID</label>
+          <input type="text" class="channel-field" data-index="${index}" data-field="VKPLAY_CLIENT_ID" value="${channel.VKPLAY_CLIENT_ID || ''}" placeholder="Client ID" style="width:100%;margin-top:2px;" />
+        </div>
+      `;
+    }
+    
+    return fields;
+  }
+
+  function addChannel() {
+    const channels = getCurrentChannels();
+    channels.push({
+      id: 'channel_' + Date.now(),
+      name: 'Новый канал',
+      platform: 'youtube',
+      enabled: true
+    });
+    renderChannels(channels);
+  }
+
+  function removeChannel(index) {
+    const channels = getCurrentChannels();
+    channels.splice(index, 1);
+    renderChannels(channels);
+  }
+
+  function getCurrentChannels() {
+    const stored = state.db?.CHANNELS || [];
+    const enabled = document.getElementById('multi-channel-enabled');
+    
+    if (!enabled || !enabled.checked) return stored;
+    
+    const channelItems = document.querySelectorAll('.channel-item');
+    const channels = [];
+    
+    channelItems.forEach((item, index) => {
+      const nameEl = item.querySelector('.channel-name');
+      const platformEl = item.querySelector('.channel-platform');
+      const enabledEl = item.querySelector('.channel-enabled');
+      
+      const channel = {
+        id: 'channel_' + Date.now(),
+        name: nameEl ? nameEl.value : '',
+        platform: platformEl ? platformEl.value : 'youtube',
+        enabled: enabledEl ? enabledEl.checked : true
+      };
+      
+      // Собираем поля
+      const fields = item.querySelectorAll('.channel-field');
+      fields.forEach(field => {
+        const fieldName = field.dataset.field;
+        if (fieldName) {
+          channel[fieldName] = field.value;
+        }
+      });
+      
+      channels.push(channel);
+    });
+    
+    return channels;
+  }
+
+  function saveMultiChannelSettings() {
+    const enabled = document.getElementById('multi-channel-enabled');
+    const channels = getCurrentChannels();
+    
+    fetch('/api/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        MULTI_CHANNEL_ENABLED: enabled ? enabled.checked : false,
+        CHANNELS: channels
+      })
+    });
+    
+    showToast('Настройки мультиканала сохранены');
+  }
+
   function testObs() {
     const obsUrl = document.getElementById('obs-url').value.trim();
     if (!obsUrl) {
@@ -1083,6 +1276,7 @@
     initTimers(data.config);
     initGiveaway(data.config);
     initWelcome(data.config);
+    initMultiChannel(data.config);
     initStyles(data.config, data.widgetStyle, data.obsSources);
     initObs(data.config, data.obsSources);
     allUsers = data.users || {};
