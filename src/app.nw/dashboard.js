@@ -2108,6 +2108,9 @@
             clearInterval(checkStatus);
             showToast('Twitch авторизован!', false);
             document.getElementById('btn-revoke-twitch').style.display = '';
+            
+            // Автоматически определяем канал
+            resolveTwitchChannel();
           }
         } catch (e) {}
       }, 2000);
