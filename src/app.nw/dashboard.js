@@ -2059,9 +2059,10 @@
   // ==========================================
 
   function updateTwitchStatus(cfg) {
-    const statusEl = document.getElementById('twitch-oauth-status');
+    const statusEl = document.getElementById('status-twitch');
     const btnAuth = document.getElementById('btn-start-twitch-oauth');
     const btnRevoke = document.getElementById('btn-revoke-twitch');
+    const nameEl = document.getElementById('name-twitch');
     const channelEl = document.getElementById('twitch-channel');
     
     if (!statusEl) return;
@@ -2069,8 +2070,8 @@
     const hasToken = cfg.TWITCH_OAUTH && cfg.TWITCH_OAUTH.length > 10;
     
     if (hasToken) {
-      statusEl.innerHTML = '✅ Авторизован';
-      statusEl.style.color = '#f97316';
+      statusEl.textContent = '✅ Авторизован';
+      statusEl.style.color = '#4ade80';
       
       // Скрываем кнопку авторизации
       if (btnAuth) btnAuth.style.display = 'none';
@@ -2079,11 +2080,14 @@
       
       // Показываем канал
       if (cfg.TWITCH_CHANNEL) {
-        statusEl.innerHTML += '<br><small>Канал: ' + cfg.TWITCH_CHANNEL + '</small>';
+        if (nameEl) {
+          nameEl.textContent = cfg.TWITCH_CHANNEL;
+          nameEl.style.display = '';
+        }
         if (channelEl) channelEl.value = cfg.TWITCH_CHANNEL;
       }
     } else {
-      statusEl.innerHTML = 'Не авторизован';
+      statusEl.textContent = 'Не авторизован';
       statusEl.style.color = '#555';
       
       // Показываем кнопку авторизации
@@ -2091,6 +2095,7 @@
       // Скрываем кнопку отключения
       if (btnRevoke) btnRevoke.style.display = 'none';
       
+      if (nameEl) nameEl.style.display = 'none';
       if (channelEl) channelEl.value = '';
     }
   }
@@ -2123,8 +2128,8 @@
       }
 
       // Показываем статус ожидания
-      const statusEl = document.getElementById('twitch-oauth-status');
-      statusEl.innerHTML = '⏳ Ожидание авторизации...';
+      const statusEl = document.getElementById('status-twitch');
+      statusEl.textContent = '⏳ Ожидание авторизации...';
       statusEl.style.color = '#f0a500';
       
       showToast('Открываю Twitch авторизацию...', false);
@@ -2160,8 +2165,11 @@
 
     } catch (e) {
       showToast('Ошибка: ' + e.message, true);
-      statusEl.innerHTML = 'Не авторизован';
-      statusEl.style.color = '#555';
+      const statusEl = document.getElementById('status-twitch');
+      if (statusEl) {
+        statusEl.textContent = 'Не авторизован';
+        statusEl.style.color = '#555';
+      }
     }
   }
 
@@ -2172,11 +2180,12 @@
       showToast('Twitch отключён', false);
       
       // Сбрасываем статус
-      const statusEl = document.getElementById('twitch-oauth-status');
-      statusEl.innerHTML = 'Не авторизован';
+      const statusEl = document.getElementById('status-twitch');
+      statusEl.textContent = 'Не авторизован';
       statusEl.style.color = '#555';
       document.getElementById('btn-revoke-twitch').style.display = 'none';
       document.getElementById('btn-start-twitch-oauth').style.display = '';
+      document.getElementById('name-twitch').style.display = 'none';
       document.getElementById('twitch-channel').value = '';
     } catch (e) {
       showToast('Ошибка: ' + e.message, true);

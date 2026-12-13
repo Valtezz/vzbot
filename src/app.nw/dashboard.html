@@ -272,11 +272,17 @@
     <div class="grid2">
       <div class="card">
         <h3>🔑 Авторизация</h3>
+        
         <div id="twitch-oauth-status">
-          <p class="text-muted">Не авторизован</p>
+          <div class="oauth-item">
+            <span id="status-twitch" class="oauth-status">Не авторизован</span>
+            <button class="btn" onclick="startTwitchOAuth()" id="btn-start-twitch-oauth">🔐 Авторизовать Twitch</button>
+            <button class="btn danger" onclick="revokeTwitch()" style="display:none;" id="btn-revoke-twitch">Отключить</button>
+            <div class="oauth-profile">
+              <span id="name-twitch" style="display:none;"></span>
+            </div>
+          </div>
         </div>
-        <button class="btn" id="btn-start-twitch-oauth" onclick="startTwitchOAuth()">🔐 Авторизовать Twitch</button>
-        <button class="btn danger" onclick="revokeTwitch()" style="display:none;" id="btn-revoke-twitch">Отключить</button>
       </div>
 
       <div class="card">
