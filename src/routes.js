@@ -1032,7 +1032,6 @@ export function startServer(cfg) {
   let lastHeartbeat = Date.now();
   app.post('/api/heartbeat', (req, res) => {
     lastHeartbeat = Date.now();
-    addLog('[HEARTBEAT] Received from ' + req.ip, 'success');
     respond(res, { ok: true });
   });
   
