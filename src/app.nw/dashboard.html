@@ -282,22 +282,13 @@
       <div class="card">
         <h3>⚙️ Настройки Twitch</h3>
         <div class="field">
-          <label>Twitch Client ID</label>
-          <input type="text" id="twitch-client-id" placeholder="Client ID" />
-        </div>
-        <div class="field">
-          <label>Twitch Client Secret</label>
-          <input type="text" id="twitch-client-secret" placeholder="Client Secret" />
-        </div>
-        <div class="field">
           <label>Канал (никнейм)</label>
           <input type="text" id="twitch-channel" placeholder="Определяется автоматически" readonly />
         </div>
         <button class="btn" onclick="resolveTwitchChannel()" style="margin-top:10px;">🔍 Определить канал</button>
-        <div class="field">
-          <label>Redirect URI</label>
-          <input type="text" id="twitch-redirect-uri" placeholder="http://localhost:3456/api/twitch/callback" />
-        </div>
+      </div>
+    </div>
+  </div>
         <button class="btn" onclick="saveTwitchConfig()">💾 Сохранить</button>
       </div>
     </div>

@@ -1348,12 +1348,9 @@ export function startServer(cfg) {
   });
   
   app.post('/api/twitch/save-config', (req, res) => {
-    const { TWITCH_CHANNEL, TWITCH_CLIENT_ID, TWITCH_CLIENT_SECRET, TWITCH_REDIRECT_URI } = req.body || {};
+    const { TWITCH_CHANNEL } = req.body || {};
     if (TWITCH_CHANNEL !== undefined) CONFIG.TWITCH_CHANNEL = TWITCH_CHANNEL;
-    if (TWITCH_CLIENT_ID !== undefined) CONFIG.TWITCH_CLIENT_ID = TWITCH_CLIENT_ID;
-    if (TWITCH_CLIENT_SECRET !== undefined) CONFIG.TWITCH_CLIENT_SECRET = TWITCH_CLIENT_SECRET;
-    if (TWITCH_REDIRECT_URI !== undefined) CONFIG.TWITCH_REDIRECT_URI = TWITCH_REDIRECT_URI;
-    updateConfig({ TWITCH_CHANNEL, TWITCH_CLIENT_ID, TWITCH_CLIENT_SECRET, TWITCH_REDIRECT_URI });
+    updateConfig({ TWITCH_CHANNEL });
     respond(res, { ok: true }, 'Twitch настройки сохранены');
   });
   

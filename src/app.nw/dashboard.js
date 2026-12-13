@@ -2134,10 +2134,7 @@
 
   async function saveTwitchConfig() {
     const updates = {
-      TWITCH_CHANNEL: document.getElementById('twitch-channel')?.value || '',
-      TWITCH_CLIENT_ID: document.getElementById('twitch-client-id')?.value || '',
-      TWITCH_CLIENT_SECRET: document.getElementById('twitch-client-secret')?.value || '',
-      TWITCH_REDIRECT_URI: document.getElementById('twitch-redirect-uri')?.value || ''
+      TWITCH_CHANNEL: document.getElementById('twitch-channel')?.value || ''
     };
     
     try {
