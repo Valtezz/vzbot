@@ -47,4 +47,5 @@ src/app.nw/favicon.ico
 # Documentation (reference only)
 twitch_api_bot_docs.md
 vkvideo_live_api_bot_docs.md
+VK_VIDEO_LIVE_API_CONTEXT.md
 *.pdf
