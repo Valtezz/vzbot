@@ -1195,8 +1195,44 @@
       if (btn.dataset.tab === 'obs' && currentStyle) {
         loadStyles();
       }
+      
+      // Загружаем сцены OBS при переключении на вкладку
+      if (btn.dataset.tab === 'obs') {
+        loadObsScenes();
+      }
     });
   });
+
+  // ==========================================
+  // ЗАГРУЗКА СЦЕН OBS
+  // ==========================================
+
+  function loadObsScenes() {
+    console.log('[loadObsScenes] Загрузка сцен OBS...');
+    fetch('/api/obs/scenes')
+      .then(r => r.json())
+      .then(data => {
+        console.log('[loadObsScenes] Сцены получены:', data);
+        const newScenes = data.scenes || [];
+        if (newScenes.length !== obsScenesList.length || newScenes.some((s, i) => s !== obsScenesList[i])) {
+          obsScenesList = newScenes;
+          console.log('[loadObsScenes] Обновлено obsScenesList:', obsScenesList);
+          // Обновляем чекбоксы источников
+          const sources = {};
+          if (state.db.obsSources) {
+            sources.obsSources = state.db.obsSources;
+          }
+          renderObsSourceChecks(sources, [
+            { key: 'SOUND', label: '🔊 BotSound (звук)', always: true, sceneKey: 'SOUND_SCENES' },
+            { key: 'WIDGET_LIKES', label: '👍 BotLikesWidget (лайки)', always: false, sceneKey: 'WIDGET_LIKES_SCENES' },
+            { key: 'WIDGET_CHAT', label: '💬 BotChatWidget (чат)', always: false, sceneKey: 'WIDGET_CHAT_SCENES' }
+          ]);
+        }
+      })
+      .catch(err => {
+        console.error('[loadObsScenes] Ошибка загрузки сцен:', err);
+      });
+  }
 
   // ==========================================
   // SSE (SERVER-SENT EVENTS)
