@@ -546,6 +546,54 @@
     refreshCurrentTab();
   }
 
+  function saveChatConfig() {
+    const chatHideMs = Number(document.getElementById('chat-hide-ms').value) || 5000;
+    const triggerCommands = document.getElementById('trigger-commands').value.trim();
+    fetch('/api/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        CHAT_MESSAGE_HIDE_MS: chatHideMs,
+        GIVEAWAY_TRIGGER: triggerCommands
+      })
+    });
+    showToast('Настройки чата сохранены');
+  }
+
+  function testObs() {
+    const obsUrl = document.getElementById('obs-url').value.trim();
+    if (!obsUrl) {
+      showToast('Введите OBS URL', true);
+      return;
+    }
+    fetch('/api/obs/status')
+      .then(r => r.json())
+      .then(data => {
+        if (data.ok) {
+          showToast('OBS подключён!');
+        } else {
+          showToast('Ошибка: ' + (data.error || 'Не удалось подключиться'), true);
+        }
+      })
+      .catch(e => {
+        showToast('Ошибка: ' + e.message, true);
+      });
+  }
+
+  function saveWebPort() {
+    const port = Number(document.getElementById('web-port').value);
+    if (isNaN(port) || port < 1024 || port > 65535) {
+      showToast('Некорректный порт (1024-65535)', true);
+      return;
+    }
+    fetch('/api/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ WEB_PORT: port })
+    });
+    showToast('Порт сохранён. Перезапустите бота для применения.');
+  }
+
   function updateModeLabels(isTest) {
     document.getElementById('mode-label-test').style.opacity = isTest ? '1' : '0.4';
     document.getElementById('mode-label-live').style.opacity = isTest ? '0.4' : '1';

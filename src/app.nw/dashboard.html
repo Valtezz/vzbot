@@ -66,13 +66,13 @@
         <h3>🎬 Видео</h3>
         <div class="field">
           <label>ID видео (MANUAL_VIDEO_ID)</label>
-          <input type="text" id="manual-video-id" placeholder="Вставьте ID YouTube видео" />
+          <input type="text" id="stream-video-id" placeholder="Вставьте ID YouTube видео" />
         </div>
         <div class="field">
           <label>Стример Channel ID</label>
           <input type="text" id="channel-id" placeholder="UCxxxxxxxxxxxxxxxx" />
         </div>
-        <button class="btn" onclick="saveVideoConfig()">💾 Сохранить видео</button>
+        <button class="btn" onclick="saveStreamVideoId()">💾 Сохранить видео</button>
       </div>
 
       <div class="card">
@@ -92,30 +92,30 @@
         <h3>🔔 Звуки</h3>
         <div class="field">
           <label>Цена звука (монеты)</label>
-          <input type="number" id="sound-price" value="100" min="1" />
+          <input type="number" id="sound-price-input" value="100" min="1" />
         </div>
         <div class="field">
           <label>VIP цена (монеты)</label>
-          <input type="number" id="vip-sound-price" value="50" min="1" />
+          <input type="number" id="vip-sound-price-input" value="50" min="1" />
         </div>
         <div class="field">
           <label>MOD цена (монеты)</label>
-          <input type="number" id="mod-sound-price" value="25" min="1" />
+          <input type="number" id="mod-sound-price-input" value="25" min="1" />
         </div>
-        <button class="btn" onclick="saveSoundPrices()">💾 Сохранить цены</button>
+        <button class="btn" onclick="saveAllEconomySettings()">💾 Сохранить цены</button>
       </div>
 
       <div class="card">
         <h3>🏆 Лайки</h3>
         <div class="field">
           <label>Монет за сообщение</label>
-          <input type="number" id="coins-per-message" value="10" min="1" />
+          <input type="number" id="coins-per-msg-input" value="10" min="1" />
         </div>
         <div class="field">
           <label>Интервал постов (мин)</label>
           <input type="number" id="post-interval" value="3" min="1" />
         </div>
-        <button class="btn" onclick="saveLikeConfig()">💾 Сохранить лайки</button>
+        <button class="btn" onclick="saveAllEconomySettings()">💾 Сохранить лайки</button>
       </div>
 
       <div class="card full">
@@ -142,57 +142,62 @@
 
       <!-- ОAUTH: YOUTUBE -->
       <div class="card full">
-        <h3>🔑 YouTube OAuth</h3>
-        <div id="oauth-status">
-          <div class="oauth-item">
-            <span id="status-streamer" class="oauth-status">Не авторизован</span>
-            <button class="btn" onclick="startOAuth('streamer')" id="btn-oauth-streamer">🔐 Авторизовать стримера</button>
-            <button class="btn danger" onclick="revokeOAuth('streamer')" style="display:none;" id="btn-revoke-streamer">Отключить</button>
-            <div class="oauth-profile">
-              <img id="avatar-streamer" src="" alt="" style="display:none; width:32px; height:32px; border-radius:50%; margin-right:8px;" />
-              <span id="name-streamer" style="display:none;"></span>
+        <h3>🔑 Авторизация платформ</h3>
+        
+        <!-- YouTube -->
+        <div style="margin-bottom:20px; padding-bottom:20px; border-bottom:1px solid #334155;">
+          <h4 style="margin:0 0 12px 0; color:#94a3b8; font-size:14px;">YouTube</h4>
+          <div id="oauth-status">
+            <div class="oauth-item">
+              <span id="status-streamer" class="oauth-status">Не авторизован</span>
+              <button class="btn" onclick="startOAuth('streamer')" id="btn-oauth-streamer">🔐 Авторизовать стримера</button>
+              <button class="btn danger" onclick="revokeOAuth('streamer')" style="display:none;" id="btn-revoke-streamer">Отключить</button>
+              <div class="oauth-profile">
+                <img id="avatar-streamer" src="" alt="" style="display:none; width:32px; height:32px; border-radius:50%; margin-right:8px;" />
+                <span id="name-streamer" style="display:none;"></span>
+              </div>
             </div>
-          </div>
-          
-          <div class="oauth-item" style="margin-top:12px;">
-            <span id="status-bot" class="oauth-status">Не авторизован</span>
-            <button class="btn" onclick="startOAuth('bot')" id="btn-oauth-bot">🔐 Авторизовать бота</button>
-            <button class="btn danger" onclick="revokeOAuth('bot')" style="display:none;" id="btn-revoke-bot">Отключить</button>
-            <div class="oauth-profile">
-              <img id="avatar-bot" src="" alt="" style="display:none; width:32px; height:32px; border-radius:50%; margin-right:8px;" />
-              <span id="name-bot" style="display:none;"></span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- ОAUTH: TWITCH -->
-      <div class="card">
-        <h3>🔑 Twitch OAuth</h3>
-        <div id="twitch-oauth-status">
-          <div class="oauth-item">
-            <span id="status-twitch" class="oauth-status">Не авторизован</span>
-            <button class="btn" onclick="startTwitchOAuth()" id="btn-start-twitch-oauth">🔐 Авторизовать Twitch</button>
-            <button class="btn danger" onclick="revokeTwitch()" style="display:none;" id="btn-revoke-twitch">Отключить</button>
-            <div class="oauth-profile">
-              <img id="avatar-twitch" src="" alt="" style="display:none; width:32px; height:32px; border-radius:50%; margin-right:8px;" />
-              <span id="name-twitch" style="display:none;"></span>
+            
+            <div class="oauth-item" style="margin-top:12px;">
+              <span id="status-bot" class="oauth-status">Не авторизован</span>
+              <button class="btn" onclick="startOAuth('bot')" id="btn-oauth-bot">🔐 Авторизовать бота</button>
+              <button class="btn danger" onclick="revokeOAuth('bot')" style="display:none;" id="btn-revoke-bot">Отключить</button>
+              <div class="oauth-profile">
+                <img id="avatar-bot" src="" alt="" style="display:none; width:32px; height:32px; border-radius:50%; margin-right:8px;" />
+                <span id="name-bot" style="display:none;"></span>
+              </div>
             </div>
           </div>
         </div>
-      </div>
 
-      <!-- ОAUTH: VK PLAY -->
-      <div class="card">
-        <h3>🔑 VK Play Live OAuth</h3>
-        <div id="vkplay-oauth-status">
-          <div class="oauth-item">
-            <span id="status-vkplay" class="oauth-status">Не подключён</span>
-            <button class="btn" onclick="openVkplayAuth()" id="btn-start-vkplay-oauth" style="background: #6c5ce7;">🔗 Авторизовать через OAuth</button>
-            <button class="btn danger" onclick="revokeVkplay()" style="display:none;" id="btn-revoke-vkplay">Отключить</button>
-            <div class="oauth-profile">
-              <img id="avatar-vkplay" src="" alt="" style="display:none; width:32px; height:32px; border-radius:50%; margin-right:8px;" />
-              <span id="name-vkplay" style="display:none;"></span>
+        <!-- Twitch -->
+        <div style="margin-bottom:20px; padding-bottom:20px; border-bottom:1px solid #334155;">
+          <h4 style="margin:0 0 12px 0; color:#94a3b8; font-size:14px;">Twitch</h4>
+          <div id="twitch-oauth-status">
+            <div class="oauth-item">
+              <span id="status-twitch" class="oauth-status">Не авторизован</span>
+              <button class="btn" onclick="startTwitchOAuth()" id="btn-start-twitch-oauth">🔐 Авторизовать Twitch</button>
+              <button class="btn danger" onclick="revokeTwitch()" style="display:none;" id="btn-revoke-twitch">Отключить</button>
+              <div class="oauth-profile">
+                <img id="avatar-twitch" src="" alt="" style="display:none; width:32px; height:32px; border-radius:50%; margin-right:8px;" />
+                <span id="name-twitch" style="display:none;"></span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- VK Play -->
+        <div>
+          <h4 style="margin:0 0 12px 0; color:#94a3b8; font-size:14px;">VK Play Live</h4>
+          <div id="vkplay-oauth-status">
+            <div class="oauth-item">
+              <span id="status-vkplay" class="oauth-status">Не подключён</span>
+              <button class="btn" onclick="openVkplayAuth()" id="btn-start-vkplay-oauth" style="background: #6c5ce7;">🔗 Авторизовать через OAuth</button>
+              <button class="btn danger" onclick="revokeVkplay()" style="display:none;" id="btn-revoke-vkplay">Отключить</button>
+              <div class="oauth-profile">
+                <img id="avatar-vkplay" src="" alt="" style="display:none; width:32px; height:32px; border-radius:50%; margin-right:8px;" />
+                <span id="name-vkplay" style="display:none;"></span>
+              </div>
             </div>
           </div>
         </div>
@@ -346,8 +351,8 @@
           <label>OBS Password</label>
           <input type="password" id="obs-password" placeholder="Пароль" />
         </div>
-        <button class="btn" onclick="testObsConnection()">🔗 Тест подключения</button>
-        <button class="btn" onclick="saveObsConfig()">💾 Сохранить OBS</button>
+        <button class="btn" onclick="testObs()">🔗 Тест подключения</button>
+        <button class="btn" onclick="saveObsSettings()">💾 Сохранить OBS</button>
       </div>
 
       <div class="card">
@@ -384,7 +389,7 @@
             <option value="">— Выберите —</option>
           </select>
         </div>
-        <button class="btn" onclick="applyObsSources()">✅ Применить источники</button>
+        <button class="btn" onclick="saveObsSourceSettings()">✅ Применить источники</button>
       </div>
 
       <div class="card">
