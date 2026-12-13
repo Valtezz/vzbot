@@ -117,7 +117,13 @@ export async function initVkplayApi() {
     addLog('Инициализация VK Play Live API...', 'info');
     
     vkplayApi = new VkplayApi(config);
-    vkplayApi.setCredentials(clientId, accessToken, refreshToken, config.VKPLAY_EXPIRES_AT);
+    vkplayApi.setCredentials(
+      clientId,
+      config.VKPLAY_CLIENT_SECRET,
+      accessToken,
+      refreshToken,
+      config.VKPLAY_EXPIRES_AT
+    );
     vkplayApi.setChannelSlug(channelSlug);
     
     // Получаем WebSocket-каналы для подписки

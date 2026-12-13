@@ -24,6 +24,7 @@ export async function initTwitch(cfg) {
   
   if (!channel || !oauth) {
     addLog('Twitch чат отключён — нет TWITCH_CHANNEL или TWITCH_OAUTH', 'warn');
+    state.twitchConnected = false;
     return;
   }
   
@@ -90,7 +91,8 @@ export async function initTwitch(cfg) {
     });
     
   } catch (err) {
-    addLog(`Ошибка инициализации Twitch: ${err.message}`, 'error');
+    const msg = err?.message || err || 'Неизвестная ошибка';
+    addLog(`Ошибка инициализации Twitch: ${msg}`, 'error');
     state.twitchConnected = false;
     broadcastAdmin('status', getStatusSnapshot());
   }

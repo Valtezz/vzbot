@@ -191,10 +191,10 @@ export class VkplayApi {
 
   /**
    * Получить информацию о канале
-   * URL: GET https://vkvideo.ru/{channel_slug}
+   * URL: GET /v1/channel/{channel_slug}
    */
   async getChannelInfo() {
-    return this.requestFullUrl(`https://vkvideo.ru/${this.channelSlug}`);
+    return this.request(`/v1/channel/${this.channelSlug}`);
   }
 
   /**
