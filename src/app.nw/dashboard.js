@@ -817,6 +817,42 @@
 
   function initObs(cfg, obsSources) {
     console.log('[initObs] Called with cfg:', cfg, 'obsSources:', obsSources);
+    
+    // Если cfg пустой — загружаем из API
+    if (!cfg || typeof cfg !== 'object' || Object.keys(cfg).length === 0) {
+      console.warn('[initObs] cfg пустой, загружаем из API...');
+      fetch('/api/config')
+        .then(r => r.json())
+        .then(data => {
+          console.log('[initObs] Config loaded from API:', data);
+          initObsInternal(data, obsSources);
+        })
+        .catch(err => {
+          console.error('[initObs] Failed to load config from API:', err);
+        });
+      return;
+    }
+    
+    // Если obsSources пустой — загружаем из API
+    if (!obsSources || typeof obsSources !== 'object' || Object.keys(obsSources).length === 0) {
+      console.warn('[initObs] obsSources пустой, загружаем из API...');
+      fetch('/api/obs/sources')
+        .then(r => r.json())
+        .then(data => {
+          console.log('[initObs] obsSources loaded from API:', data);
+          initObsInternal(cfg, data.obsSources || {});
+        })
+        .catch(err => {
+          console.error('[initObs] Failed to load obsSources from API:', err);
+          initObsInternal(cfg, {});
+        });
+      return;
+    }
+    
+    initObsInternal(cfg, obsSources);
+  }
+  
+  function initObsInternal(cfg, obsSources) {
     const obsUrlEl = document.getElementById('obs-url');
     const obsPassEl = document.getElementById('obs-password');
     if (obsUrlEl) obsUrlEl.value = cfg.OBS_URL || '';

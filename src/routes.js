@@ -963,6 +963,11 @@ export function startServer(cfg) {
     respond(res, { scenes }, 'Получен список сцен');
   });
 
+  // Получить OBS источники
+  app.get('/api/obs/sources', (req, res) => {
+    respond(res, { obsSources: state.db.obsSources || {} }, 'Получены источники OBS');
+  });
+
   // Получить статус источников в сцене
   app.get('/api/obs/status', async (req, res) => {
     const scenes = await getScenes();
