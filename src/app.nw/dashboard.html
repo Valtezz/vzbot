@@ -291,8 +291,9 @@
         </div>
         <div class="field">
           <label>Канал (никнейм)</label>
-          <input type="text" id="twitch-channel" placeholder="например: xqc" />
+          <input type="text" id="twitch-channel" placeholder="Определяется автоматически" readonly />
         </div>
+        <button class="btn" onclick="resolveTwitchChannel()" style="margin-top:10px;">🔍 Определить канал</button>
         <div class="field">
           <label>Redirect URI</label>
           <input type="text" id="twitch-redirect-uri" placeholder="http://localhost:3456/api/twitch/callback" />

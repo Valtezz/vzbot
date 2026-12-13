@@ -1317,6 +1317,36 @@ export function startServer(cfg) {
     }
   });
   
+  // === Получить никнейм канала через Twitch API ===
+  app.get('/api/twitch/channel-name', async (req, res) => {
+    try {
+      const response = await fetch('https://api.twitch.tv/helix/users', {
+        headers: {
+          'Authorization': `Bearer ${CONFIG.TWITCH_OAUTH}`,
+          'Client-Id': CONFIG.TWITCH_CLIENT_ID,
+        },
+      });
+      
+      const data = await response.json();
+      
+      if (!data.data || !data.data.length) {
+        return res.status(404).json({ ok: false, error: 'Не удалось получить информацию о канале' });
+      }
+      
+      const login = data.data[0].login;
+      
+      // Сохраняем никнейм
+      CONFIG.TWITCH_CHANNEL = login;
+      updateConfig({ TWITCH_CHANNEL: login });
+      
+      addLog(`Twitch канал определён: ${login}`, 'success');
+      res.json({ ok: true, channel: login });
+    } catch (err) {
+      addLog(`Ошибка получения Twitch канала: ${err.message}`, 'error');
+      res.status(500).json({ ok: false, error: err.message });
+    }
+  });
+  
   app.post('/api/twitch/save-config', (req, res) => {
     const { TWITCH_CHANNEL, TWITCH_CLIENT_ID, TWITCH_CLIENT_SECRET, TWITCH_REDIRECT_URI } = req.body || {};
     if (TWITCH_CHANNEL !== undefined) CONFIG.TWITCH_CHANNEL = TWITCH_CHANNEL;

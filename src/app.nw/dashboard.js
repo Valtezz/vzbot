@@ -2055,6 +2055,23 @@
   // TWITCH OAUTH
   // ==========================================
 
+  async function resolveTwitchChannel() {
+    try {
+      const res = await fetch('/api/twitch/channel-name');
+      const data = await res.json();
+      
+      if (!data.ok) {
+        showToast('Ошибка: ' + data.error, true);
+        return;
+      }
+      
+      document.getElementById('twitch-channel').value = data.channel;
+      showToast('✅ Канал определён: ' + data.channel, false);
+    } catch (e) {
+      showToast('Ошибка: ' + e.message, true);
+    }
+  }
+
   async function startTwitchOAuth() {
     try {
       const res = await fetch('/api/twitch/oauth');
