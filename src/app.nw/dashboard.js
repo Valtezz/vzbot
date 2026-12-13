@@ -861,16 +861,30 @@
     return '';
   }
 
-  function addLiveChatMessage(author, text, isOwner, isMod) {
+  function addLiveChatMessage(author, text, isOwner, isMod, platform) {
     const box = document.getElementById('live-chat-messages');
+    
+    // Удаляем placeholder если это первое сообщение
+    const placeholder = box.querySelector('.text-muted');
+    if (placeholder) placeholder.remove();
+    
     const div = document.createElement('div');
-    div.style.padding = '4px 0';
-    div.style.borderBottom = '1px solid #282d3d';
+    div.style.padding = '6px 8px';
+    div.style.borderBottom = '1px solid #1e293b';
+    div.style.fontSize = '13px';
+    div.style.lineHeight = '1.4';
+    
+    const platformIcon = platform === 'twitch' ? '🟣' : platform === 'vkplay' ? '🟣' : '🔴';
+    const platformLabel = platform ? `<span style="color:#64748b; font-size:11px; margin-left:6px;">${platformIcon} ${platform}</span>` : '';
     const role = isOwner ? '👑' : isMod ? '🛡️' : '';
-    div.innerHTML = `<strong>${role} ${author}:</strong> ${text}`;
+    const authorColor = isOwner ? '#f59e0b' : isMod ? '#3b82f6' : '#e2e8f0';
+    
+    div.innerHTML = `<span style="color:${authorColor}; font-weight:bold;">${role} ${author}</span>${platformLabel}<span style="color:#94a3b8;">:</span> <span style="color:#f1f5f9;">${text}</span>`;
+    
     box.appendChild(div);
     box.scrollTop = box.scrollHeight;
-    liveChatMessages.push({ author, text, time: new Date().toLocaleTimeString() });
+    
+    liveChatMessages.push({ author, text, platform, time: new Date().toLocaleTimeString() });
     if (liveChatMessages.length > 100) liveChatMessages.shift();
   }
 
@@ -970,7 +984,7 @@
     es.addEventListener('message', (e) => {
       var msg = JSON.parse(e.data);
       if (msg && msg.author && msg.text) {
-        addLiveChatMessage(msg.author, msg.text, msg.isOwner, msg.isMod);
+        addLiveChatMessage(msg.author, msg.text, msg.isOwner, msg.isMod, msg.platform);
         // Обновляем данные пользователя
         fetch('/api/users').then(function(r) {
           return r.json();
