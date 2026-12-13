@@ -29,6 +29,24 @@ export function broadcastChat(event, data) {
   // (имена SSE событий не могут содержать дефисы)
   const eventName = event === 'message' ? 'chatMsg' : event;
   const payload = `event: ${eventName}\ndata: ${JSON.stringify(data)}\n\n`;
+  
+  // Сохраняем сообщение в историю (последние 200)
+  if (event === 'message' && data && data.author && data.text) {
+    if (!state.chatHistory) state.chatHistory = [];
+    state.chatHistory.push({
+      author: data.author,
+      text: data.text,
+      isOwner: data.isOwner || false,
+      isMod: data.isMod || false,
+      platform: data.platform || null,
+      time: new Date().toISOString()
+    });
+    // Ограничиваем историю 200 сообщениями
+    if (state.chatHistory.length > 200) {
+      state.chatHistory = state.chatHistory.slice(-200);
+    }
+  }
+  
   // Отправляем в OBS виджет чата
   for (const res of state.chatClients) {
     try { res.write(payload); } catch (e) { /* клиент отключён */ }

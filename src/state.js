@@ -27,7 +27,8 @@ export const state = {
   chatClients: new Set(),
   likeClients: new Set(),
   widgetClients: new Set(),
-  logs: []
+  logs: [],
+  chatHistory: []
 };
 
 // Принудительная инициализация объектов, которые могут не инициализироваться при импорте

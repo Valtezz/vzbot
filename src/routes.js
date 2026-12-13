@@ -223,6 +223,12 @@ export function startServer(cfg) {
     req.on('close', () => state.chatClients.delete(res));
   });
 
+  // Получить историю чата
+  app.get('/api/chat/history', (req, res) => {
+    const history = state.chatHistory || [];
+    respond(res, { history }, 'Получена история чата');
+  });
+
   // SSE поток виджета лайков
   app.get('/api/likes-stream', (req, res) => {
     res.setHeader('Content-Type', 'text/event-stream');

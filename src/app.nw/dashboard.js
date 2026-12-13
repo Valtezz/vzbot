@@ -1275,6 +1275,21 @@
         }).catch(function() {});
       }
     });
+    
+    // Загружаем историю чата при подключении
+    fetch('/api/chat/history')
+      .then(r => r.json())
+      .then(data => {
+        const history = data.history || [];
+        console.log('[chatHistory] Loaded', history.length, 'messages');
+        for (let i = 0; i < history.length; i++) {
+          const msg = history[i];
+          addLiveChatMessage(msg.author, msg.text, msg.isOwner, msg.isMod, msg.platform);
+        }
+      })
+      .catch(err => {
+        console.error('[chatHistory] Failed to load:', err);
+      });
     es.addEventListener('soundQueue', (e) => {
       var data = JSON.parse(e.data);
       renderSoundQueue(data);
