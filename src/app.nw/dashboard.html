@@ -279,6 +279,7 @@
             <button class="btn" onclick="startTwitchOAuth()" id="btn-start-twitch-oauth">🔐 Авторизовать Twitch</button>
             <button class="btn danger" onclick="revokeTwitch()" style="display:none;" id="btn-revoke-twitch">Отключить</button>
             <div class="oauth-profile">
+              <img id="avatar-twitch" src="" alt="" style="display:none; width:32px; height:32px; border-radius:50%; margin-right:8px;" />
               <span id="name-twitch" style="display:none;"></span>
             </div>
           </div>
@@ -305,13 +306,18 @@
     <div class="grid2">
       <div class="card">
         <h3>🔑 Подключение</h3>
-        <div id="vkplay-status">
-          <p class="text-muted">Не подключён</p>
+        
+        <div id="vkplay-oauth-status">
+          <div class="oauth-item">
+            <span id="status-vkplay" class="oauth-status">Не подключён</span>
+            <button class="btn" onclick="openVkplayAuth()" id="btn-start-vkplay-oauth" style="background: #6c5ce7;">🔗 Авторизовать через OAuth</button>
+            <button class="btn danger" onclick="revokeVkplay()" style="display:none;" id="btn-revoke-vkplay">Отключить</button>
+            <div class="oauth-profile">
+              <img id="avatar-vkplay" src="" alt="" style="display:none; width:32px; height:32px; border-radius:50%; margin-right:8px;" />
+              <span id="name-vkplay" style="display:none;"></span>
+            </div>
+          </div>
         </div>
-        <button class="btn" onclick="openVkplayAuth()" style="margin-top:10px; background: #6c5ce7;">🔗 Авторизовать через OAuth</button>
-        <p class="text-muted" style="font-size:12px; margin-top:10px;">
-          Ключ стрима и токен авторизации получаются автоматически через API
-        </p>
       </div>
 
       <div class="card">

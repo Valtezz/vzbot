@@ -1360,6 +1360,34 @@ export function startServer(cfg) {
     addLog('Twitch токен удалён', 'warn');
     res.json({ ok: true });
   });
+  
+  // === Получить аватарку канала Twitch ===
+  app.get('/api/twitch/channel-avatar', async (req, res) => {
+    try {
+      if (!CONFIG.TWITCH_OAUTH || CONFIG.TWITCH_OAUTH.length <= 10) {
+        return res.status(401).json({ ok: false, error: 'Не авторизован' });
+      }
+      
+      const response = await fetch('https://api.twitch.tv/helix/users', {
+        headers: {
+          'Authorization': `Bearer ${CONFIG.TWITCH_OAUTH}`,
+          'Client-Id': CONFIG.TWITCH_CLIENT_ID,
+        },
+      });
+      
+      const data = await response.json();
+      
+      if (!data.data || !data.data.length) {
+        return res.status(404).json({ ok: false, error: 'Не удалось получить информацию о канале' });
+      }
+      
+      const avatarUrl = data.data[0].profile_image_url || '';
+      res.json({ ok: true, avatarUrl });
+    } catch (err) {
+      addLog(`Ошибка получения аватарки Twitch: ${err.message}`, 'error');
+      res.status(500).json({ ok: false, error: err.message });
+    }
+  });
 
   // === OAuth авторизация VK Play Live ===
   // Захардкоженные данные приложения
@@ -1556,6 +1584,36 @@ export function startServer(cfg) {
     } catch (e) {
       addLog(`Ошибка получения stream key: ${e.message}`, 'error');
       res.status(500).json({ ok: false, error: e.message });
+    }
+  });
+  
+  // === Получить аватарку канала VK Play Live ===
+  app.get('/api/vkplay/channel-avatar', async (req, res) => {
+    try {
+      if (!CONFIG.VKPLAY_ACCESS_TOKEN || CONFIG.VKPLAY_ACCESS_TOKEN.length <= 10) {
+        return res.status(401).json({ ok: false, error: 'Не авторизован' });
+      }
+      
+      const api = new VkplayApi(CONFIG);
+      api.setCredentials(
+        VKPLAY_CLIENT_ID,
+        VKPLAY_CLIENT_SECRET,
+        CONFIG.VKPLAY_ACCESS_TOKEN,
+        CONFIG.VKPLAY_REFRESH_TOKEN,
+        CONFIG.VKPLAY_EXPIRES_AT
+      );
+      api.setChannelSlug(VKPLAY_CHANNEL_SLUG);
+      
+      const channelInfo = await api.getChannelInfo();
+      if (!channelInfo) {
+        return res.status(404).json({ ok: false, error: 'Не удалось получить информацию о канале' });
+      }
+      
+      const avatarUrl = channelInfo.avatar || '';
+      res.json({ ok: true, avatarUrl });
+    } catch (err) {
+      addLog(`Ошибка получения аватарки VK Play: ${err.message}`, 'error');
+      res.status(500).json({ ok: false, error: err.message });
     }
   });
 

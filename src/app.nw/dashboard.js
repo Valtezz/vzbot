@@ -999,11 +999,7 @@
     updateOAuthStatus(data.config);
     
     // Обновляем статус VK Play
-    if (data.config.VKPLAY_ACCESS_TOKEN) {
-      updateVkplayStatus(true);
-    } else {
-      updateVkplayStatus(false);
-    }
+    updateVkplayStatus(data.config);
     
     // Обновляем статус Twitch
     updateTwitchStatus(data.config);
@@ -2063,6 +2059,7 @@
     const btnAuth = document.getElementById('btn-start-twitch-oauth');
     const btnRevoke = document.getElementById('btn-revoke-twitch');
     const nameEl = document.getElementById('name-twitch');
+    const avatarEl = document.getElementById('avatar-twitch');
     const channelEl = document.getElementById('twitch-channel');
     
     if (!statusEl) return;
@@ -2078,13 +2075,24 @@
       // Показываем кнопку отключения
       if (btnRevoke) btnRevoke.style.display = '';
       
-      // Показываем канал
+      // Показываем канал и загружаем аватарку
       if (cfg.TWITCH_CHANNEL) {
         if (nameEl) {
           nameEl.textContent = cfg.TWITCH_CHANNEL;
           nameEl.style.display = '';
         }
         if (channelEl) channelEl.value = cfg.TWITCH_CHANNEL;
+        
+        // Загружаем аватарку канала
+        fetch('/api/twitch/channel-avatar')
+          .then(r => r.json())
+          .then(data => {
+            if (data.ok && avatarEl) {
+              avatarEl.src = data.avatarUrl;
+              avatarEl.style.display = 'block';
+            }
+          })
+          .catch(e => console.error('Ошибка загрузки аватарки Twitch:', e));
       }
     } else {
       statusEl.textContent = 'Не авторизован';
@@ -2096,6 +2104,7 @@
       if (btnRevoke) btnRevoke.style.display = 'none';
       
       if (nameEl) nameEl.style.display = 'none';
+      if (avatarEl) avatarEl.style.display = 'none';
       if (channelEl) channelEl.value = '';
     }
   }
@@ -2186,6 +2195,7 @@
       document.getElementById('btn-revoke-twitch').style.display = 'none';
       document.getElementById('btn-start-twitch-oauth').style.display = '';
       document.getElementById('name-twitch').style.display = 'none';
+      document.getElementById('avatar-twitch').style.display = 'none';
       document.getElementById('twitch-channel').value = '';
     } catch (e) {
       showToast('Ошибка: ' + e.message, true);
@@ -2217,6 +2227,14 @@
         showToast('Ошибка: ' + data.error, true);
         return;
       }
+      
+      // Показываем статус ожидания
+      const statusEl = document.getElementById('status-vkplay');
+      statusEl.textContent = '⏳ Ожидание авторизации...';
+      statusEl.style.color = '#f0a500';
+      
+      showToast('Открываю VK Play авторизацию...', false);
+      
       // Открываем URL в системном браузере через API
       await fetch('/api/vkplay/open-url', {
         method: 'POST',
@@ -2224,35 +2242,100 @@
         body: JSON.stringify({ url: data.authUrl })
       });
       
-      // После авторизации ждём и обновляем статус
-      setTimeout(async () => {
+      // Проверяем статус
+      const checkStatus = setInterval(async () => {
         try {
-          // Получаем streamKey через API
-          const keyRes = await fetch('/api/vkplay/stream-key');
-          const keyData = await keyRes.json();
-          if (keyData.ok) {
+          const configRes = await fetch('/api/config');
+          const configData = await configRes.json();
+          const hasToken = configData.config.VKPLAY_ACCESS_TOKEN;
+          
+          if (hasToken && hasToken.length > 10) {
+            clearInterval(checkStatus);
             showToast('✅ VK Play Live подключён!', false);
-            updateVkplayStatus(true);
+            updateVkplayStatus(configData.config);
           }
-        } catch (e) {
-          showToast('Авторизация выполнена. Перезапустите бота для подключения.', false);
-        }
-      }, 3000);
+        } catch (e) {}
+      }, 2000);
+
+      setTimeout(() => clearInterval(checkStatus), 300000);
     } catch (e) {
       showToast('Ошибка: ' + e.message, true);
+      const statusEl = document.getElementById('status-vkplay');
+      if (statusEl) {
+        statusEl.textContent = 'Не подключён';
+        statusEl.style.color = '#555';
+      }
     }
   }
 
-  function updateVkplayStatus(hasToken) {
-    const statusEl = document.getElementById('vkplay-status');
+  function updateVkplayStatus(cfg) {
+    const statusEl = document.getElementById('status-vkplay');
+    const btnAuth = document.getElementById('btn-start-vkplay-oauth');
+    const btnRevoke = document.getElementById('btn-revoke-vkplay');
+    const nameEl = document.getElementById('name-vkplay');
+    const avatarEl = document.getElementById('avatar-vkplay');
+    
     if (!statusEl) return;
     
+    const hasToken = cfg.VKPLAY_ACCESS_TOKEN && cfg.VKPLAY_ACCESS_TOKEN.length > 10;
+    
     if (hasToken) {
-      statusEl.innerHTML = '✅ Авторизован<br><small>Токен получен</small>';
-      statusEl.style.color = '#22c55e';
+      statusEl.textContent = '✅ Авторизован';
+      statusEl.style.color = '#4ade80';
+      
+      // Скрываем кнопку авторизации
+      if (btnAuth) btnAuth.style.display = 'none';
+      // Показываем кнопку отключения
+      if (btnRevoke) btnRevoke.style.display = '';
+      
+      // Показываем название канала
+      if (cfg.VKPLAY_CHANNEL_SLUG) {
+        if (nameEl) {
+          nameEl.textContent = cfg.VKPLAY_CHANNEL_SLUG;
+          nameEl.style.display = '';
+        }
+        
+        // Загружаем аватарку канала VK Play
+        fetch('/api/vkplay/channel-avatar')
+          .then(r => r.json())
+          .then(data => {
+            if (data.ok && avatarEl) {
+              avatarEl.src = data.avatarUrl;
+              avatarEl.style.display = 'block';
+            }
+          })
+          .catch(e => console.error('Ошибка загрузки аватарки VK Play:', e));
+      }
     } else {
-      statusEl.innerHTML = '❌ Не авторизован<br><small>Нет токена</small>';
-      statusEl.style.color = '#e74c3c';
+      statusEl.textContent = 'Не подключён';
+      statusEl.style.color = '#555';
+      
+      // Показываем кнопку авторизации
+      if (btnAuth) btnAuth.style.display = '';
+      // Скрываем кнопку отключения
+      if (btnRevoke) btnRevoke.style.display = 'none';
+      
+      if (nameEl) nameEl.style.display = 'none';
+      if (avatarEl) avatarEl.style.display = 'none';
+    }
+  }
+
+  async function revokeVkplay() {
+    if (!confirm('Отключить VK Play Live?')) return;
+    try {
+      await fetch('/api/vkplay/revoke', { method: 'POST' });
+      showToast('VK Play Live отключён', false);
+      
+      // Сбрасываем статус
+      const statusEl = document.getElementById('status-vkplay');
+      statusEl.textContent = 'Не подключён';
+      statusEl.style.color = '#555';
+      document.getElementById('btn-revoke-vkplay').style.display = 'none';
+      document.getElementById('btn-start-vkplay-oauth').style.display = '';
+      document.getElementById('name-vkplay').style.display = 'none';
+      document.getElementById('avatar-vkplay').style.display = 'none';
+    } catch (e) {
+      showToast('Ошибка: ' + e.message, true);
     }
   }
 
