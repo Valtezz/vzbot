@@ -55,8 +55,6 @@ export function broadcastChat(event, data) {
   for (const res of state.adminClients) {
     try { res.write(payload); } catch (e) { /* клиент отключён */ }
   }
-  // Логирование для отладки
-  console.log(`[broadcastChat] event: ${eventName}, clients: chat=${state.chatClients.size}, admin=${state.adminClients.size}`);
 }
 
 export function broadcastSoundQueue(queue) {

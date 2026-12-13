@@ -1111,9 +1111,7 @@
   }
 
   function addLiveChatMessage(author, text, isOwner, isMod, platform) {
-    console.log('[addLiveChatMessage] author:', author, 'text:', text, 'platform:', platform);
     const box = document.getElementById('live-chat-messages');
-    console.log('[addLiveChatMessage] box:', box);
     
     if (!box) {
       console.error('[addLiveChatMessage] live-chat-messages element not found!');
@@ -1158,10 +1156,8 @@
       </div>
     `;
     
-    console.log('[addLiveChatMessage] Appending div to box');
     box.appendChild(div);
     box.scrollTop = box.scrollHeight;
-    console.log('[addLiveChatMessage] Message added. Total children:', box.children.length);
     
     liveChatMessages.push({ author, text, platform, time: new Date().toLocaleTimeString() });
     if (liveChatMessages.length > 100) liveChatMessages.shift();
@@ -1262,9 +1258,19 @@
     }
     sseInitialized = true;
     
+    console.log('[SSE] Connecting to /api/stream...');
     es = new EventSource('/api/stream');
     
+    es.addEventListener('open', () => {
+      console.log('[SSE] Connected successfully');
+    });
+    
+    es.addEventListener('error', (e) => {
+      console.error('[SSE] Connection error:', e);
+    });
+    
     es.addEventListener('init', (e) => {
+      console.log('[SSE] Init received:', e.data.substring(0, 200));
       var data = JSON.parse(e.data);
       sseReconnectAttempts = 0; // Сбрасываем счётчик при успешном подключении
       if (document.readyState === 'loading') {
@@ -1303,10 +1309,9 @@
       renderUsers();
     });
     es.addEventListener('chatMsg', (e) => {
-      console.log('[chatMsg] Received SSE event:', e.data);
+      console.log('[SSE] chatMsg received:', e.data.substring(0, 100));
       var msg = JSON.parse(e.data);
       if (msg && msg.author && msg.text) {
-        console.log('[chatMsg] Adding message:', msg.author, msg.text);
         addLiveChatMessage(msg.author, msg.text, msg.isOwner, msg.isMod, msg.platform);
         // Обновляем данные пользователя
         fetch('/api/users').then(function(r) {
@@ -1319,18 +1324,19 @@
     });
     
     // Загружаем историю чата при подключении
+    console.log('[SSE] Loading chat history...');
     fetch('/api/chat/history')
       .then(r => r.json())
       .then(data => {
         const history = data.history || [];
-        console.log('[chatHistory] Loaded', history.length, 'messages');
+        console.log('[SSE] Chat history loaded:', history.length, 'messages');
         for (let i = 0; i < history.length; i++) {
           const msg = history[i];
           addLiveChatMessage(msg.author, msg.text, msg.isOwner, msg.isMod, msg.platform);
         }
       })
       .catch(err => {
-        console.error('[chatHistory] Failed to load:', err);
+        console.error('[SSE] Failed to load chat history:', err);
       });
     es.addEventListener('soundQueue', (e) => {
       var data = JSON.parse(e.data);
