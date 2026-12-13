@@ -1219,8 +1219,14 @@
           console.log('[loadObsScenes] Обновлено obsScenesList:', obsScenesList);
           // Обновляем чекбоксы источников
           const sources = {};
-          if (state.db.obsSources) {
-            sources.obsSources = state.db.obsSources;
+          // Пытаемся получить obsSources из глобального контекста или API
+          try {
+            const obsSources = window.state?.db?.obsSources || {};
+            if (Object.keys(obsSources).length > 0) {
+              sources.obsSources = obsSources;
+            }
+          } catch (e) {
+            console.warn('[loadObsScenes] Не удалось получить obsSources:', e.message);
           }
           renderObsSourceChecks(sources, [
             { key: 'SOUND', label: '🔊 BotSound (звук)', always: true, sceneKey: 'SOUND_SCENES' },
