@@ -1381,8 +1381,17 @@ export function startServer(cfg) {
         return res.status(404).json({ ok: false, error: 'Не удалось получить информацию о канале' });
       }
       
-      const avatarUrl = data.data[0].profile_image_url || '';
-      res.json({ ok: true, avatarUrl });
+      const userData = data.data[0];
+      const avatarUrl = userData.profile_image_url || '';
+      const login = userData.login || '';
+      
+      // Сохраняем логин если не установлен
+      if (login && CONFIG.TWITCH_CHANNEL !== login) {
+        CONFIG.TWITCH_CHANNEL = login;
+        updateConfig({ TWITCH_CHANNEL: login });
+      }
+      
+      res.json({ ok: true, avatarUrl, login });
     } catch (err) {
       addLog(`Ошибка получения аватарки Twitch: ${err.message}`, 'error');
       res.status(500).json({ ok: false, error: err.message });
@@ -1610,7 +1619,15 @@ export function startServer(cfg) {
       }
       
       const avatarUrl = channelInfo.avatar || '';
-      res.json({ ok: true, avatarUrl });
+      const slug = channelInfo.slug || channelInfo.blogUrl || VKPLAY_CHANNEL_SLUG;
+      
+      // Сохраняем slug если не установлен
+      if (slug && CONFIG.VKPLAY_CHANNEL_SLUG !== slug) {
+        CONFIG.VKPLAY_CHANNEL_SLUG = slug;
+        updateConfig({ VKPLAY_CHANNEL_SLUG: slug });
+      }
+      
+      res.json({ ok: true, avatarUrl, slug });
     } catch (err) {
       addLog(`Ошибка получения аватарки VK Play: ${err.message}`, 'error');
       res.status(500).json({ ok: false, error: err.message });

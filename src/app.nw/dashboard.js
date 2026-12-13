@@ -2075,25 +2075,33 @@
       // Показываем кнопку отключения
       if (btnRevoke) btnRevoke.style.display = '';
       
-      // Показываем канал и загружаем аватарку
+      // Показываем канал если известен
       if (cfg.TWITCH_CHANNEL) {
         if (nameEl) {
           nameEl.textContent = cfg.TWITCH_CHANNEL;
           nameEl.style.display = '';
         }
         if (channelEl) channelEl.value = cfg.TWITCH_CHANNEL;
-        
-        // Загружаем аватарку канала
-        fetch('/api/twitch/channel-avatar')
-          .then(r => r.json())
-          .then(data => {
-            if (data.ok && avatarEl) {
-              avatarEl.src = data.avatarUrl;
-              avatarEl.style.display = 'block';
-            }
-          })
-          .catch(e => console.error('Ошибка загрузки аватарки Twitch:', e));
       }
+      
+      // Загружаем аватарку и канал всегда когда есть токен
+      fetch('/api/twitch/channel-avatar')
+        .then(r => r.json())
+        .then(data => {
+          if (data.ok && avatarEl) {
+            avatarEl.src = data.avatarUrl;
+            avatarEl.style.display = 'block';
+          }
+          // Если канал не был установлен, подтягиваем из API
+          if (data.ok && data.login && cfg.TWITCH_CHANNEL !== data.login) {
+            if (nameEl) {
+              nameEl.textContent = data.login;
+              nameEl.style.display = '';
+            }
+            if (channelEl) channelEl.value = data.login;
+          }
+        })
+        .catch(e => console.error('Ошибка загрузки аватарки Twitch:', e));
     } else {
       statusEl.textContent = 'Не авторизован';
       statusEl.style.color = '#555';
@@ -2288,24 +2296,31 @@
       // Показываем кнопку отключения
       if (btnRevoke) btnRevoke.style.display = '';
       
-      // Показываем название канала
+      // Показываем название канала если известно
       if (cfg.VKPLAY_CHANNEL_SLUG) {
         if (nameEl) {
           nameEl.textContent = cfg.VKPLAY_CHANNEL_SLUG;
           nameEl.style.display = '';
         }
-        
-        // Загружаем аватарку канала VK Play
-        fetch('/api/vkplay/channel-avatar')
-          .then(r => r.json())
-          .then(data => {
-            if (data.ok && avatarEl) {
-              avatarEl.src = data.avatarUrl;
-              avatarEl.style.display = 'block';
-            }
-          })
-          .catch(e => console.error('Ошибка загрузки аватарки VK Play:', e));
       }
+      
+      // Загружаем аватарку всегда когда есть токен
+      fetch('/api/vkplay/channel-avatar')
+        .then(r => r.json())
+        .then(data => {
+          if (data.ok && avatarEl) {
+            avatarEl.src = data.avatarUrl;
+            avatarEl.style.display = 'block';
+          }
+          // Если slug не был установлен, подтягиваем из API
+          if (data.ok && data.slug && cfg.VKPLAY_CHANNEL_SLUG !== data.slug) {
+            if (nameEl) {
+              nameEl.textContent = data.slug;
+              nameEl.style.display = '';
+            }
+          }
+        })
+        .catch(e => console.error('Ошибка загрузки аватарки VK Play:', e));
     } else {
       statusEl.textContent = 'Не подключён';
       statusEl.style.color = '#555';
