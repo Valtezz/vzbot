@@ -1256,7 +1256,7 @@ export function startServer(cfg) {
     const state = crypto.randomUUID();
     twitchOauthPending[state] = { createdAt: Date.now() };
     
-    const authUrl = `https://id.twitch.tv/oauth2/authorize?client_id=${TWITCH_CLIENT_ID}&redirect_uri=${encodeURIComponent(TWITCH_REDIRECT_URI)}&response_type=code&scope=chat%3Aread+chat%3edit&state=${state}`;
+    const authUrl = `https://id.twitch.tv/oauth2/authorize?client_id=${TWITCH_CLIENT_ID}&redirect_uri=${encodeURIComponent(TWITCH_REDIRECT_URI)}&response_type=code&scope=chat%3Aread+chat%3Aedit&state=${state}`;
     
     res.json({ ok: true, authUrl, state });
   });
