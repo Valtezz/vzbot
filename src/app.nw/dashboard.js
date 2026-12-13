@@ -1141,6 +1141,40 @@
   }
 
   // ==========================================
+  // ПОДКЛЮЧЕНИЕ К ЧАТУ (chat-stream)
+  // ==========================================
+
+  function connectChatStream() {
+    const es = new EventSource('/api/chat-stream');
+    
+    es.addEventListener('config', (e) => {
+      console.log('[chat-stream] Config received:', e.data);
+    });
+    
+    es.addEventListener('chatMsg', (e) => {
+      console.log('[chat-stream] Received SSE event:', e.data);
+      var msg = JSON.parse(e.data);
+      if (msg && msg.author && msg.text) {
+        console.log('[chat-stream] Adding message:', msg.author, msg.text);
+        addLiveChatMessage(msg.author, msg.text, msg.isOwner, msg.isMod, msg.platform);
+        // Обновляем данные пользователя
+        fetch('/api/users').then(function(r) {
+          return r.json();
+        }).then(function(data) {
+          allUsers = data.users || {};
+          renderUsers();
+        }).catch(function() {});
+      }
+    });
+    
+    es.onerror = function(e) {
+      console.error('[chat-stream] Connection error:', e);
+      es.close();
+      setTimeout(connectChatStream, 3000);
+    };
+  }
+
+  // ==========================================
   // ТАБЫ (ПЕРЕКЛЮЧЕНИЕ ВКЛАДОК)
   // ==========================================
 
@@ -1288,6 +1322,7 @@
     initGiveaway(data.config);
     initWelcome(data.config);
     initMultiChannel(data.config);
+    connectChatStream();
     initStyles(data.config, data.widgetStyle, data.obsSources);
     initObs(data.config, data.obsSources);
     allUsers = data.users || {};
