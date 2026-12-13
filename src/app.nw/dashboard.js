@@ -1072,7 +1072,14 @@
   }
 
   function addLiveChatMessage(author, text, isOwner, isMod, platform) {
+    console.log('[addLiveChatMessage] author:', author, 'text:', text, 'platform:', platform);
     const box = document.getElementById('live-chat-messages');
+    console.log('[addLiveChatMessage] box:', box);
+    
+    if (!box) {
+      console.error('[addLiveChatMessage] live-chat-messages element not found!');
+      return;
+    }
     
     // Удаляем placeholder если это первое сообщение
     const placeholder = box.querySelector('.text-muted');
@@ -1112,8 +1119,10 @@
       </div>
     `;
     
+    console.log('[addLiveChatMessage] Appending div to box');
     box.appendChild(div);
     box.scrollTop = box.scrollHeight;
+    console.log('[addLiveChatMessage] Message added. Total children:', box.children.length);
     
     liveChatMessages.push({ author, text, platform, time: new Date().toLocaleTimeString() });
     if (liveChatMessages.length > 100) liveChatMessages.shift();
