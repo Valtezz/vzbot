@@ -560,6 +560,23 @@
     showToast('Настройки чата сохранены');
   }
 
+  function saveWelcomeSettings() {
+    const enabled = document.getElementById('welcome-enabled').checked;
+    const message = document.getElementById('welcome-message').value.trim();
+    const cooldown = Number(document.getElementById('welcome-cooldown').value) * 1000 || 300000;
+    
+    fetch('/api/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        WELCOME_ENABLED: enabled,
+        WELCOME_MESSAGE: message,
+        WELCOME_COOLDOWN_MS: cooldown
+      })
+    });
+    showToast('Настройки приветствий сохранены');
+  }
+
   function testObs() {
     const obsUrl = document.getElementById('obs-url').value.trim();
     if (!obsUrl) {
@@ -869,17 +886,38 @@
     if (placeholder) placeholder.remove();
     
     const div = document.createElement('div');
-    div.style.padding = '6px 8px';
+    div.style.padding = '8px 10px';
     div.style.borderBottom = '1px solid #1e293b';
     div.style.fontSize = '13px';
-    div.style.lineHeight = '1.4';
+    div.style.lineHeight = '1.5';
+    div.style.display = 'flex';
+    div.style.alignItems = 'flex-start';
+    div.style.gap = '8px';
     
-    const platformIcon = platform === 'twitch' ? '🟣' : platform === 'vkplay' ? '🟣' : '🔴';
-    const platformLabel = platform ? `<span style="color:#64748b; font-size:11px; margin-left:6px;">${platformIcon} ${platform}</span>` : '';
+    // Иконки платформ
+    const platformIcons = {
+      youtube: { icon: '🔴', label: 'YouTube', color: '#ff0000' },
+      twitch: { icon: '🟣', label: 'Twitch', color: '#9146ff' },
+      vkplay: { icon: '🟢', label: 'VK Play', color: '#00ff00' }
+    };
+    
+    const platformInfo = platform && platformIcons[platform] ? platformIcons[platform] : null;
+    const platformBadge = platformInfo 
+      ? `<span style="display:inline-flex;align-items:center;gap:3px;background:#1e293b;padding:2px 6px;border-radius:4px;font-size:11px;color:${platformInfo.color};margin-right:4px;">${platformInfo.icon} ${platformInfo.label}</span>`
+      : '';
+    
     const role = isOwner ? '👑' : isMod ? '🛡️' : '';
     const authorColor = isOwner ? '#f59e0b' : isMod ? '#3b82f6' : '#e2e8f0';
     
-    div.innerHTML = `<span style="color:${authorColor}; font-weight:bold;">${role} ${author}</span>${platformLabel}<span style="color:#94a3b8;">:</span> <span style="color:#f1f5f9;">${text}</span>`;
+    div.innerHTML = `
+      <div style="flex:1;">
+        <div style="display:flex;align-items:center;gap:6px;margin-bottom:2px;">
+          ${platformBadge}
+          <span style="color:${authorColor}; font-weight:bold;">${role} ${author}</span>
+        </div>
+        <div style="color:#f1f5f9; margin-left:4px;">${text}</div>
+      </div>
+    `;
     
     box.appendChild(div);
     box.scrollTop = box.scrollHeight;
@@ -981,7 +1019,7 @@
       allUsers = users || {};
       renderUsers();
     });
-    es.addEventListener('message', (e) => {
+    es.addEventListener('chatMessage', (e) => {
       var msg = JSON.parse(e.data);
       if (msg && msg.author && msg.text) {
         addLiveChatMessage(msg.author, msg.text, msg.isOwner, msg.isMod, msg.platform);
@@ -1044,6 +1082,7 @@
     updateModeLabels(data.config.TEST_MODE);
     initTimers(data.config);
     initGiveaway(data.config);
+    initWelcome(data.config);
     initStyles(data.config, data.widgetStyle, data.obsSources);
     initObs(data.config, data.obsSources);
     allUsers = data.users || {};
@@ -1203,6 +1242,13 @@
     window['_gwSound_giveaway_start'] = cfg.GIVEAWAY_SOUND_FILE || '';
     window['_gwSound_giveaway_end'] = cfg.GIVEAWAY_END_SOUND_FILE || '';
     window['_gwSound_like_sound'] = cfg.LIKE_SOUND_FILE || '';
+  }
+
+  function initWelcome(cfg) {
+    const el = (id) => document.getElementById(id);
+    if (el('welcome-enabled')) el('welcome-enabled').checked = cfg.WELCOME_ENABLED || false;
+    if (el('welcome-message')) el('welcome-message').value = cfg.WELCOME_MESSAGE || 'Добро пожаловать, {name}! Рады тебя видеть! 🎉';
+    if (el('welcome-cooldown')) el('welcome-cooldown').value = (cfg.WELCOME_COOLDOWN_MS || 300000) / 1000;
   }
 
   function saveGiveawaySettings() {

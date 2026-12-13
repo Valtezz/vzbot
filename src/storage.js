@@ -57,7 +57,11 @@ const DEFAULTS = {
   LINKS: [],
   OBS_SOURCES: {},
   OBS_AUTO_ADD_SOURCES: true,
-  OBS_SCENES: []
+  OBS_SCENES: [],
+  // Приветствия новых зрителей
+  WELCOME_ENABLED: false,
+  WELCOME_MESSAGE: 'Добро пожаловать, {name}! Рады тебя видеть! 🎉',
+  WELCOME_COOLDOWN_MS: 300000
 };
 
 function deepMerge(target, source) {
@@ -233,7 +237,9 @@ function _saveDbImpl(pathToUse) {
       'GIVEAWAY_END_SOUND_FILE', 'LIKE_MULTIPLIER', 'GIVEAWAY_DURATION_MS',
       'LIKE_CHECK_INTERVAL_MS', 'POST_INTERVAL_MS', 'INACTIVITY_LIMIT_MS',
       'COMMAND_COOLDOWN_MS', 'TEXT_COMMANDS', 'LINKS', 'OBS_SOURCES',
-      'OBS_AUTO_ADD_SOURCES', 'OBS_SCENES'];
+      'OBS_AUTO_ADD_SOURCES', 'OBS_SCENES',
+      'WELCOME_ENABLED', 'WELCOME_MESSAGE', 'WELCOME_COOLDOWN_MS'
+    ];
     
     for (let i = 0; i < keys.length; i++) {
       const k = keys[i];

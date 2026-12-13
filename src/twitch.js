@@ -148,6 +148,9 @@ function processTwitchCommand(userId, author, text, isOwner, isMod, isVip) {
   broadcastAdmin('users', state.db.users);
   state.lastChatActivity = Date.now();
   
+  // Отправка приветствия новому пользователю
+  sendWelcomeMessage(userId, user.name);
+  
   // Вывод в прозрачный виджет чата OBS
   if (shouldShowInChatWidget(text)) {
     broadcastChat('message', {
@@ -242,4 +245,36 @@ function processTwitchCommand(userId, author, text, isOwner, isMod, isVip) {
     sendTwitchMessage(`🛡️ ${user.name} активировал мод-команду "${cmd}"`);
     return;
   }
+}
+
+/**
+ * Отправить приветствие новому пользователю
+ * Приветствие отправляется только один раз за кулдаун
+ */
+function sendWelcomeMessage(userId, userName) {
+  const config = state.config;
+  
+  // Проверка включены ли приветствия
+  if (!config.WELCOME_ENABLED) return;
+  
+  const welcomeMessage = config.WELCOME_MESSAGE || 'Добро пожаловать, {name}! Рады тебя видеть! 🎉';
+  const cooldownMs = config.WELCOME_COOLDOWN_MS || 300000; // 5 минут по умолчанию
+  
+  // Проверяем кулдаун
+  const lastWelcome = state._lastWelcome || {};
+  const lastWelcomeTime = lastWelcome[userId] || 0;
+  
+  if (Date.now() - lastWelcomeTime < cooldownMs) return;
+  
+  // Заменяем {name} на имя пользователя
+  const welcomeText = welcomeMessage.replace(/\{name\}/g, userName);
+  
+  // Отправляем приветствие
+  sendTwitchMessage(welcomeText);
+  
+  // Сохраняем время последнего приветствия
+  if (!state._lastWelcome) state._lastWelcome = {};
+  state._lastWelcome[userId] = Date.now();
+  
+  addLog(`[Twitch] Приветствие для ${userName}`, 'success');
 }

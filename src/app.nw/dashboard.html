@@ -106,6 +106,27 @@
       </div>
 
       <div class="card">
+        <h3>👋 Приветствия</h3>
+        <div class="field">
+          <label>
+            <input type="checkbox" id="welcome-enabled" onchange="saveWelcomeSettings()" />
+            Включить приветствия
+          </label>
+        </div>
+        <div class="field">
+          <label>Сообщение приветствия</label>
+          <textarea id="welcome-message" rows="3" placeholder="Добро пожаловать, {name}! Рады тебя видеть! 🎉" onchange="saveWelcomeSettings()">Добро пожаловать, {name}! Рады тебя видеть! 🎉</textarea>
+          <small class="text-muted">Используйте {name} для подстановки имени пользователя</small>
+        </div>
+        <div class="field">
+          <label>Кулдаун (секунды)</label>
+          <input type="number" id="welcome-cooldown" value="300" min="60" step="60" onchange="saveWelcomeSettings()" />
+          <small class="text-muted">Минимум 60 секунд между приветствиями одного пользователя</small>
+        </div>
+        <button class="btn" onclick="saveWelcomeSettings()">💾 Сохранить приветствия</button>
+      </div>
+
+      <div class="card">
         <h3>🏆 Лайки</h3>
         <div class="field">
           <label>Монет за сообщение</label>

@@ -179,6 +179,9 @@ function processCommand(userId, author, text, isOwner, isMod, isVip) {
   }
   saveDb();
 
+  // Отправка приветствия новому пользователю
+  sendWelcomeMessage(userId, user.name);
+
   // Вывод в прозрачный виджет чата OBS (исключая команды и триггер раздачи)
   if (shouldShowInChatWidget(text)) {
     // Используем displayName как fallback если user.name пустой
@@ -190,7 +193,8 @@ function processCommand(userId, author, text, isOwner, isMod, isVip) {
       isOwner: user.isOwner,
       isMod: user.isMod,
       isVip: user.isVip,
-      hideMs: Number(state.config.CHAT_MESSAGE_HIDE_MS ?? 15000)
+      hideMs: Number(state.config.CHAT_MESSAGE_HIDE_MS ?? 15000),
+      platform: 'youtube'
     });
   }
 
@@ -272,6 +276,38 @@ export function sendChatMessage(text) {
   } else {
     addLog(`[Симуляция] ${text}`, 'info');
   }
+}
+
+/**
+ * Отправить приветствие новому пользователю
+ * Приветствие отправляется только один раз за кулдаун
+ */
+function sendWelcomeMessage(userId, userName) {
+  const config = state.config;
+  
+  // Проверка включены ли приветствия
+  if (!config.WELCOME_ENABLED) return;
+  
+  const welcomeMessage = config.WELCOME_MESSAGE || 'Добро пожаловать, {name}! Рады тебя видеть! 🎉';
+  const cooldownMs = config.WELCOME_COOLDOWN_MS || 300000; // 5 минут по умолчанию
+  
+  // Проверяем кулдаун
+  const lastWelcome = state._lastWelcome || {};
+  const lastWelcomeTime = lastWelcome[userId] || 0;
+  
+  if (Date.now() - lastWelcomeTime < cooldownMs) return;
+  
+  // Заменяем {name} на имя пользователя
+  const welcomeText = welcomeMessage.replace(/\{name\}/g, userName);
+  
+  // Отправляем приветствие
+  sendChatMessage(welcomeText);
+  
+  // Сохраняем время последнего приветствия
+  if (!state._lastWelcome) state._lastWelcome = {};
+  state._lastWelcome[userId] = Date.now();
+  
+  addLog(`Приветствие для ${userName}`, 'success');
 }
 
 export async function stopYouTube() {

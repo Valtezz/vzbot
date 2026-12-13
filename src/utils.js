@@ -25,7 +25,9 @@ export function broadcastAdmin(event, data) {
 }
 
 export function broadcastChat(event, data) {
-  const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+  // SSE событие 'message' зарезервировано в EventSource API, поэтому используем 'chatMessage'
+  const eventName = event === 'message' ? 'chatMessage' : event;
+  const payload = `event: ${eventName}\ndata: ${JSON.stringify(data)}\n\n`;
   // Отправляем в OBS виджет чата
   for (const res of state.chatClients) {
     try { res.write(payload); } catch (e) { /* клиент отключён */ }
