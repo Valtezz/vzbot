@@ -53,10 +53,9 @@
 <div class="wrap">
   <div class="tabs">
     <button class="tab-btn active" data-tab="main">Основное</button>
+    <button class="tab-btn" data-tab="commands">Команды</button>
+    <button class="tab-btn" data-tab="giveaway">Раздача</button>
     <button class="tab-btn" data-tab="obs">OBS</button>
-    <button class="tab-btn" data-tab="youtube">YouTube</button>
-    <button class="tab-btn" data-tab="twitch">Twitch</button>
-    <button class="tab-btn" data-tab="vkplay">VK Play</button>
     <button class="tab-btn" data-tab="settings">Настройки</button>
   </div>
 
@@ -140,6 +139,216 @@
           </div>
         </div>
       </div>
+
+      <!-- ОAUTH: YOUTUBE -->
+      <div class="card full">
+        <h3>🔑 YouTube OAuth</h3>
+        <div id="oauth-status">
+          <div class="oauth-item">
+            <span id="status-streamer" class="oauth-status">Не авторизован</span>
+            <button class="btn" onclick="startOAuth('streamer')" id="btn-oauth-streamer">🔐 Авторизовать стримера</button>
+            <button class="btn danger" onclick="revokeOAuth('streamer')" style="display:none;" id="btn-revoke-streamer">Отключить</button>
+            <div class="oauth-profile">
+              <img id="avatar-streamer" src="" alt="" style="display:none; width:32px; height:32px; border-radius:50%; margin-right:8px;" />
+              <span id="name-streamer" style="display:none;"></span>
+            </div>
+          </div>
+          
+          <div class="oauth-item" style="margin-top:12px;">
+            <span id="status-bot" class="oauth-status">Не авторизован</span>
+            <button class="btn" onclick="startOAuth('bot')" id="btn-oauth-bot">🔐 Авторизовать бота</button>
+            <button class="btn danger" onclick="revokeOAuth('bot')" style="display:none;" id="btn-revoke-bot">Отключить</button>
+            <div class="oauth-profile">
+              <img id="avatar-bot" src="" alt="" style="display:none; width:32px; height:32px; border-radius:50%; margin-right:8px;" />
+              <span id="name-bot" style="display:none;"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ОAUTH: TWITCH -->
+      <div class="card">
+        <h3>🔑 Twitch OAuth</h3>
+        <div id="twitch-oauth-status">
+          <div class="oauth-item">
+            <span id="status-twitch" class="oauth-status">Не авторизован</span>
+            <button class="btn" onclick="startTwitchOAuth()" id="btn-start-twitch-oauth">🔐 Авторизовать Twitch</button>
+            <button class="btn danger" onclick="revokeTwitch()" style="display:none;" id="btn-revoke-twitch">Отключить</button>
+            <div class="oauth-profile">
+              <img id="avatar-twitch" src="" alt="" style="display:none; width:32px; height:32px; border-radius:50%; margin-right:8px;" />
+              <span id="name-twitch" style="display:none;"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>⚙️ Twitch канал</h3>
+        <div class="field">
+          <label>Канал (никнейм)</label>
+          <input type="text" id="twitch-channel" placeholder="Определяется автоматически" readonly />
+        </div>
+        <button class="btn" onclick="resolveTwitchChannel()" style="margin-top:10px;">🔍 Определить канал</button>
+      </div>
+
+      <!-- ОAUTH: VK PLAY -->
+      <div class="card">
+        <h3>🔑 VK Play Live OAuth</h3>
+        <div id="vkplay-oauth-status">
+          <div class="oauth-item">
+            <span id="status-vkplay" class="oauth-status">Не подключён</span>
+            <button class="btn" onclick="openVkplayAuth()" id="btn-start-vkplay-oauth" style="background: #6c5ce7;">🔗 Авторизовать через OAuth</button>
+            <button class="btn danger" onclick="revokeVkplay()" style="display:none;" id="btn-revoke-vkplay">Отключить</button>
+            <div class="oauth-profile">
+              <img id="avatar-vkplay" src="" alt="" style="display:none; width:32px; height:32px; border-radius:50%; margin-right:8px;" />
+              <span id="name-vkplay" style="display:none;"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>ℹ️ О платформах</h3>
+        <p style="font-size:13px; line-height:1.6; color:#aaa;">
+          <strong>YouTube:</strong> Чат и лайки подключаются автоматически после OAuth авторизации.<br><br>
+          <strong>Twitch:</strong> Чат подключается автоматически после OAuth авторизации.<br><br>
+          <strong>VK Play Live:</strong> WebSocket API для чата и событий. Награды управляются через WebSocket.<br>
+          Команды: <code style="color:#6c5ce7;">!название</code>, <code style="color:#6c5ce7;">!категория</code>, <code style="color:#6c5ce7;">!награды</code>
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB: COMMANDS -->
+  <div class="tab-content" id="tab-commands">
+    <div class="grid2">
+      <div class="card">
+        <h3>🔊 Общие звуковые команды</h3>
+        <div id="sound-commands-list"></div>
+        <div class="field" style="margin-top:15px;">
+          <label>Команда (например: !привет)</label>
+          <input type="text" id="new-sound-cmd" placeholder="!команда" />
+        </div>
+        <div class="field">
+          <label>Файл звука</label>
+          <input type="text" id="new-sound-file" readonly />
+          <button class="btn" onclick="document.getElementById('new-sound-file-input').click()" style="margin-top:5px;">📁 Выбрать файл</button>
+          <input type="file" id="new-sound-file-input" style="display:none;" onchange="onSoundFileSelect(this)" />
+        </div>
+        <button class="btn" onclick="addSoundCommand()" style="margin-top:10px;">➕ Добавить команду</button>
+      </div>
+
+      <div class="card">
+        <h3>⭐ VIP звуковые команды</h3>
+        <div id="vip-sound-commands-list"></div>
+        <div class="field" style="margin-top:15px;">
+          <label>Команда (например: !vip_hello)</label>
+          <input type="text" id="new-vip-sound-cmd" placeholder="!команда" />
+        </div>
+        <div class="field">
+          <label>Файл звука</label>
+          <input type="text" id="new-vip-sound-file" readonly />
+          <button class="btn" onclick="document.getElementById('new-vip-sound-file-input').click()" style="margin-top:5px;">📁 Выбрать файл</button>
+          <input type="file" id="new-vip-sound-file-input" style="display:none;" onchange="onVipSoundFileSelect(this)" />
+        </div>
+        <button class="btn" onclick="addVipSoundCommand()" style="margin-top:10px;">➕ Добавить VIP команду</button>
+      </div>
+
+      <div class="card">
+        <h3>🛡️ Модератор звуковые команды</h3>
+        <div id="mod-sound-commands-list"></div>
+        <div class="field" style="margin-top:15px;">
+          <label>Команда (например: !mod_sound)</label>
+          <input type="text" id="new-mod-sound-cmd" placeholder="!команда" />
+        </div>
+        <div class="field">
+          <label>Файл звука</label>
+          <input type="text" id="new-mod-sound-file" readonly />
+          <button class="btn" onclick="document.getElementById('new-mod-sound-file-input').click()" style="margin-top:5px;">📁 Выбрать файл</button>
+          <input type="file" id="new-mod-sound-file-input" style="display:none;" onchange="onModSoundFileSelect(this)" />
+        </div>
+        <button class="btn" onclick="addModSoundCommand()" style="margin-top:10px;">➕ Добавить мод команду</button>
+      </div>
+
+      <div class="card">
+        <h3>📝 Текстовые команды</h3>
+        <div id="text-commands-list"></div>
+        <div class="field" style="margin-top:15px;">
+          <label>Команда (например: !помощь)</label>
+          <input type="text" id="new-text-cmd" placeholder="!команда" />
+        </div>
+        <div class="field">
+          <label>Ответ</label>
+          <input type="text" id="new-text-response" placeholder="Текст ответа" />
+        </div>
+        <button class="btn" onclick="addTextCommand()" style="margin-top:10px;">➕ Добавить текстовую команду</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB: GIVEAWAY -->
+  <div class="tab-content" id="tab-giveaway">
+    <div class="grid2">
+      <div class="card">
+        <h3>🎁 Настройки раздачи</h3>
+        <div class="field">
+          <label>Длительность (минуты)</label>
+          <input type="number" id="gw-duration" value="10" min="1" />
+        </div>
+        <div class="field">
+          <label>Триггер (через запятую)</label>
+          <input type="text" id="gw-trigger" placeholder="лайк,подписка,просмотр" />
+        </div>
+        <div class="field">
+          <label>Шаг лайков для milestone</label>
+          <input type="number" id="gw-milestone" value="100" min="1" />
+        </div>
+        <div class="field">
+          <label>Множитель награды</label>
+          <input type="number" id="gw-multiplier" value="1" min="1" step="0.1" />
+        </div>
+        <div class="field">
+          <label>Шаг звука (монеты)</label>
+          <input type="number" id="gw-sound-step" value="50" min="1" />
+        </div>
+        <button class="btn" onclick="saveGiveawaySettings()" style="margin-top:10px;">💾 Сохранить настройки</button>
+      </div>
+
+      <div class="card">
+        <h3>🔊 Звуки раздачи</h3>
+        <div class="field">
+          <label>Звук начала раздачи</label>
+          <input type="text" id="gw-sound-start" placeholder="sounds/giveaway_start.mp3" readonly />
+          <button class="btn" onclick="document.getElementById('gw-sound-start-input').click()" style="margin-top:5px;">📁 Выбрать</button>
+          <input type="file" id="gw-sound-start-input" style="display:none;" onchange="onGiveawaySoundSelect(this, 'gw-sound-start', 'giveaway_start')" />
+        </div>
+        <div class="field">
+          <label>Звук окончания раздачи</label>
+          <input type="text" id="gw-sound-end" placeholder="sounds/giveaway_end.mp3" readonly />
+          <button class="btn" onclick="document.getElementById('gw-sound-end-input').click()" style="margin-top:5px;">📁 Выбрать</button>
+          <input type="file" id="gw-sound-end-input" style="display:none;" onchange="onGiveawaySoundSelect(this, 'gw-sound-end', 'giveaway_end')" />
+        </div>
+        <div class="field">
+          <label>Звук лайка</label>
+          <input type="text" id="gw-sound-like" placeholder="sounds/like.mp3" readonly />
+          <button class="btn" onclick="document.getElementById('gw-sound-like-input').click()" style="margin-top:5px;">📁 Выбрать</button>
+          <input type="file" id="gw-sound-like-input" style="display:none;" onchange="onGiveawaySoundSelect(this, 'gw-sound-like', 'like_sound')" />
+        </div>
+        <button class="btn" onclick="saveGiveawaySounds()" style="margin-top:10px;">💾 Сохранить звуки</button>
+      </div>
+
+      <div class="card full">
+        <h3>🎮 Управление раздачей</h3>
+        <div class="field">
+          <label>Приз (монеты)</label>
+          <input type="number" id="giveaway-prize" value="100" min="1" />
+        </div>
+        <button class="btn" onclick="startGiveawayManual()" style="background: #22c55e;">▶️ Начать раздачу</button>
+        <button class="btn danger" onclick="stopGiveaway()" style="margin-left:10px;">⏹️ Остановить</button>
+        <div id="giveaway-status" style="margin-top:15px; padding:10px; background:#1e293b; border-radius:8px; color:#94a3b8;">
+          Раздача не активна
+        </div>
+      </div>
     </div>
   </div>
 
@@ -213,105 +422,6 @@
     </div>
   </div>
 
-  <!-- TAB: YOUTUBE -->
-  <div class="tab-content" id="tab-youtube">
-    <div class="grid2">
-      <div class="card">
-        <h3>🔑 Авторизация</h3>
-        
-        <!-- Статус стримера -->
-        <div id="oauth-status">
-          <div class="oauth-item">
-            <span id="status-streamer" class="oauth-status">Не авторизован</span>
-            <button class="btn" onclick="startOAuth('streamer')" id="btn-oauth-streamer">🔐 Авторизовать стримера</button>
-            <button class="btn danger" onclick="revokeOAuth('streamer')" style="display:none;" id="btn-revoke-streamer">Отключить</button>
-            <div class="oauth-profile">
-              <img id="avatar-streamer" src="" alt="" style="display:none; width:32px; height:32px; border-radius:50%; margin-right:8px;" />
-              <span id="name-streamer" style="display:none;"></span>
-            </div>
-          </div>
-          
-          <div class="oauth-item" style="margin-top:12px;">
-            <span id="status-bot" class="oauth-status">Не авторизован</span>
-            <button class="btn" onclick="startOAuth('bot')" id="btn-oauth-bot">🔐 Авторизовать бота</button>
-            <button class="btn danger" onclick="revokeOAuth('bot')" style="display:none;" id="btn-revoke-bot">Отключить</button>
-            <div class="oauth-profile">
-              <img id="avatar-bot" src="" alt="" style="display:none; width:32px; height:32px; border-radius:50%; margin-right:8px;" />
-              <span id="name-bot" style="display:none;"></span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="card">
-        <h3>ℹ️ Информация</h3>
-        <p style="font-size:13px; line-height:1.6; color:#aaa;">
-          Авторизация YouTube происходит автоматически через OAuth API.<br>
-          После авторизации стримера и бота чат и лайки подключаются автоматически.
-        </p>
-      </div>
-    </div>
-  </div>
-
-  <!-- TAB: TWITCH -->
-  <div class="tab-content" id="tab-twitch">
-    <div class="grid2">
-      <div class="card">
-        <h3>🔑 Авторизация</h3>
-        
-        <div id="twitch-oauth-status">
-          <div class="oauth-item">
-            <span id="status-twitch" class="oauth-status">Не авторизован</span>
-            <button class="btn" onclick="startTwitchOAuth()" id="btn-start-twitch-oauth">🔐 Авторизовать Twitch</button>
-            <button class="btn danger" onclick="revokeTwitch()" style="display:none;" id="btn-revoke-twitch">Отключить</button>
-            <div class="oauth-profile">
-              <img id="avatar-twitch" src="" alt="" style="display:none; width:32px; height:32px; border-radius:50%; margin-right:8px;" />
-              <span id="name-twitch" style="display:none;"></span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="card">
-        <h3>⚙️ Настройки Twitch</h3>
-        <div class="field">
-          <label>Канал (никнейм)</label>
-          <input type="text" id="twitch-channel" placeholder="Определяется автоматически" readonly />
-        </div>
-        <button class="btn" onclick="resolveTwitchChannel()" style="margin-top:10px;">🔍 Определить канал</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- TAB: VK PLAY -->
-  <div class="tab-content" id="tab-vkplay">
-    <div class="grid2">
-      <div class="card">
-        <h3>🔑 Подключение</h3>
-        
-        <div id="vkplay-oauth-status">
-          <div class="oauth-item">
-            <span id="status-vkplay" class="oauth-status">Не подключён</span>
-            <button class="btn" onclick="openVkplayAuth()" id="btn-start-vkplay-oauth" style="background: #6c5ce7;">🔗 Авторизовать через OAuth</button>
-            <button class="btn danger" onclick="revokeVkplay()" style="display:none;" id="btn-revoke-vkplay">Отключить</button>
-            <div class="oauth-profile">
-              <img id="avatar-vkplay" src="" alt="" style="display:none; width:32px; height:32px; border-radius:50%; margin-right:8px;" />
-              <span id="name-vkplay" style="display:none;"></span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="card">
-        <h3>ℹ️ О платформе</h3>
-        <p style="font-size:13px; line-height:1.6; color:#aaa;">
-          VK Play Live использует WebSocket API для чата и событий.<br>
-          Награды управляются через WebSocket-события (reward, redemptions).<br>
-          Команды в чате: <code style="color:#6c5ce7;">!название</code>, <code style="color:#6c5ce7;">!категория</code>, <code style="color:#6c5ce7;">!награды</code>, <code style="color:#6c5ce7;">!redemptions</code>
-        </p>
-      </div>
-    </div>
-  </div>
 
   <!-- TAB: SETTINGS -->
   <div class="tab-content" id="tab-settings">
