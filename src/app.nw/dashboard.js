@@ -1005,6 +1005,9 @@
       updateVkplayStatus(false);
     }
     
+    // Обновляем статус Twitch
+    updateTwitchStatus(data.config);
+    
     data.logs.forEach(appendLog);
   }
 
@@ -2055,6 +2058,43 @@
   // TWITCH OAUTH
   // ==========================================
 
+  function updateTwitchStatus(cfg) {
+    const statusEl = document.getElementById('twitch-oauth-status');
+    const btnAuth = document.getElementById('btn-start-twitch-oauth');
+    const btnRevoke = document.getElementById('btn-revoke-twitch');
+    const channelEl = document.getElementById('twitch-channel');
+    
+    if (!statusEl) return;
+    
+    const hasToken = cfg.TWITCH_OAUTH && cfg.TWITCH_OAUTH.length > 10;
+    
+    if (hasToken) {
+      statusEl.innerHTML = '✅ Авторизован';
+      statusEl.style.color = '#f97316';
+      
+      // Скрываем кнопку авторизации
+      if (btnAuth) btnAuth.style.display = 'none';
+      // Показываем кнопку отключения
+      if (btnRevoke) btnRevoke.style.display = '';
+      
+      // Показываем канал
+      if (cfg.TWITCH_CHANNEL) {
+        statusEl.innerHTML += '<br><small>Канал: ' + cfg.TWITCH_CHANNEL + '</small>';
+        if (channelEl) channelEl.value = cfg.TWITCH_CHANNEL;
+      }
+    } else {
+      statusEl.innerHTML = 'Не авторизован';
+      statusEl.style.color = '#555';
+      
+      // Показываем кнопку авторизации
+      if (btnAuth) btnAuth.style.display = '';
+      // Скрываем кнопку отключения
+      if (btnRevoke) btnRevoke.style.display = 'none';
+      
+      if (channelEl) channelEl.value = '';
+    }
+  }
+
   async function resolveTwitchChannel() {
     try {
       const res = await fetch('/api/twitch/channel-name');
@@ -2082,9 +2122,12 @@
         return;
       }
 
+      // Показываем статус ожидания
       const statusEl = document.getElementById('twitch-oauth-status');
-      statusEl.innerHTML = '✅ Авторизован';
-      statusEl.style.color = '#f97316';
+      statusEl.innerHTML = '⏳ Ожидание авторизации...';
+      statusEl.style.color = '#f0a500';
+      
+      showToast('Открываю Twitch авторизацию...', false);
 
       // Открываем OAuth URL в системном браузере
       await fetch('/api/youtube/open-url', {
@@ -2093,8 +2136,6 @@
         body: JSON.stringify({ url: data.authUrl })
       });
 
-      showToast('Открываю Twitch авторизацию...', false);
-      
       // Проверяем статус
       const checkStatus = setInterval(async () => {
         try {
@@ -2103,11 +2144,11 @@
           const hasToken = configData.config.TWITCH_OAUTH;
           
           if (hasToken && hasToken.length > 10) {
-            statusEl.innerHTML = '✅ Авторизован';
-            statusEl.style.color = '#f97316';
             clearInterval(checkStatus);
             showToast('Twitch авторизован!', false);
-            document.getElementById('btn-revoke-twitch').style.display = '';
+            
+            // Обновляем статус через функцию
+            updateTwitchStatus(configData.config);
             
             // Автоматически определяем канал
             resolveTwitchChannel();
@@ -2119,6 +2160,8 @@
 
     } catch (e) {
       showToast('Ошибка: ' + e.message, true);
+      statusEl.innerHTML = 'Не авторизован';
+      statusEl.style.color = '#555';
     }
   }
 
@@ -2126,10 +2169,15 @@
     if (!confirm('Отключить Twitch?')) return;
     try {
       await fetch('/api/twitch/revoke', { method: 'POST' });
-      document.getElementById('twitch-oauth-status').innerHTML = 'Не авторизован';
-      document.getElementById('twitch-oauth-status').style.color = '#555';
-      document.getElementById('btn-revoke-twitch').style.display = 'none';
       showToast('Twitch отключён', false);
+      
+      // Сбрасываем статус
+      const statusEl = document.getElementById('twitch-oauth-status');
+      statusEl.innerHTML = 'Не авторизован';
+      statusEl.style.color = '#555';
+      document.getElementById('btn-revoke-twitch').style.display = 'none';
+      document.getElementById('btn-start-twitch-oauth').style.display = '';
+      document.getElementById('twitch-channel').value = '';
     } catch (e) {
       showToast('Ошибка: ' + e.message, true);
     }
