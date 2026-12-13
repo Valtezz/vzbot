@@ -1111,7 +1111,9 @@
   }
 
   function addLiveChatMessage(author, text, isOwner, isMod, platform) {
+    console.log('[addLiveChatMessage] Called with:', author, text.substring(0, 50));
     const box = document.getElementById('live-chat-messages');
+    console.log('[addLiveChatMessage] box found:', !!box);
     
     if (!box) {
       console.error('[addLiveChatMessage] live-chat-messages element not found!');
