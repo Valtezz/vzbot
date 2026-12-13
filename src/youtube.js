@@ -49,6 +49,10 @@ export async function initYouTube(cfg) {
  */
 async function initSingleYouTubeChannel(channel, fallbackConfig) {
   const config = channel ? { ...fallbackConfig, ...channel } : fallbackConfig || state.config;
+  const channelLabel = channel?.name || 'YouTube';
+  
+  addLog(`[${channelLabel}] Инициализация YouTube чата...`, 'info');
+  addLog(`[${channelLabel}] MANUAL_VIDEO_ID: ${config.MANUAL_VIDEO_ID || 'ПУСТОЙ!'}`, 'info');
   
   // Если MANUAL_VIDEO_ID пустой — пробуем получить автоматически
   let videoId = config.MANUAL_VIDEO_ID;

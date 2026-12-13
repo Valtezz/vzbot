@@ -98,7 +98,7 @@
         const cfg = JSON.parse(e.data);
         if (cfg.hideMs !== undefined) globalHideMs = Number(cfg.hideMs);
       });
-      es.addEventListener('message', (e) => {
+      es.addEventListener('chatMessage', (e) => {
         addMessage(JSON.parse(e.data));
       });
       es.addEventListener('clear', () => {

@@ -52,13 +52,16 @@ async function main() {
   await connectObs(CONFIG);
   addLog('OBS подключён', 'success');
 
-  // YouTube чат подключается всегда, если есть MANUAL_VIDEO_ID
-  if (CONFIG.MANUAL_VIDEO_ID) {
+  // YouTube чат подключается, если есть MANUAL_VIDEO_ID или STREAMER_REFRESH_TOKEN для автоопределения
+  if (CONFIG.MANUAL_VIDEO_ID || CONFIG.STREAMER_REFRESH_TOKEN) {
     await initYouTube(CONFIG);
-    state.ytConnected = true;
-    addLog('YouTube чат подключён', 'success');
+    if (state.ytConnected) {
+      addLog('YouTube чат подключён', 'success');
+    } else {
+      addLog('YouTube чат не подключён — проверьте MANUAL_VIDEO_ID или токены', 'warn');
+    }
   } else {
-    addLog('YouTube чат отключён — нет MANUAL_VIDEO_ID', 'info');
+    addLog('YouTube чат отключён — нет MANUAL_VIDEO_ID и STREAMER_REFRESH_TOKEN', 'info');
   }
 
   // Twitch чат подключается, если есть TWITCH_CHANNEL и TWITCH_OAUTH
