@@ -93,18 +93,23 @@
     }
 
     function connect() {
+      console.log('[OBS Chat] Connecting to /api/chat-stream...');
       const es = new EventSource('/api/chat-stream');
       es.addEventListener('config', (e) => {
+        console.log('[OBS Chat] Config received:', e.data);
         const cfg = JSON.parse(e.data);
         if (cfg.hideMs !== undefined) globalHideMs = Number(cfg.hideMs);
       });
       es.addEventListener('chatMsg', (e) => {
+        console.log('[OBS Chat] Received chatMsg:', e.data);
         addMessage(JSON.parse(e.data));
       });
       es.addEventListener('clear', () => {
+        console.log('[OBS Chat] Clear received');
         container.innerHTML = '';
       });
-      es.onerror = () => {
+      es.onerror = (e) => {
+        console.error('[OBS Chat] Connection error:', e);
         es.close();
         setTimeout(connect, 3000);
       };

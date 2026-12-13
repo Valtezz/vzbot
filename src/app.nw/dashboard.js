@@ -816,6 +816,7 @@
   let obsScenesList = [];
 
   function initObs(cfg, obsSources) {
+    console.log('[initObs] Called with cfg:', cfg, 'obsSources:', obsSources);
     const obsUrlEl = document.getElementById('obs-url');
     const obsPassEl = document.getElementById('obs-password');
     if (obsUrlEl) obsUrlEl.value = cfg.OBS_URL || '';
@@ -863,9 +864,11 @@
     renderObsSourceChecks(sources, sourceTypes);
 
     // Загружаем список сцен с сервера и обновляем чекбоксы
+    console.log('[initObs] Fetching scenes from /api/obs/scenes...');
     fetch('/api/obs/scenes')
       .then(r => r.json())
       .then(data => {
+        console.log('[initObs] Scenes received:', data);
         const newScenes = data.scenes || [];
         if (newScenes.length !== obsScenesList.length || newScenes.some((s, i) => s !== obsScenesList[i])) {
           obsScenesList = newScenes;
@@ -873,7 +876,7 @@
         }
       })
       .catch((err) => {
-        console.warn('[initObs] Не удалось получить сцены:', err.message);
+        console.error('[initObs] Failed to fetch scenes:', err);
       });
   }
 
@@ -1141,40 +1144,6 @@
   }
 
   // ==========================================
-  // ПОДКЛЮЧЕНИЕ К ЧАТУ (chat-stream)
-  // ==========================================
-
-  function connectChatStream() {
-    const es = new EventSource('/api/chat-stream');
-    
-    es.addEventListener('config', (e) => {
-      console.log('[chat-stream] Config received:', e.data);
-    });
-    
-    es.addEventListener('chatMsg', (e) => {
-      console.log('[chat-stream] Received SSE event:', e.data);
-      var msg = JSON.parse(e.data);
-      if (msg && msg.author && msg.text) {
-        console.log('[chat-stream] Adding message:', msg.author, msg.text);
-        addLiveChatMessage(msg.author, msg.text, msg.isOwner, msg.isMod, msg.platform);
-        // Обновляем данные пользователя
-        fetch('/api/users').then(function(r) {
-          return r.json();
-        }).then(function(data) {
-          allUsers = data.users || {};
-          renderUsers();
-        }).catch(function() {});
-      }
-    });
-    
-    es.onerror = function(e) {
-      console.error('[chat-stream] Connection error:', e);
-      es.close();
-      setTimeout(connectChatStream, 3000);
-    };
-  }
-
-  // ==========================================
   // ТАБЫ (ПЕРЕКЛЮЧЕНИЕ ВКЛАДОК)
   // ==========================================
 
@@ -1322,7 +1291,6 @@
     initGiveaway(data.config);
     initWelcome(data.config);
     initMultiChannel(data.config);
-    connectChatStream();
     initStyles(data.config, data.widgetStyle, data.obsSources);
     initObs(data.config, data.obsSources);
     allUsers = data.users || {};
