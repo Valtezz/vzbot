@@ -7,7 +7,7 @@ import { google } from 'googleapis';
 import { state } from './state.js';
 import { saveDb, getOrCreateUser, updateConfig } from './storage.js';
 import { addLog, broadcastAdmin, broadcastChat, getStatusSnapshot } from './utils.js';
-import { enqueueSound, playSoundInOBS, getScenes, getSceneStatus, restartSource, getSceneSources, connectObs, getObsInstance } from './obs.js';
+import { enqueueSound, playSoundInOBS, getScenes, getSceneStatus, restartSource, getSceneSources, connectObs, getObsInstance, retryConnectObs, getObsConnectStatus } from './obs.js';
 import { VkplayApi } from './vkplay-api.js';
 import {
   handleIncomingMessage,
@@ -446,6 +446,17 @@ export function startServer(cfg) {
       broadcastAdmin('users', state.db.users);
     }
     respond(res, { ok: true, users: state.db.users }, 'Пользователь удалён');
+  });
+
+  // Изменение баланса (+ или -)
+  app.post('/api/users/adjust-coins', (req, res) => {
+    const { userId, name, amount = 0 } = req.body || {};
+    const u = getOrCreateUser(userId || `sim_${name}`, name || userId);
+    u.isTestUser = true;
+    u.coins = Math.max(0, u.coins + Number(amount));
+    saveDb();
+    broadcastAdmin('users', state.db.users);
+    respond(res, { ok: true, users: state.db.users }, `Баланс ${name}: ${amount > 0 ? '+' : ''}${amount}`, 'info');
   });
 
   // === Управление командами ===
@@ -1003,6 +1014,105 @@ export function startServer(cfg) {
       }
     }
     respond(res, { ok }, `Все источники перезагружены`);
+  });
+
+  // === Toggle источника на сценах OBS ===
+
+  // Добавить/удалить источник на сцене по чекбоксу
+  app.post('/api/obs/toggle-source', async (req, res) => {
+    try {
+      const { sourceKey, sceneName, checked } = req.body || {};
+      if (!sourceKey || !sceneName || checked === undefined) {
+        return res.status(400).json({ ok: false, error: 'Необходимо указать sourceKey, sceneName и checked' });
+      }
+
+      addLog(`[toggle-source] ${sourceKey} на "${sceneName}" = ${checked}`, 'info');
+
+      // Определяем имя источника
+      let sourceName = null;
+      if (sourceKey === 'WIDGET_LIKES') sourceName = 'BotLikesWidget';
+      else if (sourceKey === 'WIDGET_CHAT') sourceName = 'BotChatWidget';
+
+      if (!sourceName) {
+        return res.status(400).json({ ok: false, error: `Неизвестный источник: ${sourceKey}` });
+      }
+
+      // Проверяем подключение к OBS
+      if (!state.obsConnected || !obs) {
+        addLog('[toggle-source] OBS не подключён', 'warn');
+        return respond(res, { ok: false, error: 'OBS не подключён' }, 'OBS не подключён', 'warn');
+      }
+
+      // Проверяем что источник существует
+      try {
+        const list = await obs.call('GetInputList');
+        const exists = (list['inputs'] || []).some(i => i.inputName === sourceName);
+        if (!exists) {
+          addLog(`[toggle-source] Источник "${sourceName}" не найден в OBS`, 'warn');
+          return respond(res, { ok: false, error: `Источник "${sourceName}" не найден в OBS` }, 'Источник не найден', 'warn');
+        }
+      } catch (err) {
+        addLog(`[toggle-source] Проверка источника: ${err.message}`, 'error');
+        return respond(res, { ok: false, error: err.message }, 'Ошибка проверки источника', 'error');
+      }
+
+      if (checked) {
+        // Добавляем источник на сцену
+        const sceneItems = await getSceneSources(sceneName);
+        const hasSource = sceneItems.some(s => s.name === sourceName);
+        if (hasSource) {
+          addLog(`[toggle-source] "${sourceName}" уже есть на "${sceneName}"`, 'info');
+          return respond(res, { ok: true, alreadyExists: true }, 'Источник уже есть на сцене');
+        }
+
+        try {
+          await obs.call('CreateSceneItem', { sceneName, sourceName });
+          addLog(`[toggle-source] ✓ "${sourceName}" добавлен на "${sceneName}"`, 'success');
+          respond(res, { ok: true, added: true }, 'Источник добавлен на сцену');
+        } catch (err) {
+          addLog(`[toggle-source] ✗ Не добавить "${sourceName}": ${err.message}`, 'error');
+          respond(res, { ok: false, error: err.message }, 'Ошибка добавления источника', 'error');
+        }
+      } else {
+        // Удаляем источник со сцены
+        const sceneItems = await getSceneSources(sceneName);
+        const sourceItem = sceneItems.find(s => s.name === sourceName);
+        if (!sourceItem) {
+          addLog(`[toggle-source] "${sourceName}" нет на "${sceneName}"`, 'info');
+          return respond(res, { ok: true, alreadyRemoved: true }, 'Источника нет на сцене');
+        }
+
+        try {
+          await obs.call('RemoveSceneItem', { sceneName, sceneItemId: sourceItem.id });
+          addLog(`[toggle-source] ✗ "${sourceName}" удалён с "${sceneName}"`, 'warn');
+          respond(res, { ok: true, removed: true }, 'Источник удалён со сцены');
+        } catch (err) {
+          addLog(`[toggle-source] ✗ Не удалить "${sourceName}": ${err.message}`, 'error');
+          respond(res, { ok: false, error: err.message }, 'Ошибка удаления источника', 'error');
+        }
+      }
+    } catch (err) {
+      addLog(`[toggle-source] Критическая ошибка: ${err.message}`, 'error');
+      respond(res, { ok: false, error: err.message }, 'Ошибка toggle источника', 'error');
+    }
+  });
+
+  // === Повторное подключение к OBS ===
+
+  // Получить статус подключения к OBS
+  app.get('/api/obs/connect-status', (req, res) => {
+    const status = getObsConnectStatus();
+    respond(res, status, 'Статус подключения OBS');
+  });
+
+  // Повторное подключение к OBS (3 попытки)
+  app.post('/api/obs/retry-connect', async (req, res) => {
+    try {
+      await retryConnectObs();
+      respond(res, { success: true }, 'Запущено повторное подключение к OBS');
+    } catch (err) {
+      respond(res, { success: false, error: err.message }, 'Ошибка повторного подключения', 'error');
+    }
   });
 
   // === Автообновление из Git ===
@@ -1631,9 +1741,9 @@ export function startServer(cfg) {
         return res.status(404).json({ ok: false, error: 'Не удалось получить информацию о канале' });
       }
       
-      // Пытаемся получить аватарку из channel или owner
-      const avatarUrl = channelInfo.channel?.avatar_url || channelInfo.owner?.avatar_url || '';
-      const slug = channelInfo.channel?.name || channelInfo.channel?.blogUrl || VKPLAY_CHANNEL_SLUG;
+      // Пытаемся получить аватарку из channel, owner или напрямую из user
+      const avatarUrl = channelInfo.channel?.avatar_url || channelInfo.owner?.avatar_url || channelInfo.avatar_url || channelInfo.avatar || '';
+      const slug = channelInfo.channel?.name || channelInfo.channel?.blogUrl || channelInfo.slug || channelInfo.name || VKPLAY_CHANNEL_SLUG;
       
       // Сохраняем slug если не установлен
       if (slug && CONFIG.VKPLAY_CHANNEL_SLUG !== slug) {

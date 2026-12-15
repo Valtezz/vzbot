@@ -563,15 +563,13 @@
   function saveWelcomeSettings() {
     const enabled = document.getElementById('welcome-enabled').checked;
     const message = document.getElementById('welcome-message').value.trim();
-    const cooldown = Number(document.getElementById('welcome-cooldown').value) * 1000 || 300000;
     
     fetch('/api/config', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         WELCOME_ENABLED: enabled,
-        WELCOME_MESSAGE: message,
-        WELCOME_COOLDOWN_MS: cooldown
+        WELCOME_MESSAGE: message
       })
     });
     showToast('Настройки приветствий сохранены');
@@ -887,7 +885,7 @@
     }
     
     // Чекбоксы источников с выбором сцен
-    const container = document.getElementById('obs-sources-checks');
+    const container = document.getElementById('obs-sources-checks') || document.getElementById('obs-sources-list');
     if (!container) return;
 
     const sourceTypes = [
@@ -917,7 +915,7 @@
   }
 
   function renderObsSourceChecks(sources, sourceTypes) {
-    const container = document.getElementById('obs-sources-checks');
+    const container = document.getElementById('obs-sources-checks') || document.getElementById('obs-sources-list');
     if (!container) return;
     container.innerHTML = '';
 
@@ -959,70 +957,71 @@
     });
   }
 
-  function toggleSourceScenes(key, checked) {
-    // Просто визуальное переключение — чекбоксы сцен остаются
-  }
-
-  function saveObsSourceSettings() {
-    const sources = {
-      SOUND: { name: 'BotSound' }
-    };
-
-    const sourceConfigs = [
-      { key: 'WIDGET_LIKES', label: 'BotLikesWidget', sceneKey: 'WIDGET_LIKES_SCENES', widthId: 'widget-likes-width', heightId: 'widget-likes-height' },
-      { key: 'WIDGET_CHAT', label: 'BotChatWidget', sceneKey: 'WIDGET_CHAT_SCENES', widthId: 'chat-widget-width', heightId: 'chat-widget-height' }
-    ];
-
-    sourceConfigs.forEach(({ key, label, sceneKey, widthId, heightId }) => {
-      const el = document.getElementById('obs-src-' + key);
-      const enabled = el ? el.checked : false;
-      if (enabled) {
-        // Собираем выбранные сцены
-        const selectedScenes = [];
-        if (obsScenesList.length === 0) {
-          console.warn('[saveObsSourceSettings] obsScenesList пуст — сцены не сохранятся');
-          showToast('⚠️ Список сцен не загружен', true);
-        } else {
-          obsScenesList.forEach(sceneName => {
-            const trimmedScene = sceneName.trim();
-            const checkbox = document.getElementById('obs-scene-' + key + '-' + trimmedScene.replace(/\s/g, '_'));
-            if (checkbox && checkbox.checked) {
-              selectedScenes.push(trimmedScene);
-            }
+  async function toggleSourceScenes(key, checked) {
+    // Находим все чекбоксы сцен для этого источника
+    const checkboxes = document.querySelectorAll(`input[id^="obs-scene-${key}-"]`);
+    
+    for (const checkbox of checkboxes) {
+      const sceneNameRaw = checkbox.id.replace('obs-scene-', '');
+      // Восстанавливаем оригинальное название сцены (пробелы были заменены на _)
+      const sceneName = sceneNameRaw.replace(/_/g, ' ');
+      
+      // Проверяем актуальное состояние чекбокса
+      const sceneChecked = checkbox.checked;
+      
+      if (sceneChecked) {
+        // Отправляем запрос на добавление источника на сцену
+        try {
+          const response = await fetch('/api/obs/toggle-source', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ sourceKey: key, sceneName, checked: true })
           });
+          const result = await response.json();
+          if (result.ok) {
+            if (result.alreadyExists) {
+              console.log(`[toggleSourceScenes] "${key}" уже есть на "${sceneName}"`);
+            } else {
+              console.log(`[toggleSourceScenes] ✓ Добавлен "${key}" на "${sceneName}"`);
+            }
+          } else {
+            console.error(`[toggleSourceScenes] ✗ Ошибка: ${result.error}`);
+            // Откат чекбокса при ошибке
+            checkbox.checked = false;
+          }
+        } catch (err) {
+          console.error(`[toggleSourceScenes] Ошибка запроса:`, err);
+          checkbox.checked = false;
         }
-
-        // Читаем размеры из полей ввода
-        const wEl = document.getElementById(widthId);
-        const hEl = document.getElementById(heightId);
-        const w = wEl ? Number(wEl.value) : (key === 'WIDGET_LIKES' ? 400 : 800);
-        const h = hEl ? Number(hEl.value) : (key === 'WIDGET_LIKES' ? 100 : 600);
-
-        sources[key] = {
-          name: label,
-          scenes: selectedScenes,
-          width: w || (key === 'WIDGET_LIKES' ? 400 : 800),
-          height: h || (key === 'WIDGET_LIKES' ? 100 : 600)
-        };
+      } else {
+        // Отправляем запрос на удаление источника со сцены
+        try {
+          const response = await fetch('/api/obs/toggle-source', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ sourceKey: key, sceneName, checked: false })
+          });
+          const result = await response.json();
+          if (result.ok) {
+            if (result.alreadyRemoved) {
+              console.log(`[toggleSourceScenes] "${key}" нет на "${sceneName}"`);
+            } else {
+              console.log(`[toggleSourceScenes] ✗ Удалён "${key}" с "${sceneName}"`);
+            }
+          } else {
+            console.error(`[toggleSourceScenes] ✗ Ошибка: ${result.error}`);
+            // Откат чекбокса при ошибке
+            checkbox.checked = true;
+          }
+        } catch (err) {
+          console.error(`[toggleSourceScenes] Ошибка запроса:`, err);
+          checkbox.checked = true;
+        }
       }
-    });
-
-    // Сохраняем настройки
-    fetch('/api/obs/settings', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ OBS_SOURCES: sources })
-    });
-
-    // Применяем к OBS
-    fetch('/api/obs/apply-sources', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ OBS_SOURCES: sources })
-    });
-
-    showToast('Настройки применены к OBS');
-    refreshCurrentTab();
+    }
+    
+    // Сохраняем обновлённые сцены в базу
+    saveObsSettings();
   }
 
   function toggleObsPassword() {
@@ -1198,6 +1197,11 @@
       if (btn.dataset.tab === 'obs') {
         loadObsScenes();
       }
+      
+      // Загружаем список пользователей при переключении на вкладку Валюты
+      if (btn.dataset.tab === 'currency') {
+        renderCurrencyUsers();
+      }
     });
   });
 
@@ -1207,6 +1211,21 @@
 
   function loadObsScenes() {
     console.log('[loadObsScenes] Загрузка сцен OBS...');
+    
+    // Загружаем obsSources из API если ещё не загружены
+    if (!window._obsSourcesLoaded) {
+      fetch('/api/config')
+        .then(r => r.json())
+        .then(data => {
+          window._obsSourcesLoaded = true;
+          window._obsSources = data.obsSources || {};
+          console.log('[loadObsScenes] obsSources загружены из API:', window._obsSources);
+        })
+        .catch(err => {
+          console.error('[loadObsScenes] Не удалось загрузить obsSources:', err);
+        });
+    }
+    
     fetch('/api/obs/scenes')
       .then(r => r.json())
       .then(data => {
@@ -1215,18 +1234,12 @@
         if (newScenes.length !== obsScenesList.length || newScenes.some((s, i) => s !== obsScenesList[i])) {
           obsScenesList = newScenes;
           console.log('[loadObsScenes] Обновлено obsScenesList:', obsScenesList);
-          // Обновляем чекбоксы источников
-          const sources = {};
-          // Пытаемся получить obsSources из глобального контекста или API
-          try {
-            const obsSources = window.state?.db?.obsSources || {};
-            if (Object.keys(obsSources).length > 0) {
-              sources.obsSources = obsSources;
-            }
-          } catch (e) {
-            console.warn('[loadObsScenes] Не удалось получить obsSources:', e.message);
-          }
-          renderObsSourceChecks(sources, [
+          
+          // Получаем obsSources из глобального контекста
+          const obsSources = window._obsSources || (window.state?.db?.obsSources) || {};
+          console.log('[loadObsScenes] Используем obsSources:', obsSources);
+          
+          renderObsSourceChecks({ obsSources: obsSources }, [
             { key: 'SOUND', label: '🔊 BotSound (звук)', always: true, sceneKey: 'SOUND_SCENES' },
             { key: 'WIDGET_LIKES', label: '👍 BotLikesWidget (лайки)', always: false, sceneKey: 'WIDGET_LIKES_SCENES' },
             { key: 'WIDGET_CHAT', label: '💬 BotChatWidget (чат)', always: false, sceneKey: 'WIDGET_CHAT_SCENES' }
@@ -1309,6 +1322,7 @@
       var users = JSON.parse(e.data);
       allUsers = users || {};
       renderUsers();
+      renderCurrencyUsers();
     });
     es.addEventListener('chatMsg', (e) => {
       console.log('[SSE] chatMsg received:', e.data.substring(0, 100));
@@ -1394,6 +1408,11 @@
     initMultiChannel(data.config);
     initStyles(data.config, data.widgetStyle, data.obsSources);
     initObs(data.config, data.obsSources);
+    
+    // Сохраняем obsSources для loadObsScenes
+    window._obsSources = data.obsSources || {};
+    window._obsSourcesLoaded = true;
+    
     allUsers = data.users || {};
     renderUsers();
     renderSoundCommands(data.config.SOUND_COMMANDS || {});
@@ -1448,9 +1467,50 @@
     const vk = document.getElementById('st-vkplay');
     vk.textContent = st.vkplayConnected ? 'VK Play: Онлайн' : 'VK Play: Офлайн';
     vk.className = 'badge ' + (st.vkplayConnected ? 'ok' : '');
-    const obs = document.getElementById('st-obs');
-    obs.textContent = st.obsConnected ? 'OBS: Подключен' : 'OBS: Нет связи';
-    obs.className = 'badge ' + (st.obsConnected ? 'ok' : '');
+    const obsBadge = document.getElementById('st-obs');
+    if (st.obsConnected) {
+      obsBadge.textContent = 'OBS: Подключен';
+      obsBadge.className = 'badge ok';
+      obsBadge.style.cursor = 'default';
+      obsBadge.title = 'OBS подключен';
+      obsBadge.onclick = null;
+    } else {
+      obsBadge.textContent = 'OBS: Офлайн';
+      obsBadge.className = 'badge';
+      // Проверяем, остановлено ли подключение (исчерпаны попытки)
+      fetch('/api/obs/connect-status')
+        .then(r => r.json())
+        .then(connectStatus => {
+          if (connectStatus.stopped) {
+            obsBadge.style.cursor = 'pointer';
+            obsBadge.title = 'Нажмите для повторного подключения';
+            obsBadge.onclick = function() {
+              fetch('/api/obs/retry-connect', { method: 'POST' })
+                .then(r => r.json())
+                .then(result => {
+                  if (result.success) {
+                    showToast('🔄 Запущено повторное подключение к OBS (3 попытки)...');
+                    addLog('[Dashboard] Запрошена повторная попытка подключения к OBS', 'info');
+                  } else {
+                    showToast('❌ Ошибка: ' + result.error, true);
+                  }
+                })
+                .catch(err => {
+                  showToast('❌ Ошибка подключения: ' + err.message, true);
+                  addLog('[Dashboard] Ошибка запроса на переподключение к OBS: ' + err.message, 'error');
+                });
+            };
+          } else {
+            obsBadge.style.cursor = 'default';
+            obsBadge.title = 'Попытки подключения...';
+            obsBadge.onclick = null;
+          }
+        })
+        .catch(() => {
+          obsBadge.style.cursor = 'default';
+          obsBadge.title = 'OBS недоступен';
+        });
+    }
     document.getElementById('st-likes').textContent = `Лайки: ${currentLikes}`;
     console.log('Current likes updated to:', currentLikes);
   }
@@ -1557,7 +1617,6 @@
     const el = (id) => document.getElementById(id);
     if (el('welcome-enabled')) el('welcome-enabled').checked = cfg.WELCOME_ENABLED || false;
     if (el('welcome-message')) el('welcome-message').value = cfg.WELCOME_MESSAGE || 'Добро пожаловать, {name}! Рады тебя видеть! 🎉';
-    if (el('welcome-cooldown')) el('welcome-cooldown').value = (cfg.WELCOME_COOLDOWN_MS || 300000) / 1000;
   }
 
   function saveGiveawaySettings() {
@@ -1815,6 +1874,56 @@
   // ==========================================
   // ПОЛЬЗОВАТЕЛИ
   // ==========================================
+
+  function renderCurrencyUsers() {
+    const container = document.getElementById('users-list');
+    if (!container) return;
+    
+    const users = Object.values(allUsers);
+    
+    if (users.length === 0) {
+      container.innerHTML = '<p style="color:#94a3b8; text-align:center; padding:20px;">Нет пользователей</p>';
+      return;
+    }
+    
+    // Сортируем по балансу (убывание)
+    const sorted = users.sort((a, b) => (b.coins || 0) - (a.coins || 0));
+    
+    let html = '';
+    sorted.forEach(u => {
+      const name = u.name || u.id || 'Неизвестный';
+      const nameEsc = name.replace(/'/g, "\\'");
+      const idEsc = (u.id || '').replace(/'/g, "\\'");
+      const coins = u.coins || 0;
+      
+      html += '<div class="currency-user-item" style="display:flex; justify-content:space-between; align-items:center; padding:8px 12px; border-bottom:1px solid #1e293b;">' +
+        '<div style="flex:1;">' +
+          '<span style="font-weight:600; color:#f1f5f9;">' + name + '</span>' +
+          '<span style="color:#64748b; font-size:12px; margin-left:8px;">ID: ' + (u.id || '—') + '</span>' +
+        '</div>' +
+        '<div style="display:flex; align-items:center; gap:4px;">' +
+          '<button class="sec sm" onclick="adjustCoins(\'' + idEsc + '\',\'' + nameEsc + '\',-10)" style="padding:2px 6px; font-size:14px;">−</button>' +
+          '<span style="min-width:60px; text-align:center; font-weight:700; color:#38bdf8;">' + coins + '</span>' +
+          '<button class="sec sm" onclick="adjustCoins(\'' + idEsc + '\',\'' + nameEsc + '\',10)" style="padding:2px 6px; font-size:14px;">+</button>' +
+        '</div>' +
+      '</div>';
+    });
+    
+    container.innerHTML = html;
+  }
+
+  function adjustCoins(userId, name, amount) {
+    fetch('/api/users/adjust-coins', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId: userId, name: name, amount: amount })
+    }).then(function() {
+      showToast((amount > 0 ? '+' : '') + amount + ' баллов');
+      renderCurrencyUsers();
+    }).catch(function() {
+      showToast('Ошибка', true);
+    });
+  }
 
   function filterUsers(filter, btn) {
     currentFilter = filter;
