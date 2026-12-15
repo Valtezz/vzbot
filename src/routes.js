@@ -1037,15 +1037,18 @@ export function startServer(cfg) {
         return res.status(400).json({ ok: false, error: `Неизвестный источник: ${sourceKey}` });
       }
 
+      // Получаем экземпляр OBS
+      const obsInstance = getObsInstance();
+
       // Проверяем подключение к OBS
-      if (!state.obsConnected || !obs) {
+      if (!state.obsConnected || !obsInstance) {
         addLog('[toggle-source] OBS не подключён', 'warn');
         return respond(res, { ok: false, error: 'OBS не подключён' }, 'OBS не подключён', 'warn');
       }
 
       // Проверяем что источник существует
       try {
-        const list = await obs.call('GetInputList');
+        const list = await obsInstance.call('GetInputList');
         const exists = (list['inputs'] || []).some(i => i.inputName === sourceName);
         if (!exists) {
           addLog(`[toggle-source] Источник "${sourceName}" не найден в OBS`, 'warn');
@@ -1066,7 +1069,7 @@ export function startServer(cfg) {
         }
 
         try {
-          await obs.call('CreateSceneItem', { sceneName, sourceName });
+          await obsInstance.call('CreateSceneItem', { sceneName, sourceName });
           addLog(`[toggle-source] ✓ "${sourceName}" добавлен на "${sceneName}"`, 'success');
           respond(res, { ok: true, added: true }, 'Источник добавлен на сцену');
         } catch (err) {
@@ -1083,7 +1086,7 @@ export function startServer(cfg) {
         }
 
         try {
-          await obs.call('RemoveSceneItem', { sceneName, sceneItemId: sourceItem.id });
+          await obsInstance.call('RemoveSceneItem', { sceneName, sceneItemId: sourceItem.id });
           addLog(`[toggle-source] ✗ "${sourceName}" удалён с "${sceneName}"`, 'warn');
           respond(res, { ok: true, removed: true }, 'Источник удалён со сцены');
         } catch (err) {
