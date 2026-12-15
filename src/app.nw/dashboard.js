@@ -941,7 +941,7 @@
         obsScenesList.forEach(sceneName => {
           const trimmedScene = sceneName.trim();
           const checked = selectedScenes.some(s => s.trim() === trimmedScene) ? 'checked' : '';
-          scenesHtml += `<label style="display:block;font-size:12px;margin:2px 0;"><input type="checkbox" id="obs-scene-${key}-${trimmedScene.replace(/\s/g, '_')}" ${checked} /> ${trimmedScene}</label>`;
+          scenesHtml += `<label style="display:block;font-size:12px;margin:2px 0;"><input type="checkbox" id="obs-scene-${key}-${trimmedScene.replace(/\s/g, '_')}" ${checked} onchange="toggleSourceScene('${key}', this)" /> ${trimmedScene}</label>`;
         });
         scenesHtml += '</div>';
       }
@@ -957,71 +957,55 @@
     });
   }
 
+  // Переключение одной сцены
+  async function toggleSourceScene(key, checkbox) {
+    const sceneNameRaw = checkbox.id.replace('obs-scene-', '');
+    // Восстанавливаем оригинальное название сцены (пробелы были заменены на _)
+    const sceneName = sceneNameRaw.replace(/_/g, ' ');
+    const isChecked = checkbox.checked;
+    
+    try {
+      const response = await fetch('/api/obs/toggle-source', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sourceKey: key, sceneName, checked: isChecked })
+      });
+      const result = await response.json();
+      if (result.ok) {
+        if (isChecked) {
+          if (result.alreadyExists) {
+            console.log(`[toggleSourceScene] "${key}" уже есть на "${sceneName}"`);
+          } else {
+            console.log(`[toggleSourceScene] ✓ Добавлен "${key}" на "${sceneName}"`);
+          }
+        } else {
+          if (result.alreadyRemoved) {
+            console.log(`[toggleSourceScene] "${key}" нет на "${sceneName}"`);
+          } else {
+            console.log(`[toggleSourceScene] ✗ Удалён "${key}" с "${sceneName}"`);
+          }
+        }
+        // После успешного действия обновляем данные
+        refreshCurrentTab();
+      } else {
+        console.error(`[toggleSourceScene] ✗ Ошибка: ${result.error}`);
+        // Откат чекбокса при ошибке
+        checkbox.checked = !isChecked;
+      }
+    } catch (err) {
+      console.error(`[toggleSourceScene] Ошибка запроса:`, err);
+      checkbox.checked = !isChecked;
+    }
+  }
+
+  // Переключение главного чекбокса — включает/выключает все сцены
   async function toggleSourceScenes(key, checked) {
-    // Находим все чекбоксы сцен для этого источника
     const checkboxes = document.querySelectorAll(`input[id^="obs-scene-${key}-"]`);
     
     for (const checkbox of checkboxes) {
-      const sceneNameRaw = checkbox.id.replace('obs-scene-', '');
-      // Восстанавливаем оригинальное название сцены (пробелы были заменены на _)
-      const sceneName = sceneNameRaw.replace(/_/g, ' ');
-      
-      // Проверяем актуальное состояние чекбокса
-      const sceneChecked = checkbox.checked;
-      
-      if (sceneChecked) {
-        // Отправляем запрос на добавление источника на сцену
-        try {
-          const response = await fetch('/api/obs/toggle-source', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ sourceKey: key, sceneName, checked: true })
-          });
-          const result = await response.json();
-          if (result.ok) {
-            if (result.alreadyExists) {
-              console.log(`[toggleSourceScenes] "${key}" уже есть на "${sceneName}"`);
-            } else {
-              console.log(`[toggleSourceScenes] ✓ Добавлен "${key}" на "${sceneName}"`);
-            }
-          } else {
-            console.error(`[toggleSourceScenes] ✗ Ошибка: ${result.error}`);
-            // Откат чекбокса при ошибке
-            checkbox.checked = false;
-          }
-        } catch (err) {
-          console.error(`[toggleSourceScenes] Ошибка запроса:`, err);
-          checkbox.checked = false;
-        }
-      } else {
-        // Отправляем запрос на удаление источника со сцены
-        try {
-          const response = await fetch('/api/obs/toggle-source', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ sourceKey: key, sceneName, checked: false })
-          });
-          const result = await response.json();
-          if (result.ok) {
-            if (result.alreadyRemoved) {
-              console.log(`[toggleSourceScenes] "${key}" нет на "${sceneName}"`);
-            } else {
-              console.log(`[toggleSourceScenes] ✗ Удалён "${key}" с "${sceneName}"`);
-            }
-          } else {
-            console.error(`[toggleSourceScenes] ✗ Ошибка: ${result.error}`);
-            // Откат чекбокса при ошибке
-            checkbox.checked = true;
-          }
-        } catch (err) {
-          console.error(`[toggleSourceScenes] Ошибка запроса:`, err);
-          checkbox.checked = true;
-        }
-      }
+      checkbox.checked = checked;
+      await toggleSourceScene(key, checkbox);
     }
-    
-    // Сохраняем обновлённые сцены в базу
-    saveObsSettings();
   }
 
   function toggleObsPassword() {
