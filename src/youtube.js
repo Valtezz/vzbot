@@ -67,25 +67,28 @@ async function initSingleYouTubeChannel(channel, fallbackConfig) {
       oauth2.setCredentials({ refresh_token: config.STREAMER_REFRESH_TOKEN });
       const yt = google.youtube({ version: 'v3', auth: oauth2 });
 
-      // Получаем активные broadcast'ы через search.list (правильный способ)
-      const { data } = await yt.search.list({
-        part: ['snippet'],
-        mine: true,
-        type: ['video'],
-        eventType: 'active',
-        maxResults: 1
+      // Получаем broadcast'ы стримера через liveBroadcasts.list с правильными параметрами
+      const { data } = await yt.liveBroadcasts.list({
+        part: ['snippet', 'liveStreamingDetails', 'status'],
+        filter: 'mine'
       });
 
       if (data.items && data.items.length > 0) {
-        // ID видео берём из videoId search результата
-        videoId = data.items[0].id?.videoId || data.items[0].snippet?.resourceId?.videoId;
+        // Фильтруем по статусу liveStatus === 'active'
+        const activeBroadcast = data.items.find(b => b.status?.liveStatus === 'active');
+        if (!activeBroadcast) {
+          addLog(`[${channel?.name || 'YouTube'}] Нет активного стрима (liveStatus != active)`, 'warn');
+          return;
+        }
+        // ID видео берём из activeVideoId
+        videoId = activeBroadcast.liveStreamingDetails?.activeVideoId;
         if (!videoId) {
-          addLog(`[${channel?.name || 'YouTube'}] Не удалось извлечь videoId из search результата`, 'warn');
+          addLog(`[${channel?.name || 'YouTube'}] Нет activeVideoId у broadcast`, 'warn');
           return;
         }
         addLog(`[${channel?.name || 'YouTube'}] Автоопределён ID стрима: ${videoId}`, 'success');
       } else {
-        addLog(`[${channel?.name || 'YouTube'}] Нет активного стрима для автоопределения ID`, 'warn');
+        addLog(`[${channel?.name || 'YouTube'}] Нет broadcast'ов стримера для автоопределения ID`, 'warn');
         return;
       }
     } catch (err) {

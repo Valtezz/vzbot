@@ -684,37 +684,26 @@ export function startServer(cfg) {
       oauth2.setCredentials({ refresh_token: refreshToken });
       const yt = google.youtube({ version: 'v3', auth: oauth2 });
 
-      // Получаем broadcast'ы стримера через search.list (правильный способ)
-      const { data } = await yt.search.list({
-        part: ['snippet'],
-        mine: true,
-        type: ['video'],
-        eventType: 'active',
-        maxResults: 1
+      // Получаем broadcast'ы стримера через liveBroadcasts.list с правильными параметрами
+      const { data } = await yt.liveBroadcasts.list({
+        part: ['snippet', 'liveStreamingDetails', 'status'],
+        filter: 'mine'
       });
 
       if (!data.items || data.items.length === 0) {
+        return res.json({ ok: false, error: 'Нет broadcast\'ов стримера' });
+      }
+
+      // Фильтруем по статусу liveStatus === 'active'
+      const activeBroadcast = data.items.find(b => b.status?.liveStatus === 'active');
+      if (!activeBroadcast) {
         return res.json({ ok: false, error: 'Нет активного стрима' });
       }
 
-      // Получаем videoId из videoId search результата
-      const videoId = data.items[0].id?.videoId || data.items[0].snippet?.resourceId?.videoId;
+      // ID видео берём из activeVideoId
+      const videoId = activeBroadcast.liveStreamingDetails?.activeVideoId;
       if (!videoId) {
-        // Fallback: пробуем liveBroadcasts.list
-        const { data: bcData } = await yt.liveBroadcasts.list({
-          part: ['snippet', 'liveStreamingDetails'],
-          filter: 'mine'
-        });
-        const activeBroadcast = bcData.items?.find(b => b.status?.liveStatus === 'active');
-        if (!activeBroadcast) {
-          return res.json({ ok: false, error: 'Нет активного стрима' });
-        }
-        const broadcastVideoId = activeBroadcast.liveStreamingDetails?.activeVideoId;
-        if (!broadcastVideoId) {
-          return res.json({ ok: false, error: 'Нет activeVideoId у broadcast' });
-        }
-        addLog(`Получен ID стрима (fallback): ${broadcastVideoId}`, 'success');
-        return res.json({ ok: true, videoId: broadcastVideoId });
+        return res.json({ ok: false, error: 'Нет activeVideoId у broadcast' });
       }
 
       addLog(`Получен ID стрима: ${videoId}`, 'success');
