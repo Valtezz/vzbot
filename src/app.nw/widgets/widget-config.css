@@ -3,28 +3,28 @@
    ========================================================= */
 :root {
   /* --- НАСТРОЙКИ ДЛЯ ПОЛНОГО ВИДЖЕТА (CLASSIC) --- */
-  --classic-padding: 10px 24px;
-  --classic-gap: 16px;
+  --classic-padding: 8px 32px;
+  --classic-gap: 24px;
   --classic-radius: 12px;
   --classic-border-width: 3px;
-  --classic-icon-size: 72px;
-  --classic-label-size: 26px;
+  --classic-icon-size: 56px;
+  --classic-label-size: 22px;
   --classic-label-spacing: 3px;
-  --classic-count-size: 88px;
-  --classic-banner-size: 24px;
+  --classic-count-size: 72px;
+  --classic-banner-size: 20px;
 
   /* --- НАСТРОЙКИ ДЛЯ МИНИМАЛЬНОГО ВИДЖЕТА (MINIMAL) --- */
   --minimal-padding: 8px 20px;
   --minimal-gap: 14px;
   --minimal-radius: 10px;
   --minimal-border-width: 3px;
-  --minimal-icon-size: 56px;
-  --minimal-count-size: 84px;
+  --minimal-icon-size: 48px;
+  --minimal-count-size: 68px;
   --minimal-banner-size: 20px;
 
   /* --- ОБЩИЕ НАСТРОЙКИ --- */
   --widget-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
-  --particle-size: 32px;
+  --particle-size: 28px;
 }
 
 /* =========================================================
@@ -32,8 +32,8 @@
     ========================================================= */
 .widget {
   /* Базовые размеры — будут масштабироваться через transform */
-  width: 595px !important;
-  height: 170px !important;
+  width: 900px !important;
+  height: 120px !important;
   max-width: none !important;
   max-height: none !important;
   display: flex !important;
