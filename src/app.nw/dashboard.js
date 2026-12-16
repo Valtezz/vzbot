@@ -2375,9 +2375,15 @@
       if (data.ok) {
         currentStyle = style;
         isMinimal = style.includes('_minimal');
-        document.getElementById('minimal-toggle').checked = isMinimal;
-        document.getElementById('current-style-name').textContent = style.replace(/_/g, ' ');
-        document.getElementById('style-preview').src = data.url + '?t=' + Date.now();
+        
+        const minimalToggle = document.getElementById('minimal-toggle');
+        if (minimalToggle) minimalToggle.checked = isMinimal;
+        
+        const nameEl = document.getElementById('current-style-name');
+        if (nameEl) nameEl.textContent = style.replace(/_/g, ' ');
+        
+        const preview = document.getElementById('style-preview');
+        if (preview) preview.src = data.url + '?t=' + Date.now();
         
         // Показываем toast только если это не повторный вызов (защита от дубликатов)
         if (!applyStyle._lastCalled || Date.now() - applyStyle._lastCalled > 2000) {
@@ -2388,6 +2394,7 @@
         showToast('Ошибка: ' + (data.error || 'Неизвестная ошибка'), true);
       }
     } catch (e) {
+      console.error('applyStyle error:', e);
       showToast('Ошибка применения стиля', true);
     }
   }
