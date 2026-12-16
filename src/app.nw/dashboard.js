@@ -944,8 +944,8 @@
         obsScenesList.forEach(sceneName => {
           const trimmedScene = sceneName.trim();
           const checked = selectedScenes.some(s => s.trim() === trimmedScene) ? 'checked' : '';
-          const safeScene = trimmedScene.replace(/'/g, "\\'");
-          scenesHtml += `<label style="display:block;font-size:12px;margin:2px 0;"><input type="checkbox" id="obs-scene-${key}-${trimmedScene.replace(/\s/g, '_')}" ${checked} onchange="toggleSourceScene('${key}', '${safeScene}', this.checked)" /> ${trimmedScene}</label>`;
+          const cbId = `obs-scene-${key}-${trimmedScene.replace(/\s/g, '_')}`;
+          scenesHtml += `<label style="display:block;font-size:12px;margin:2px 0;"><input type="checkbox" id="${cbId}" data-scene="${trimmedScene}" ${checked} onchange="toggleSourceScene('${key}', this.dataset.scene, this.checked, '${cbId}')" /> ${trimmedScene}</label>`;
         });
         scenesHtml += '</div>';
       }
@@ -964,7 +964,7 @@
   }
 
   // Переключение одной сцены
-  async function toggleSourceScene(key, sceneName, isChecked) {
+  async function toggleSourceScene(key, sceneName, isChecked, cbId) {
     try {
       const response = await fetch('/api/obs/toggle-source', {
         method: 'POST',
@@ -991,16 +991,17 @@
       } else {
         console.error(`[toggleSourceScene] ✗ Ошибка: ${result.error}`);
         // Откат чекбокса при ошибке
-        // Находим чекбокс по sceneName и откатываем
-        const sceneId = `obs-scene-${key}-${sceneName.replace(/\s/g, '_')}`;
-        const cb = document.getElementById(sceneId);
-        if (cb) cb.checked = !isChecked;
+        if (cbId) {
+          const cb = document.getElementById(cbId);
+          if (cb) cb.checked = !isChecked;
+        }
       }
     } catch (err) {
       console.error(`[toggleSourceScene] Ошибка запроса:`, err);
-      const sceneId = `obs-scene-${key}-${sceneName.replace(/\s/g, '_')}`;
-      const cb = document.getElementById(sceneId);
-      if (cb) cb.checked = !isChecked;
+      if (cbId) {
+        const cb = document.getElementById(cbId);
+        if (cb) cb.checked = !isChecked;
+      }
     }
   }
 
@@ -1010,8 +1011,7 @@
     
     for (const checkbox of checkboxes) {
       checkbox.checked = checked;
-      const sceneNameRaw = checkbox.id.replace('obs-scene-', '');
-      const sceneName = sceneNameRaw.replace(/_/g, ' ');
+      const sceneName = checkbox.dataset.scene;
       await toggleSourceScene(key, sceneName, checked);
     }
   }

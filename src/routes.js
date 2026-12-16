@@ -1046,20 +1046,20 @@ export function startServer(cfg) {
         return respond(res, { ok: false, error: 'OBS не подключён' }, 'OBS не подключён', 'warn');
       }
 
-      // Проверяем что источник существует
-      try {
-        const list = await obsInstance.call('GetInputList');
-        const exists = (list['inputs'] || []).some(i => i.inputName === sourceName);
-        if (!exists) {
-          addLog(`[toggle-source] Источник "${sourceName}" не найден в OBS`, 'warn');
-          return respond(res, { ok: false, error: `Источник "${sourceName}" не найден в OBS` }, 'Источник не найден', 'warn');
-        }
-      } catch (err) {
-        addLog(`[toggle-source] Проверка источника: ${err.message}`, 'error');
-        return respond(res, { ok: false, error: err.message }, 'Ошибка проверки источника', 'error');
-      }
-
       if (checked) {
+        // Проверяем что источник существует
+        try {
+          const list = await obsInstance.call('GetInputList');
+          const exists = (list['inputs'] || []).some(i => i.inputName === sourceName);
+          if (!exists) {
+            addLog(`[toggle-source] Источник "${sourceName}" не найден в OBS`, 'warn');
+            return respond(res, { ok: false, error: `Источник "${sourceName}" не найден в OBS` }, 'Источник не найден', 'warn');
+          }
+        } catch (err) {
+          addLog(`[toggle-source] Проверка источника: ${err.message}`, 'error');
+          return respond(res, { ok: false, error: err.message }, 'Ошибка проверки источника', 'error');
+        }
+
         // Добавляем источник на сцену
         const sceneItems = await getSceneSources(sceneName);
         const hasSource = sceneItems.some(s => s.name === sourceName);
