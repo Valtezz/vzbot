@@ -101,7 +101,7 @@ export async function stopYouTube() {
 }
 
 // === Обработка команд из чата ===
-export function handleIncomingMessage(chatItem) {
+export async function handleIncomingMessage(chatItem) {
   const config = state.config;
   const userId = chatItem.userId || chatItem.externalChannelId;
   const author = chatItem.author || 'Unknown';

@@ -109,14 +109,13 @@ async function initSingleYouTubeChannel(channel, fallbackConfig) {
 
       // === Метод 2: liveBroadcasts.list(broadcastStatus: active) ===
       // liveBroadcasts.list НЕ принимает channelId — только mine/broadcastStatus/id[]
-      // Ищем active broadcast аккаунта токена (если STREAMER_CHANNEL_ID не задан)
+      // broadcastStatus и mine нельзя использовать вместе
       if (!videoId && !config.STREAMER_CHANNEL_ID) {
-        addLog(`[${channel?.name || 'YouTube'}] Метод 2: liveBroadcasts.list(broadcastStatus:active, mine:true)`, 'info');
+        addLog(`[${channel?.name || 'YouTube'}] Метод 2: liveBroadcasts.list(broadcastStatus:active)`, 'info');
         try {
           const broadcastData = await yt.liveBroadcasts.list({
             part: ['contentDetails'],
-            broadcastStatus: 'active',
-            mine: true
+            broadcastStatus: 'active'
           });
 
           if (broadcastData.items && broadcastData.items.length > 0) {
@@ -137,12 +136,11 @@ async function initSingleYouTubeChannel(channel, fallbackConfig) {
 
       // === Метод 3: liveBroadcasts.list(broadcastStatus: upcoming) ===
       if (!videoId && !config.STREAMER_CHANNEL_ID) {
-        addLog(`[${channel?.name || 'YouTube'}] Метод 3: liveBroadcasts.list(broadcastStatus:upcoming, mine:true)`, 'info');
+        addLog(`[${channel?.name || 'YouTube'}] Метод 3: liveBroadcasts.list(broadcastStatus:upcoming)`, 'info');
         try {
           const broadcastData = await yt.liveBroadcasts.list({
             part: ['contentDetails'],
-            broadcastStatus: 'upcoming',
-            mine: true
+            broadcastStatus: 'upcoming'
           });
 
           if (broadcastData.items && broadcastData.items.length > 0) {

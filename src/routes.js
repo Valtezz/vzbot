@@ -329,9 +329,9 @@ export function startServer(cfg) {
   });
 
   // Симуляция сообщения из чата
-  app.post('/api/simulate/message', (req, res) => {
+  app.post('/api/simulate/message', async (req, res) => {
     const { author = 'TestUser', text = 'Привет!', isMod = false, isOwner = false } = req.body || {};
-    handleIncomingMessage({ userId: `sim_${author}`, author, text, isMod, isOwner });
+    await handleIncomingMessage({ userId: `sim_${author}`, author, text, isMod, isOwner });
     respond(res, { ok: true }, 'Симуляция сообщения', 'info');
   });
 
