@@ -856,7 +856,13 @@
     if (obsUrlEl) obsUrlEl.value = cfg.OBS_URL || '';
     if (obsPassEl) obsPassEl.value = cfg.OBS_PASSWORD || '';
 
-    // Восстанавливаем размеры виджетов
+    // Восстанавливаем размеры виджетов лайков
+    var likesW = document.getElementById('likes-widget-width');
+    var likesH = document.getElementById('likes-widget-height');
+    if (likesW && obsSources && obsSources.WIDGET_LIKES) likesW.value = obsSources.WIDGET_LIKES.width || 350;
+    if (likesH && obsSources && obsSources.WIDGET_LIKES) likesH.value = obsSources.WIDGET_LIKES.height || 110;
+
+    // Восстанавливаем размеры виджета чата
     var chatW = document.getElementById('chat-widget-width');
     var chatH = document.getElementById('chat-widget-height');
     if (chatW && obsSources && obsSources.WIDGET_CHAT) chatW.value = obsSources.WIDGET_CHAT.width || 800;
@@ -1695,13 +1701,13 @@
     showToast('Настройки сохранены');
   }
 
-  function saveWidgetSize() {
-    var el1 = document.getElementById('widget-likes-width');
-    var el2 = document.getElementById('widget-likes-height');
-    var w = el1 ? Number(el1.value) : 400;
-    var h = el2 ? Number(el2.value) : 100;
-    if (!w || w < 100) w = 400;
-    if (!h || h < 100) h = 100;
+  function applyWidgetSize() {
+    var el1 = document.getElementById('likes-widget-width');
+    var el2 = document.getElementById('likes-widget-height');
+    var w = el1 ? Number(el1.value) : 350;
+    var h = el2 ? Number(el2.value) : 110;
+    if (!w || w < 100) w = 350;
+    if (!h || h < 100) h = 110;
     
     // Загружаем текущие настройки OBS_SOURCES
     fetch('/api/config').then(r => r.json()).then(cfg => {
@@ -1726,10 +1732,10 @@
         });
       });
     });
-    showToast('Размер применён');
+    showToast('Размер виджета лайков применён');
   }
 
-  function saveChatWidgetSize() {
+  function applyChatSize() {
     var el1 = document.getElementById('chat-widget-width');
     var el2 = document.getElementById('chat-widget-height');
     var w = el1 ? Number(el1.value) : 800;
@@ -1760,7 +1766,7 @@
         });
       });
     });
-    showToast('Размер применён');
+    showToast('Размер виджета чата применён');
   }
 
   function saveHideTime() {
