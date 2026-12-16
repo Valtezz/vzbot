@@ -86,7 +86,7 @@ async function initSingleYouTubeChannel(channel, fallbackConfig) {
 
       // === Метод 1: search.list с eventType: live ===
       // search.list принимает channelId + eventType: live — ищет live видео любого канала
-      addLog(`[${channel?.name || 'YouTube'}] Метод 1: search.list(eventType:live)`, 'info');
+      addLog(`[${channel?.name || 'YouTube'}] Метод 1: search.list(eventType:live, channelId:${channelId})`, 'info');
       try {
         const searchData = await yt.search.list({
           part: ['snippet'],
@@ -107,10 +107,11 @@ async function initSingleYouTubeChannel(channel, fallbackConfig) {
         addLog(`[${channel?.name || 'YouTube'}] Метод 1 ошибка: ${searchErr.message}`, 'warn');
       }
 
-      // === Метод 2: liveBroadcasts.list(mine: true, broadcastStatus: active) ===
+      // === Метод 2: liveBroadcasts.list(broadcastStatus: active) ===
       // liveBroadcasts.list НЕ принимает channelId — только mine/broadcastStatus/id[]
-      if (!videoId) {
-        addLog(`[${channel?.name || 'YouTube'}] Метод 2: liveBroadcasts.list(broadcastStatus:active)`, 'info');
+      // Ищем active broadcast аккаунта токена (если STREAMER_CHANNEL_ID не задан)
+      if (!videoId && !config.STREAMER_CHANNEL_ID) {
+        addLog(`[${channel?.name || 'YouTube'}] Метод 2: liveBroadcasts.list(broadcastStatus:active, mine:true)`, 'info');
         try {
           const broadcastData = await yt.liveBroadcasts.list({
             part: ['contentDetails'],
@@ -134,9 +135,9 @@ async function initSingleYouTubeChannel(channel, fallbackConfig) {
         }
       }
 
-      // === Метод 3: liveBroadcasts.list(mine: true, broadcastStatus: upcoming) ===
-      if (!videoId) {
-        addLog(`[${channel?.name || 'YouTube'}] Метод 3: liveBroadcasts.list(broadcastStatus:upcoming)`, 'info');
+      // === Метод 3: liveBroadcasts.list(broadcastStatus: upcoming) ===
+      if (!videoId && !config.STREAMER_CHANNEL_ID) {
+        addLog(`[${channel?.name || 'YouTube'}] Метод 3: liveBroadcasts.list(broadcastStatus:upcoming, mine:true)`, 'info');
         try {
           const broadcastData = await yt.liveBroadcasts.list({
             part: ['contentDetails'],
@@ -295,7 +296,7 @@ async function stopChat() {
   addLog('Все YouTube чаты остановлены', 'info');
 }
 
-function processCommand(userId, author, text, isOwner, isMod, isVip, streamId) {
+async function processCommand(userId, author, text, isOwner, isMod, isVip, streamId) {
   const user = getOrCreateUser(userId, author, { isOwner, isMod, isVip });
   user.messages += 1;
   // coinsPerMessage может быть в state.config или state.db
@@ -339,21 +340,21 @@ function processCommand(userId, author, text, isOwner, isMod, isVip, streamId) {
 
   // Встроенные команды
   if (cmd === '!баланс' || cmd === '!коины') {
-    sendChatMessage(`@${user.name}, у вас ${user.coins} ${state.config.CURRENCY_NAME}.`, channelName);
+    await sendChatMessage(`@${user.name}, у вас ${user.coins} ${state.config.CURRENCY_NAME}.`, channelName);
     return;
   }
 
   if (cmd === '!команды' || cmd === '!звуки') {
     const sounds = Object.keys(state.config.SOUND_COMMANDS || {}).join(', ');
     const texts = Object.keys(state.config.TEXT_COMMANDS || {}).join(', ');
-    sendChatMessage(`Звуки (${state.config.SOUND_PRICE} ${state.config.CURRENCY_NAME}): ${sounds || 'нет'} | Инфо: ${texts || 'нет'}`, channelName);
+    await sendChatMessage(`Звуки (${state.config.SOUND_PRICE} ${state.config.CURRENCY_NAME}): ${sounds || 'нет'} | Инфо: ${texts || 'нет'}`, channelName);
     return;
   }
 
   // Текстовые команды
   if (state.config.TEXT_COMMANDS && state.config.TEXT_COMMANDS[cmd]) {
-    if (checkCooldown(userId, cmd, user)) return;
-    sendChatMessage(state.config.TEXT_COMMANDS[cmd], channelName);
+    if (await checkCooldown(userId, cmd, user)) return;
+    await sendChatMessage(state.config.TEXT_COMMANDS[cmd], channelName);
     return;
   }
 
@@ -363,7 +364,7 @@ function processCommand(userId, author, text, isOwner, isMod, isVip, streamId) {
     const vipCmd = Object.keys(state.config.VIP_SOUND_COMMANDS).find(k => k === userId || state.config.VIP_SOUND_COMMANDS[k] === vipSounds);
     if (cmd === `!${vipCmd}`) {
       playSoundInOBS(vipSounds, user.name);
-      sendChatMessage(`🔊 ${user.name}, ваш персональный звук!`, channelName);
+      await sendChatMessage(`🔊 ${user.name}, ваш персональный звук!`, channelName);
       return;
     }
   }
@@ -371,14 +372,14 @@ function processCommand(userId, author, text, isOwner, isMod, isVip, streamId) {
   // Обычные звуковые команды (за коины)
   const soundCmd = state.config.SOUND_COMMANDS[cmd];
   if (soundCmd) {
-    if (checkCooldown(userId, cmd, user)) return;
+    if (await checkCooldown(userId, cmd, user)) return;
     if (user.coins >= state.config.SOUND_PRICE) {
       user.coins -= state.config.SOUND_PRICE;
       saveDb();
       playSoundInOBS(soundCmd, user.name);
-      sendChatMessage(`🔊 ${user.name} активировал "${cmd}" (-${state.config.SOUND_PRICE} ${state.config.CURRENCY_NAME})`, channelName);
+      await sendChatMessage(`🔊 ${user.name} активировал "${cmd}" (-${state.config.SOUND_PRICE} ${state.config.CURRENCY_NAME})`, channelName);
     } else {
-      sendChatMessage(`@${user.name}, нужно ${state.config.SOUND_PRICE} ${state.config.CURRENCY_NAME} для "${cmd}". У вас: ${user.coins}`, channelName);
+      await sendChatMessage(`@${user.name}, нужно ${state.config.SOUND_PRICE} ${state.config.CURRENCY_NAME} для "${cmd}". У вас: ${user.coins}`, channelName);
     }
     return;
   }
@@ -387,41 +388,50 @@ function processCommand(userId, author, text, isOwner, isMod, isVip, streamId) {
   const modCmd = state.config.MOD_SOUND_COMMANDS?.[cmd];
   if (modCmd && (isOwner || isMod)) {
     playSoundInOBS(modCmd, user.name);
-    sendChatMessage(`🔊 ${user.name} активировал "${cmd}" (модератор)`, channelName);
+    await sendChatMessage(`🔊 ${user.name} активировал "${cmd}" (модератор)`, channelName);
     return;
   }
 }
 
 /**
  * Отправить сообщение в YouTube чат (поддержка мультиканала)
+ * Использует googleapis с BOT_REFRESH_TOKEN для отправки сообщений
  */
-export function sendChatMessage(text, channelName) {
-  // Если мультиканал и указан канал — ищем нужный instance
-  if (channelName) {
-    const instance = chatInstances.find((ch, idx) => {
-      // Ищем по имени канала в логах (упрощённо)
-      return true; // Для простоты отправляем в первый доступный
-    });
-    
-    if (instance) {
-      try {
-        instance.sendMessage(text);
-      } catch (e) {
-        addLog(`Ошибка отправки сообщения в "${channelName}": ${e.message}`, 'error');
-      }
+export async function sendChatMessage(text, channelName) {
+  try {
+    const { google } = await import('googleapis');
+    const oauth2 = new google.auth.OAuth2(
+      state.config.CLIENT_ID,
+      state.config.CLIENT_SECRET,
+      state.config.REDIRECT_URI
+    );
+    oauth2.setCredentials({ refresh_token: state.config.BOT_REFRESH_TOKEN });
+    const yt = google.youtube({ version: 'v3', auth: oauth2 });
+
+    // Получаем liveChatId из state
+    const liveChatId = state.liveChatId;
+    if (!liveChatId) {
+      addLog('[YouTube] liveChatId не найден — сообщение не отправлено', 'warn');
       return;
     }
-  }
-  
-  // Иначе отправляем в первый доступный или симулируем
-  if (chatInstances.length > 0) {
-    try {
-      chatInstances[0].sendMessage(text);
-    } catch (e) {
-      addLog(`Ошибка отправки сообщения: ${e.message}`, 'error');
-    }
-  } else {
-    addLog(`[Симуляция] ${text}`, 'info');
+
+    // Отправляем через liveChatMessages.insert
+    await yt.liveChatMessages.insert({
+      part: ['snippet'],
+      liveChatId: liveChatId,
+      requestBody: {
+        snippet: {
+          type: 'textMessageEvent',
+          textMessageDetails: {
+            messageText: text
+          }
+        }
+      }
+    });
+
+    addLog(`[YouTube] Сообщение отправлено: ${text}`, 'success');
+  } catch (err) {
+    addLog(`[YouTube] Ошибка отправки сообщения: ${err.message}`, 'error');
   }
 }
 

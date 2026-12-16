@@ -46,7 +46,7 @@ export function startTimers(cfg) {
 
   // Постинг ссылок (только в боевом режиме)
   let postPaused = false;
-  const postInterval = setInterval(() => {
+  const postInterval = setInterval(async () => {
     if (state.config.TEST_MODE) return;
     if (!state.config.LINKS || state.config.LINKS.length === 0) return;
     
@@ -69,7 +69,7 @@ export function startTimers(cfg) {
     }
     
     const link = state.config.LINKS[Math.floor(Math.random() * state.config.LINKS.length)];
-    sendChatMessage(link);
+    await ytSendChatMessage(link);
   }, state.config.POST_INTERVAL_MS);
 
   addLog(`Таймеры запущены (лайки: ${state.config.LIKE_CHECK_INTERVAL_MS / 1000}с, посты: ${state.config.POST_INTERVAL_MS / 60000}м, неактивность: ${state.config.INACTIVITY_LIMIT_MS / 1000}с)`, 'info');
@@ -153,36 +153,36 @@ export function handleIncomingMessage(chatItem) {
 
   // Встроенные команды
   if (cmd === '!баланс' || cmd === '!коины') {
-    ytSendChatMessage(`@${user.name}, у вас ${user.coins} ${config.CURRENCY_NAME}.`);
+    await ytSendChatMessage(`@${user.name}, у вас ${user.coins} ${config.CURRENCY_NAME}.`);
     return;
   }
 
   if (cmd === '!команды' || cmd === '!звуки') {
     const sounds = Object.keys(config.SOUND_COMMANDS || {}).join(', ');
     const texts = Object.keys(config.TEXT_COMMANDS || {}).join(', ');
-    ytSendChatMessage(`Звуки (${config.SOUND_PRICE} ${config.CURRENCY_NAME}): ${sounds || 'нет'} | Инфо: ${texts || 'нет'}`);
+    await ytSendChatMessage(`Звуки (${config.SOUND_PRICE} ${config.CURRENCY_NAME}): ${sounds || 'нет'} | Инфо: ${texts || 'нет'}`);
     return;
   }
 
   // Текстовые команды
   if (config.TEXT_COMMANDS && config.TEXT_COMMANDS[cmd]) {
-    if (checkCooldown(userId, cmd, user)) return;
-    ytSendChatMessage(config.TEXT_COMMANDS[cmd]);
+    if (await checkCooldown(userId, cmd, user)) return;
+    await ytSendChatMessage(config.TEXT_COMMANDS[cmd]);
     return;
   }
 
   // Обычные звуковые команды (за коины)
   const soundCmd = config.SOUND_COMMANDS[cmd];
   if (soundCmd) {
-    if (checkCooldown(userId, cmd, user)) return;
+    if (await checkCooldown(userId, cmd, user)) return;
     if (user.coins >= config.SOUND_PRICE) {
       user.coins -= config.SOUND_PRICE;
       saveDb();
       broadcastAdmin('users', state.db.users);
       playSound(soundCmd);
-      ytSendChatMessage(`🔊 ${user.name} активировал "${cmd}" (-${config.SOUND_PRICE} ${config.CURRENCY_NAME})`);
+      await ytSendChatMessage(`🔊 ${user.name} активировал "${cmd}" (-${config.SOUND_PRICE} ${config.CURRENCY_NAME})`);
     } else {
-      ytSendChatMessage(`@${user.name}, нужно ${config.SOUND_PRICE} ${config.CURRENCY_NAME} для "${cmd}". У вас: ${user.coins}`);
+      await ytSendChatMessage(`@${user.name}, нужно ${config.SOUND_PRICE} ${config.CURRENCY_NAME} для "${cmd}". У вас: ${user.coins}`);
     }
     return;
   }
@@ -190,16 +190,16 @@ export function handleIncomingMessage(chatItem) {
   // VIP звуковые команды (за коины, только для VIP)
   const vipSoundCmd = config.VIP_SOUND_COMMANDS ? config.VIP_SOUND_COMMANDS[cmd] : null;
   if (vipSoundCmd && isVip) {
-    if (checkCooldown(userId, cmd, user)) return;
+    if (await checkCooldown(userId, cmd, user)) return;
     const vipPrice = config.VIP_SOUND_PRICE || 20;
     if (user.coins >= vipPrice) {
       user.coins -= vipPrice;
       saveDb();
       broadcastAdmin('users', state.db.users);
       playSound(vipSoundCmd);
-      ytSendChatMessage(`⭐ ${user.name} активировал VIP-команду "${cmd}" (-${vipPrice} ${config.CURRENCY_NAME})`);
+      await ytSendChatMessage(`⭐ ${user.name} активировал VIP-команду "${cmd}" (-${vipPrice} ${config.CURRENCY_NAME})`);
     } else {
-      ytSendChatMessage(`@${user.name}, нужно ${vipPrice} ${config.CURRENCY_NAME} для VIP-команды "${cmd}". У вас: ${user.coins}`);
+      await ytSendChatMessage(`@${user.name}, нужно ${vipPrice} ${config.CURRENCY_NAME} для VIP-команды "${cmd}". У вас: ${user.coins}`);
     }
     return;
   }
@@ -208,7 +208,7 @@ export function handleIncomingMessage(chatItem) {
   const modCmd = config.MOD_SOUND_COMMANDS ? config.MOD_SOUND_COMMANDS[cmd] : null;
   if (modCmd && (isOwner || isMod)) {
     playSound(modCmd);
-    ytSendChatMessage(`🛡️ ${user.name} активировал мод-команду "${cmd}"`);
+    await ytSendChatMessage(`🛡️ ${user.name} активировал мод-команду "${cmd}"`);
     return;
   }
 }
@@ -222,7 +222,7 @@ function playSound(path) {
 }
 
 // === Раздачи ===
-export function startGiveaway(prize, durationMs) {
+export async function startGiveaway(prize, durationMs) {
   const config = state.config;
   state.giveaway.active = true;
   state.giveaway.prize = prize;
@@ -234,12 +234,12 @@ export function startGiveaway(prize, durationMs) {
   addLog(`[startGiveaway] GIVEAWAY_SOUND_FILE: "${config.GIVEAWAY_SOUND_FILE}"`, 'info');
   addLog(`[startGiveaway] state.obsConnected: ${state.obsConnected}`, 'info');
   enqueueSound(config.GIVEAWAY_SOUND_FILE, 'Старт раздачи', true);
-  ytSendChatMessage(`🎉 РАЗДАЧА на ${prize} ${config.CURRENCY_NAME}! Пишите "${config.GIVEAWAY_TRIGGER}" в чат (${Math.round((durationMs || 60000) / 1000)} сек)!`);
+  await ytSendChatMessage(`🎉 РАЗДАЧА на ${prize} ${config.CURRENCY_NAME}! Пишите "${config.GIVEAWAY_TRIGGER}" в чат (${Math.round((durationMs || 60000) / 1000)} сек)!`);
   broadcastAdmin('status', getStatusSnapshot());
   broadcastWidgetState();
 }
 
-export function finishGiveaway() {
+export async function finishGiveaway() {
   const config = state.config;
   state.giveaway.active = false;
   state.giveaway.participants.clear();
@@ -247,13 +247,13 @@ export function finishGiveaway() {
   addLog(`[finishGiveaway] GIVEAWAY_END_SOUND_FILE: "${config.GIVEAWAY_END_SOUND_FILE}"`, 'info');
   addLog(`[finishGiveaway] state.obsConnected: ${state.obsConnected}`, 'info');
   enqueueSound(config.GIVEAWAY_END_SOUND_FILE, 'Конец раздачи', true);
-  ytSendChatMessage(`🏁 Раздача завершена! Победитель определён.`);
+  await ytSendChatMessage(`🏁 Раздача завершена! Победитель определён.`);
   broadcastAdmin('status', getStatusSnapshot());
   broadcastWidgetState();
 }
 
 // === Обновление лайков ===
-export function handleLikeUpdate(newLikes) {
+export async function handleLikeUpdate(newLikes) {
   const config = state.config;
   if (newLikes > state.db.likes) {
     const delta = newLikes - state.db.likes;
@@ -266,7 +266,7 @@ export function handleLikeUpdate(newLikes) {
       state.db.lastSoundLikeMilestone = milestone;
       saveDb();
       playSoundInOBS(config.LIKE_SOUND_FILE);
-      ytSendChatMessage(`🔥 ${newLikes} лайков! (+${delta})`);
+      await ytSendChatMessage(`🔥 ${newLikes} лайков! (+${delta})`);
     }
 
     broadcastAdmin('status', getStatusSnapshot());
