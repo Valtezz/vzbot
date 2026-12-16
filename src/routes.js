@@ -5,7 +5,7 @@ import { fileURLToPath } from 'url';
 import crypto from 'node:crypto';
 import { google } from 'googleapis';
 import { state } from './state.js';
-import { saveDb, getOrCreateUser, updateConfig } from './storage.js';
+import { saveDb, saveDbSync, getOrCreateUser, updateConfig } from './storage.js';
 import { addLog, broadcastAdmin, broadcastChat, getStatusSnapshot } from './utils.js';
 import { enqueueSound, playSoundInOBS, getScenes, getSceneStatus, restartSource, getSceneSources, connectObs, getObsInstance, retryConnectObs, getObsConnectStatus } from './obs.js';
 import { VkplayApi } from './vkplay-api.js';
@@ -1037,7 +1037,8 @@ export function startServer(cfg) {
     }
 
     state.db.obsSources = obsSources;
-    saveDb();
+    // Синхронное сохранение без debounce — данные должны быть доступны сразу для refreshCurrentTab()
+    saveDbSync();
     addLog(`[toggle-source] Сохранено: ${sourceKey} scenes = [${src.scenes.join(', ')}]`, 'info');
   }
 
@@ -1095,7 +1096,7 @@ export function startServer(cfg) {
           await obsInstance.call('CreateSceneItem', { sceneName, sourceName });
           addLog(`[toggle-source] ✓ "${sourceName}" добавлен на "${sceneName}"`, 'success');
           // Сохраняем сцену в БД
-          saveSourceScene(key, sourceName, sceneName, true);
+          saveSourceScene(sourceKey, sourceName, sceneName, true);
           respond(res, { ok: true, added: true }, 'Источник добавлен на сцену');
         } catch (err) {
           addLog(`[toggle-source] ✗ Не добавить "${sourceName}": ${err.message}`, 'error');
@@ -1122,7 +1123,7 @@ export function startServer(cfg) {
           await obsInstance.call('RemoveSceneItem', { sceneName, sceneItemId: sourceItem.id });
           addLog(`[toggle-source] ✗ "${sourceName}" удалён с "${sceneName}"`, 'warn');
           // Удаляем сцену из БД
-          saveSourceScene(key, sourceName, sceneName, false);
+          saveSourceScene(sourceKey, sourceName, sceneName, false);
           respond(res, { ok: true, removed: true }, 'Источник удалён со сцены');
         } catch (err) {
           addLog(`[toggle-source] ✗ Не удалить "${sourceName}": ${err.message}`, 'error');
