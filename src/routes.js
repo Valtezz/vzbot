@@ -722,7 +722,27 @@ export function startServer(cfg) {
         return res.json({ ok: true, videoId });
       }
 
-      return res.json({ ok: false, error: 'Нет active или upcoming стримов' });
+      // Fallback: ищем live видео через search.list (стрим может идти без broadcast)
+      addLog('Нет broadcast\'ов — ищу live видео через search.list', 'info');
+      try {
+        const searchData = await yt.search.list({
+          part: ['snippet'],
+          type: ['video'],
+          eventType: 'live',
+          mine: true,
+          maxResults: 1
+        });
+
+        if (searchData.items && searchData.items.length > 0) {
+          videoId = searchData.items[0].id.videoId;
+          addLog(`Получен ID live видео (search): ${videoId}`, 'success');
+          return res.json({ ok: true, videoId });
+        }
+      } catch (searchErr) {
+        addLog(`Ошибка search.list: ${searchErr.message}`, 'warn');
+      }
+
+      return res.json({ ok: false, error: 'Нет active, upcoming или live стримов' });
     } catch (err) {
       addLog(`Ошибка получения ID стрима: ${err.message}`, 'error');
       res.json({ ok: false, error: err.message });

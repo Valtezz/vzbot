@@ -99,7 +99,30 @@ async function initSingleYouTubeChannel(channel, fallbackConfig) {
           }
           addLog(`[${channel?.name || 'YouTube'}] Автоопределён ID запланированного стрима (видео): ${videoId}`, 'info');
         } else {
-          addLog(`[${channel?.name || 'YouTube'}] Нет active или upcoming стримов`, 'warn');
+          addLog(`[${channel?.name || 'YouTube'}] Нет active/upcoming broadcast'ов — ищу live видео`, 'info');
+        }
+      }
+
+      // Fallback: ищем live видео через search.list (стрим может идти без broadcast)
+      if (!videoId) {
+        try {
+          const searchData = await yt.search.list({
+            part: ['snippet'],
+            type: ['video'],
+            eventType: 'live',
+            mine: true,
+            maxResults: 1
+          });
+
+          if (searchData.items && searchData.items.length > 0) {
+            videoId = searchData.items[0].id.videoId;
+            addLog(`[${channel?.name || 'YouTube'}] Автоопределён ID live видео (search): ${videoId}`, 'success');
+          } else {
+            addLog(`[${channel?.name || 'YouTube'}] Нет live стримов`, 'warn');
+            return;
+          }
+        } catch (searchErr) {
+          addLog(`[${channel?.name || 'YouTube'}] Ошибка search.list: ${searchErr.message}`, 'warn');
           return;
         }
       }
