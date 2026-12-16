@@ -84,12 +84,35 @@ async function initSingleYouTubeChannel(channel, fallbackConfig) {
         }
       }
 
-      // === Метод 1: liveBroadcasts.list(broadcastStatus: active) ===
+      // === Метод 1: search.list с eventType: live ===
+      // search.list с eventType:live ищет ВСЕ live-видео канала (не только broadcast объекты)
+      // Это основной метод — работает для стримов из YouTube Studio и OBS
+      addLog(`[${channel?.name || 'YouTube'}] Метод 1: search.list(eventType:live, channelId:${channelId})`, 'info');
+      try {
+        const searchData = await yt.search.list({
+          part: ['snippet'],
+          type: ['video'],
+          eventType: 'live',
+          channelId: channelId,
+          order: 'relevance',
+          maxResults: 1
+        });
+
+        if (searchData.items && searchData.items.length > 0) {
+          videoId = searchData.items[0].id.videoId;
+          addLog(`[${channel?.name || 'YouTube'}] Метод 1 найден: live видео: ${videoId}`, 'success');
+        } else {
+          addLog(`[${channel?.name || 'YouTube'}] Метод 1: live видео не найдено`, 'warn');
+        }
+      } catch (searchErr) {
+        addLog(`[${channel?.name || 'YouTube'}] Метод 1 ошибка: ${searchErr.message}`, 'warn');
+      }
+
+      // === Метод 2: liveBroadcasts.list(broadcastStatus: active) ===
       // liveBroadcasts.list НЕ принимает channelId — только mine/broadcastStatus/id[]
       // broadcastStatus и mine нельзя использовать вместе
       if (channelId) {
-        // STREAMER_CHANNEL_ID установлен — ищем active broadcast'ы и фильтруем по channelId
-        addLog(`[${channel?.name || 'YouTube'}] Метод 1: liveBroadcasts.list(broadcastStatus:active, фильтр по channelId)`, 'info');
+        addLog(`[${channel?.name || 'YouTube'}] Метод 2: liveBroadcasts.list(broadcastStatus:active, фильтр по channelId)`, 'info');
         try {
           const broadcastData = await yt.liveBroadcasts.list({
             part: ['snippet', 'contentDetails'],
@@ -104,19 +127,19 @@ async function initSingleYouTubeChannel(channel, fallbackConfig) {
               } else {
                 videoId = matched.id;
               }
-              addLog(`[${channel?.name || 'YouTube'}] Метод 1 найден: active broadcast видео: ${videoId}`, 'success');
+              addLog(`[${channel?.name || 'YouTube'}] Метод 2 найден: active broadcast видео: ${videoId}`, 'success');
             } else {
-              addLog(`[${channel?.name || 'YouTube'}] Метод 1: active broadcast для channelId=${channelId} не найден`, 'warn');
+              addLog(`[${channel?.name || 'YouTube'}] Метод 2: active broadcast для channelId=${channelId} не найден`, 'warn');
             }
           } else {
-            addLog(`[${channel?.name || 'YouTube'}] Метод 1: active broadcast не найден`, 'warn');
+            addLog(`[${channel?.name || 'YouTube'}] Метод 2: active broadcast не найден`, 'warn');
           }
         } catch (bcErr) {
-          addLog(`[${channel?.name || 'YouTube'}] Метод 1 ошибка: ${bcErr.message}`, 'warn');
+          addLog(`[${channel?.name || 'YouTube'}] Метод 2 ошибка: ${bcErr.message}`, 'warn');
         }
       } else if (config.STREAMER_REFRESH_TOKEN) {
         // STREAMER_CHANNEL_ID НЕ установлен, но есть токен — используем mine: true
-        addLog(`[${channel?.name || 'YouTube'}] Метод 1: liveBroadcasts.list(mine:true)`, 'info');
+        addLog(`[${channel?.name || 'YouTube'}] Метод 2: liveBroadcasts.list(mine:true)`, 'info');
         try {
           const broadcastData = await yt.liveBroadcasts.list({
             part: ['snippet', 'contentDetails'],
@@ -127,18 +150,18 @@ async function initSingleYouTubeChannel(channel, fallbackConfig) {
             const matched = broadcastData.items.find(b => b.contentDetails?.associatedStreamId);
             if (matched) {
               videoId = matched.contentDetails.associatedStreamId || matched.id;
-              addLog(`[${channel?.name || 'YouTube'}] Метод 1 найден (mine): active broadcast видео: ${videoId}`, 'success');
+              addLog(`[${channel?.name || 'YouTube'}] Метод 2 найден (mine): active broadcast видео: ${videoId}`, 'success');
             }
           }
-          addLog(`[${channel?.name || 'YouTube'}] Метод 1 (mine): active broadcast не найден`, 'warn');
+          addLog(`[${channel?.name || 'YouTube'}] Метод 2 (mine): active broadcast не найден`, 'warn');
         } catch (bcErr) {
-          addLog(`[${channel?.name || 'YouTube'}] Метод 1 (mine) ошибка: ${bcErr.message}`, 'warn');
+          addLog(`[${channel?.name || 'YouTube'}] Метод 2 (mine) ошибка: ${bcErr.message}`, 'warn');
         }
       }
 
-      // === Метод 2: liveBroadcasts.list(broadcastStatus: upcoming) ===
+      // === Метод 3: liveBroadcasts.list(broadcastStatus: upcoming) ===
       if (!videoId) {
-        addLog(`[${channel?.name || 'YouTube'}] Метод 2: liveBroadcasts.list(broadcastStatus:upcoming)`, 'info');
+        addLog(`[${channel?.name || 'YouTube'}] Метод 3: liveBroadcasts.list(broadcastStatus:upcoming)`, 'info');
         try {
           const broadcastData = await yt.liveBroadcasts.list({
             part: ['snippet', 'contentDetails'],
@@ -153,40 +176,15 @@ async function initSingleYouTubeChannel(channel, fallbackConfig) {
               } else {
                 videoId = matched.id;
               }
-              addLog(`[${channel?.name || 'YouTube'}] Метод 2 найден: upcoming broadcast видео: ${videoId}`, 'success');
+              addLog(`[${channel?.name || 'YouTube'}] Метод 3 найден: upcoming broadcast видео: ${videoId}`, 'success');
             } else {
-              addLog(`[${channel?.name || 'YouTube'}] Метод 2: upcoming broadcast для channelId не найден`, 'warn');
+              addLog(`[${channel?.name || 'YouTube'}] Метод 3: upcoming broadcast для channelId не найден`, 'warn');
             }
           } else {
-            addLog(`[${channel?.name || 'YouTube'}] Метод 2: upcoming broadcast не найден`, 'warn');
+            addLog(`[${channel?.name || 'YouTube'}] Метод 3: upcoming broadcast не найден`, 'warn');
           }
         } catch (bcErr) {
-          addLog(`[${channel?.name || 'YouTube'}] Метод 2 ошибка: ${bcErr.message}`, 'warn');
-        }
-      }
-
-      // === Метод 3 (fallback): search.list с eventType: live ===
-      // search.list принимает channelId + eventType — ищет live видео
-      if (!videoId && channelId) {
-        addLog(`[${channel?.name || 'YouTube'}] Метод 3 (fallback): search.list(eventType:live, channelId)`, 'info');
-        try {
-          const searchData = await yt.search.list({
-            part: ['snippet'],
-            type: ['video'],
-            eventType: 'live',
-            channelId: channelId,
-            order: 'relevance',
-            maxResults: 1
-          });
-
-          if (searchData.items && searchData.items.length > 0) {
-            videoId = searchData.items[0].id.videoId;
-            addLog(`[${channel?.name || 'YouTube'}] Метод 3 найден: live видео (search): ${videoId}`, 'success');
-          } else {
-            addLog(`[${channel?.name || 'YouTube'}] Метод 3: live видео не найдено`, 'warn');
-          }
-        } catch (searchErr) {
-          addLog(`[${channel?.name || 'YouTube'}] Метод 3 ошибка: ${searchErr.message}`, 'warn');
+          addLog(`[${channel?.name || 'YouTube'}] Метод 3 ошибка: ${bcErr.message}`, 'warn');
         }
       }
 
