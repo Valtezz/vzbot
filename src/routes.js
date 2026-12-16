@@ -1018,6 +1018,29 @@ export function startServer(cfg) {
 
   // === Toggle источника на сценах OBS ===
 
+  // Обновить список сцен источника в БД
+  function saveSourceScene(sourceKey, sourceName, sceneName, add) {
+    const obsSources = state.db.obsSources || {};
+    const src = obsSources[sourceKey];
+    if (!src) return;
+
+    if (!Array.isArray(src.scenes)) {
+      src.scenes = [];
+    }
+
+    if (add) {
+      if (!src.scenes.includes(sceneName)) {
+        src.scenes.push(sceneName);
+      }
+    } else {
+      src.scenes = src.scenes.filter(s => s.trim() !== sceneName.trim());
+    }
+
+    state.db.obsSources = obsSources;
+    saveDb();
+    addLog(`[toggle-source] Сохранено: ${sourceKey} scenes = [${src.scenes.join(', ')}]`, 'info');
+  }
+
   // Добавить/удалить источник на сцене по чекбоксу
   app.post('/api/obs/toggle-source', async (req, res) => {
     try {
@@ -1071,6 +1094,8 @@ export function startServer(cfg) {
         try {
           await obsInstance.call('CreateSceneItem', { sceneName, sourceName });
           addLog(`[toggle-source] ✓ "${sourceName}" добавлен на "${sceneName}"`, 'success');
+          // Сохраняем сцену в БД
+          saveSourceScene(key, sourceName, sceneName, true);
           respond(res, { ok: true, added: true }, 'Источник добавлен на сцену');
         } catch (err) {
           addLog(`[toggle-source] ✗ Не добавить "${sourceName}": ${err.message}`, 'error');
@@ -1096,6 +1121,8 @@ export function startServer(cfg) {
         try {
           await obsInstance.call('RemoveSceneItem', { sceneName, sceneItemId: sourceItem.id });
           addLog(`[toggle-source] ✗ "${sourceName}" удалён с "${sceneName}"`, 'warn');
+          // Удаляем сцену из БД
+          saveSourceScene(key, sourceName, sceneName, false);
           respond(res, { ok: true, removed: true }, 'Источник удалён со сцены');
         } catch (err) {
           addLog(`[toggle-source] ✗ Не удалить "${sourceName}": ${err.message}`, 'error');
