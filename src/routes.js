@@ -684,62 +684,28 @@ export function startServer(cfg) {
       oauth2.setCredentials({ refresh_token: refreshToken });
       const yt = google.youtube({ version: 'v3', auth: oauth2 });
 
-      // Получаем channelId аккаунта через channels.list
+      let videoId = null;
       let channelId = null;
-      try {
+
+      // Определяем channelId: из настроек или из токена
+      if (CONFIG.STREAMER_CHANNEL_ID) {
+        channelId = CONFIG.STREAMER_CHANNEL_ID;
+        addLog(`Используем STREAMER_CHANNEL_ID: ${channelId}`, 'info');
+      } else {
+        // Получаем channelId аккаунта токена через channels.list
         const channelData = await yt.channels.list({
           part: ['snippet', 'contentDetails'],
           mine: true
         });
         if (channelData.items && channelData.items.length > 0) {
           channelId = channelData.items[0].id;
-          addLog(`Получен channelId: ${channelId}`, 'info');
+          addLog(`Получен channelId аккаунта токена: ${channelId}`, 'info');
         }
-      } catch (chErr) {
-        addLog(`Ошибка получения channelId: ${chErr.message}`, 'error');
-        return res.json({ ok: false, error: 'Не удалось получить channelId' });
       }
 
-      let videoId = null;
-
-      // Ищем active broadcast по channelId
-      let { data: broadcastData } = await yt.liveBroadcasts.list({
-        part: ['contentDetails'],
-        channelId: channelId,
-        broadcastStatus: 'active'
-      });
-
-      if (broadcastData.items && broadcastData.items.length > 0) {
-        const activeBroadcast = broadcastData.items[0];
-        if (activeBroadcast.contentDetails?.associatedStreamId) {
-          videoId = activeBroadcast.contentDetails.associatedStreamId;
-        } else {
-          videoId = activeBroadcast.id;
-        }
-        addLog(`Получен ID активного стрима (видео): ${videoId}`, 'success');
-        return res.json({ ok: true, videoId });
-      }
-
-      // Ищем upcoming broadcast по channelId
-      broadcastData = await yt.liveBroadcasts.list({
-        part: ['contentDetails'],
-        channelId: channelId,
-        broadcastStatus: 'upcoming'
-      });
-
-      if (broadcastData.items && broadcastData.items.length > 0) {
-        const upcomingBroadcast = broadcastData.items[0];
-        if (upcomingBroadcast.contentDetails?.associatedStreamId) {
-          videoId = upcomingBroadcast.contentDetails.associatedStreamId;
-        } else {
-          videoId = upcomingBroadcast.id;
-        }
-        addLog(`Получен ID запланированного стрима (видео): ${videoId}`, 'info');
-        return res.json({ ok: true, videoId });
-      }
-
-      // Fallback: ищем live видео через search.list по channelId
-      addLog('Нет broadcast\'ов — ищу live видео через search.list', 'info');
+      // === Метод 1: search.list с eventType: live ===
+      // search.list принимает channelId + eventType: live — ищет live видео любого канала
+      addLog('Метод 1: search.list(eventType:live, channelId)', 'info');
       try {
         const searchData = await yt.search.list({
           part: ['snippet'],
@@ -752,14 +718,67 @@ export function startServer(cfg) {
 
         if (searchData.items && searchData.items.length > 0) {
           videoId = searchData.items[0].id.videoId;
-          addLog(`Получен ID live видео (search): ${videoId}`, 'success');
+          addLog(`Метод 1 найден: live видео (search): ${videoId}`, 'success');
           return res.json({ ok: true, videoId });
         }
+        addLog('Метод 1: live видео не найдено', 'warn');
       } catch (searchErr) {
-        addLog(`Ошибка search.list: ${searchErr.message}`, 'warn');
+        addLog(`Метод 1 ошибка: ${searchErr.message}`, 'warn');
       }
 
-      return res.json({ ok: false, error: 'Нет active, upcoming или live стримов' });
+      // === Метод 2: liveBroadcasts.list(mine: true, broadcastStatus: active) ===
+      // liveBroadcasts.list НЕ принимает channelId — только mine/broadcastStatus/id[]
+      // Ищет broadcast'ы аккаунта токена
+      if (!channelId || channelId === CONFIG.STREAMER_CHANNEL_ID) {
+        addLog('Метод 2: liveBroadcasts.list(broadcastStatus:active)', 'info');
+        try {
+          const broadcastData = await yt.liveBroadcasts.list({
+            part: ['contentDetails'],
+            broadcastStatus: 'active',
+            mine: true
+          });
+
+          if (broadcastData.items && broadcastData.items.length > 0) {
+            const activeBroadcast = broadcastData.items[0];
+            if (activeBroadcast.contentDetails?.associatedStreamId) {
+              videoId = activeBroadcast.contentDetails.associatedStreamId;
+            } else {
+              videoId = activeBroadcast.id;
+            }
+            addLog(`Метод 2 найден: active broadcast видео: ${videoId}`, 'success');
+            return res.json({ ok: true, videoId });
+          }
+          addLog('Метод 2: active broadcast не найден', 'warn');
+        } catch (bcErr) {
+          addLog(`Метод 2 ошибка: ${bcErr.message}`, 'warn');
+        }
+      }
+
+      // === Метод 3: liveBroadcasts.list(mine: true, broadcastStatus: upcoming) ===
+      addLog('Метод 3: liveBroadcasts.list(broadcastStatus:upcoming)', 'info');
+      try {
+        const broadcastData = await yt.liveBroadcasts.list({
+          part: ['contentDetails'],
+          broadcastStatus: 'upcoming',
+          mine: true
+        });
+
+        if (broadcastData.items && broadcastData.items.length > 0) {
+          const upcomingBroadcast = broadcastData.items[0];
+          if (upcomingBroadcast.contentDetails?.associatedStreamId) {
+            videoId = upcomingBroadcast.contentDetails.associatedStreamId;
+          } else {
+            videoId = upcomingBroadcast.id;
+          }
+          addLog(`Метод 3 найден: upcoming broadcast видео: ${videoId}`, 'info');
+          return res.json({ ok: true, videoId });
+        }
+        addLog('Метод 3: upcoming broadcast не найден', 'warn');
+      } catch (bcErr) {
+        addLog(`Метод 3 ошибка: ${bcErr.message}`, 'warn');
+      }
+
+      return res.json({ ok: false, error: 'Не удалось найти live стрим ни одним методом' });
     } catch (err) {
       addLog(`Ошибка получения ID стрима: ${err.message}`, 'error');
       res.json({ ok: false, error: err.message });
