@@ -1418,6 +1418,25 @@ export function startServer(cfg) {
 
       addLog(`Токен ${pending.type === 'streamer' ? 'стримера' : 'бота'} сохранен`, 'success');
 
+      // Если это стример — получаем и сохраняем channelId
+      if (pending.type === 'streamer') {
+        try {
+          const youtube = google.youtube({ version: 'v3', auth: oauth2 });
+          const { data } = await youtube.channels.list({
+            part: ['snippet'],
+            mine: true
+          });
+          if (data.items && data.items.length > 0) {
+            const streamerChannelId = data.items[0].id;
+            CONFIG.STREAMER_CHANNEL_ID = streamerChannelId;
+            updateConfig({ STREAMER_CHANNEL_ID: streamerChannelId });
+            addLog(`STREAMER_CHANNEL_ID сохранен: ${streamerChannelId}`, 'success');
+          }
+        } catch (chErr) {
+          addLog(`Ошибка получения STREAMER_CHANNEL_ID: ${chErr.message}`, 'warn');
+        }
+      }
+
       // Перезапускаем YouTube если нужно
       if (state.ytConnected) {
         await stopYouTube();
