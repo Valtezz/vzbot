@@ -714,8 +714,15 @@ export function startServer(cfg) {
           eventType: 'live',
           channelId: channelId,
           order: 'relevance',
-          maxResults: 1
+          maxResults: 5
         });
+
+        addLog(`Метод 1: totalResults=${searchData.data?.pageInfo?.totalResults}, items=${searchData.data?.items?.length}`, 'info');
+        if (searchData.data?.items?.length > 0) {
+          searchData.data.items.forEach((item, i) => {
+            addLog(`  [${i}] videoId=${item.id?.videoId}, title=${item.snippet?.title}`, 'info');
+          });
+        }
 
         if (searchData.items && searchData.items.length > 0) {
           videoId = searchData.items[0].id.videoId;
@@ -736,8 +743,16 @@ export function startServer(cfg) {
         try {
           const broadcastData = await yt.liveBroadcasts.list({
             part: ['snippet', 'contentDetails'],
-            broadcastStatus: 'active'
+            broadcastStatus: 'active',
+            maxResults: 50
           });
+
+          addLog(`Метод 2: totalResults=${broadcastData.data?.pageInfo?.totalResults}, items=${broadcastData.data?.items?.length}`, 'info');
+          if (broadcastData.data?.items?.length > 0) {
+            broadcastData.data.items.forEach((item, i) => {
+              addLog(`  [${i}] broadcastId=${item.id}, channelId=${item.snippet?.channelId}`, 'info');
+            });
+          }
 
           if (broadcastData.items && broadcastData.items.length > 0) {
             const matched = broadcastData.items.find(b => b.snippet?.channelId === channelId);
@@ -764,8 +779,11 @@ export function startServer(cfg) {
         try {
           const broadcastData = await yt.liveBroadcasts.list({
             part: ['snippet', 'contentDetails'],
-            mine: true
+            mine: true,
+            maxResults: 50
           });
+
+          addLog(`Метод 2 (mine): totalResults=${broadcastData.data?.pageInfo?.totalResults}, items=${broadcastData.data?.items?.length}`, 'info');
 
           if (broadcastData.items && broadcastData.items.length > 0) {
             const matched = broadcastData.items.find(b => b.contentDetails?.associatedStreamId);
