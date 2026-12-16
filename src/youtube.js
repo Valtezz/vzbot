@@ -67,29 +67,29 @@ async function initSingleYouTubeChannel(channel, fallbackConfig) {
       oauth2.setCredentials({ refresh_token: config.STREAMER_REFRESH_TOKEN });
       const yt = google.youtube({ version: 'v3', auth: oauth2 });
 
-      // Получаем broadcast'ы стримера (правильные parts: id, snippet, status)
-      const { data } = await yt.liveBroadcasts.list({
+      // Сначала ищем active broadcast (идёт стрим)
+      let { data } = await yt.liveBroadcasts.list({
         part: ['snippet', 'status'],
-        filter: 'mine'
+        broadcastStatus: 'active'
       });
 
       if (data.items && data.items.length > 0) {
-        // Фильтруем по статусу lifeCycleStatus === 'live'
-        const activeBroadcast = data.items.find(b => b.status?.lifeCycleStatus === 'live');
-        if (!activeBroadcast) {
-          addLog(`[${channel?.name || 'YouTube'}] Нет активного стрима (lifeCycleStatus != live)`, 'warn');
-          return;
-        }
-        // ID broadcast'а — это и есть ID видео
-        videoId = activeBroadcast.id;
-        if (!videoId) {
-          addLog(`[${channel?.name || 'YouTube'}] Нет ID у broadcast`, 'warn');
-          return;
-        }
-        addLog(`[${channel?.name || 'YouTube'}] Автоопределён ID стрима: ${videoId}`, 'success');
+        videoId = data.items[0].id;
+        addLog(`[${channel?.name || 'YouTube'}] Автоопределён ID активного стрима: ${videoId}`, 'success');
       } else {
-        addLog(`[${channel?.name || 'YouTube'}] Нет broadcast'ов стримера для автоопределения ID`, 'warn');
-        return;
+        // Если нет active — ищем upcoming (запланированный стрим)
+        data = await yt.liveBroadcasts.list({
+          part: ['snippet', 'status'],
+          broadcastStatus: 'upcoming'
+        });
+
+        if (data.items && data.items.length > 0) {
+          videoId = data.items[0].id;
+          addLog(`[${channel?.name || 'YouTube'}] Автоопределён ID запланированного стрима: ${videoId}`, 'info');
+        } else {
+          addLog(`[${channel?.name || 'YouTube'}] Нет active или upcoming стримов`, 'warn');
+          return;
+        }
       }
     } catch (err) {
       addLog(`[${channel?.name || 'YouTube'}] Ошибка автоопределения ID стрима: ${err.message}`, 'error');

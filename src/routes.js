@@ -684,30 +684,31 @@ export function startServer(cfg) {
       oauth2.setCredentials({ refresh_token: refreshToken });
       const yt = google.youtube({ version: 'v3', auth: oauth2 });
 
-      // Получаем broadcast'ы стримера (правильные parts: id, snippet, contentDetails, monetizationDetails, status, statistics)
-      const { data } = await yt.liveBroadcasts.list({
+      // Сначала ищем active broadcast (идёт стрим)
+      let { data } = await yt.liveBroadcasts.list({
         part: ['snippet', 'status'],
-        filter: 'mine'
+        broadcastStatus: 'active'
       });
 
-      if (!data.items || data.items.length === 0) {
-        return res.json({ ok: false, error: 'Нет broadcast\'ов стримера' });
+      if (data.items && data.items.length > 0) {
+        const activeBroadcast = data.items[0];
+        addLog(`Получен ID активного стрима: ${activeBroadcast.id}`, 'success');
+        return res.json({ ok: true, videoId: activeBroadcast.id });
       }
 
-      // Фильтруем по статусу lifeCycleStatus === 'live' (правильное поле и значение)
-      const activeBroadcast = data.items.find(b => b.status?.lifeCycleStatus === 'live');
-      if (!activeBroadcast) {
-        return res.json({ ok: false, error: 'Нет активного стрима (lifeCycleStatus != live)' });
+      // Если нет active — ищем upcoming (запланированный стрим)
+      data = await yt.liveBroadcasts.list({
+        part: ['snippet', 'status'],
+        broadcastStatus: 'upcoming'
+      });
+
+      if (data.items && data.items.length > 0) {
+        const upcomingBroadcast = data.items[0];
+        addLog(`Получен ID запланированного стрима: ${upcomingBroadcast.id}`, 'info');
+        return res.json({ ok: true, videoId: upcomingBroadcast.id });
       }
 
-      // ID broadcast'а — это и есть ID видео
-      const videoId = activeBroadcast.id;
-      if (!videoId) {
-        return res.json({ ok: false, error: 'Нет ID у broadcast' });
-      }
-
-      addLog(`Получен ID стрима: ${videoId}`, 'success');
-      res.json({ ok: true, videoId });
+      return res.json({ ok: false, error: 'Нет active или upcoming стримов' });
     } catch (err) {
       addLog(`Ошибка получения ID стрима: ${err.message}`, 'error');
       res.json({ ok: false, error: err.message });
