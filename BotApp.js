@@ -1,4 +1,4 @@
-import { loadDb, saveDb } from './src/storage.js';
+import { loadDb, saveDb, updateConfig } from './src/storage.js';
 import { addLog } from './src/utils.js';
 import { connectObs, setObsConfig } from './src/obs.js';
 import { initYouTube, stopYouTube, setYoutubeConfig } from './src/youtube.js';
@@ -53,8 +53,12 @@ async function main() {
   addLog('OBS подключён', 'success');
 
   // Автоопределение STREAMER_CHANNEL_ID при старте
+  addLog(`[Старт] STREAMER_REFRESH_TOKEN: ${CONFIG.STREAMER_REFRESH_TOKEN ? 'есть' : 'нет'}`, 'info');
+  addLog(`[Старт] STREAMER_CHANNEL_ID: ${CONFIG.STREAMER_CHANNEL_ID || 'пусто'}`, 'info');
+  
   if (CONFIG.STREAMER_REFRESH_TOKEN && !CONFIG.STREAMER_CHANNEL_ID) {
     try {
+      addLog('[Старт] Получение STREAMER_CHANNEL_ID через YouTube API...', 'info');
       const { google } = await import('googleapis');
       const oauth2 = new google.auth.OAuth2(
         CONFIG.CLIENT_ID,
@@ -71,11 +75,13 @@ async function main() {
         const streamerChannelId = data.items[0].id;
         CONFIG.STREAMER_CHANNEL_ID = streamerChannelId;
         state.config.STREAMER_CHANNEL_ID = streamerChannelId;
-        saveDb();
+        updateConfig({ STREAMER_CHANNEL_ID: streamerChannelId });
         addLog(`STREAMER_CHANNEL_ID автоопределён при старте: ${streamerChannelId}`, 'success');
+      } else {
+        addLog('[Старт] Канал не найден через channels.list', 'warn');
       }
     } catch (err) {
-      addLog(`Ошибка автоопределения STREAMER_CHANNEL_ID при старте: ${err.message}`, 'warn');
+      addLog(`Ошибка автоопределения STREAMER_CHANNEL_ID при старте: ${err.message}`, 'error');
     }
   }
 
