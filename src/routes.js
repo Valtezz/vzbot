@@ -684,9 +684,9 @@ export function startServer(cfg) {
       oauth2.setCredentials({ refresh_token: refreshToken });
       const yt = google.youtube({ version: 'v3', auth: oauth2 });
 
-      // Получаем broadcast'ы стримера через liveBroadcasts.list с правильными параметрами
+      // Получаем broadcast'ы стримера (правильные parts: id, snippet, contentDetails, monetizationDetails, status, statistics)
       const { data } = await yt.liveBroadcasts.list({
-        part: ['snippet', 'liveStreamingDetails', 'status'],
+        part: ['snippet', 'status'],
         filter: 'mine'
       });
 
@@ -694,16 +694,16 @@ export function startServer(cfg) {
         return res.json({ ok: false, error: 'Нет broadcast\'ов стримера' });
       }
 
-      // Фильтруем по статусу liveStatus === 'active'
-      const activeBroadcast = data.items.find(b => b.status?.liveStatus === 'active');
+      // Фильтруем по статусу lifeCycleStatus === 'live' (правильное поле и значение)
+      const activeBroadcast = data.items.find(b => b.status?.lifeCycleStatus === 'live');
       if (!activeBroadcast) {
-        return res.json({ ok: false, error: 'Нет активного стрима' });
+        return res.json({ ok: false, error: 'Нет активного стрима (lifeCycleStatus != live)' });
       }
 
-      // ID видео берём из activeVideoId
-      const videoId = activeBroadcast.liveStreamingDetails?.activeVideoId;
+      // ID broadcast'а — это и есть ID видео
+      const videoId = activeBroadcast.id;
       if (!videoId) {
-        return res.json({ ok: false, error: 'Нет activeVideoId у broadcast' });
+        return res.json({ ok: false, error: 'Нет ID у broadcast' });
       }
 
       addLog(`Получен ID стрима: ${videoId}`, 'success');
