@@ -1078,6 +1078,14 @@ export function startServer(cfg) {
         }
       } else {
         // Удаляем источник со сцены
+        // Сначала проверяем, существует ли сцена в OBS
+        const allScenes = await getScenes();
+        const sceneExists = allScenes.some(s => s.trim() === sceneName.trim());
+        if (!sceneExists) {
+          addLog(`[toggle-source] Сцена "${sceneName}" не найдена в OBS, пропускаем удаление`, 'warn');
+          return respond(res, { ok: true, alreadyRemoved: true, sceneNotFound: true }, 'Сцена не найдена в OBS');
+        }
+
         const sceneItems = await getSceneSources(sceneName);
         const sourceItem = sceneItems.find(s => s.name === sourceName);
         if (!sourceItem) {

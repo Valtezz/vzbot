@@ -4,10 +4,30 @@ import WebSocket from 'ws';
 import path from 'path';
 
 let obs = null;
+let obsConnectAttempts = 0;
+let obsMaxAttempts = 3;
+let obsConnectStopped = false;
 
 /** Получить экземпляр OBS WebSocket */
 export function getObsInstance() {
   return obs;
+}
+
+/** Сбросить счётчик попыток подключения к OBS */
+export function resetObsConnectAttempts() {
+  obsConnectAttempts = 0;
+  obsConnectStopped = false;
+  addLog('[OBS] Счётчик попыток сброшен, готовы к переподключению', 'info');
+}
+
+/** Получить текущий статус подключения */
+export function getObsConnectStatus() {
+  return {
+    attempts: obsConnectAttempts,
+    maxAttempts: obsMaxAttempts,
+    stopped: obsConnectStopped,
+    connected: state.obsConnected
+  };
 }
 
 export function setObsConfig(cfg) {
@@ -186,11 +206,21 @@ export async function playSoundInOBS(filePath, nick = 'Бот') {
 }
 
 export async function connectObs(cfg) {
+  // Если подключение уже остановлено (исчерпаны попытки) — выходим
+  if (obsConnectStopped) {
+    addLog('[OBS] Подключение остановлено. Нажмите на плашку OBS в header для повторной попытки.', 'warn');
+    return;
+  }
+
   const config = cfg || state.config;
+  obsConnectAttempts++;
+
   try {
     const { default: OBSWebSocket } = await import('obs-websocket-js');
     obs = new OBSWebSocket();
     await obs.connect(config.OBS_URL, config.OBS_PASSWORD || undefined);
+    obsConnectAttempts = 0; // Сбрасываем счётчик при успешном подключении
+    obsConnectStopped = false;
     state.obsConnected = true;
     addLog(`Подключено к OBS WebSocket (${config.OBS_URL})`, 'success');
     broadcastAdmin('status', getStatusSnapshot());
@@ -200,9 +230,17 @@ export async function connectObs(cfg) {
     setTimeout(() => processSoundQueue(), 3000);
   } catch (err) {
     state.obsConnected = false;
-    addLog(`OBS недоступен (${err.message}). Повтор через 10 сек...`, 'warn');
     broadcastAdmin('status', getStatusSnapshot());
-    setTimeout(() => connectObs(config), 10000);
+
+    if (obsConnectAttempts >= obsMaxAttempts) {
+      obsConnectStopped = true;
+      addLog(`OBS недоступен (${err.message}). Исчерпаны все ${obsMaxAttempts} попытки подключения.`, 'error');
+      addLog('[OBS] Нажмите на плашку "OBS" в header для повторной попытки подключения.', 'warn');
+    } else {
+      const remaining = obsMaxAttempts - obsConnectAttempts;
+      addLog(`OBS недоступен (${err.message}). Попытка ${obsConnectAttempts}/${obsMaxAttempts}. Осталось попыток: ${remaining}`, 'warn');
+      setTimeout(() => connectObs(config), 2000); // Ждём 2 сек между быстрыми попытками
+    }
   }
 }
 
@@ -227,6 +265,16 @@ export async function getSceneSources(sceneName) {
       type: item['inputKind'] || item['sceneItemType']
     }));
   } catch (err) {
+    // Проверяем, связана ли ошибка с несуществующей сценой
+    const isSceneNotFound = err.message && (
+      err.message.toLowerCase().includes('no scene') ||
+      err.message.toLowerCase().includes('scene not found') ||
+      err.message.toLowerCase().includes('invalid')
+    );
+    if (isSceneNotFound) {
+      addLog(`Сцена "${sceneName}" не найдена в OBS`, 'warn');
+      return [];
+    }
     addLog(`Ошибка получения источников сцены "${sceneName}": ${err.message}`, 'warn');
     return [];
   }
@@ -362,4 +410,14 @@ export async function restartSource(sceneName, sourceName) {
 export async function getSceneStatus(sceneName) {
   const sources = await getSceneSources(sceneName);
   return sources.map(s => ({ name: s.name, type: s.type, visible: true }));
+}
+
+/**
+ * Повторная попытка подключения к OBS (вызывается по клику на плашку в header)
+ * Сбрасывает счётчик и делает ещё 3 попытки
+ */
+export async function retryConnectObs() {
+  addLog('[OBS] Запрошена повторная попытка подключения...', 'info');
+  resetObsConnectAttempts();
+  await connectObs();
 }
