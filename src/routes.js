@@ -684,20 +684,39 @@ export function startServer(cfg) {
       oauth2.setCredentials({ refresh_token: refreshToken });
       const yt = google.youtube({ version: 'v3', auth: oauth2 });
 
-      // Получаем активные broadcast'ы стримера (не liveStreams!)
-      const { data } = await yt.liveBroadcasts.list({
-        part: ['snippet', 'contentDetails', 'liveStreamingDetails'],
+      // Получаем broadcast'ы стримера через search.list (правильный способ)
+      const { data } = await yt.search.list({
+        part: ['snippet'],
         mine: true,
-        broadcastStatus: ['active']
+        type: ['video'],
+        eventType: 'active',
+        maxResults: 1
       });
 
       if (!data.items || data.items.length === 0) {
         return res.json({ ok: false, error: 'Нет активного стрима' });
       }
 
-      const broadcast = data.items[0];
-      // ID видео берём из associatedWithChat или liveStreamingDetails
-      const videoId = broadcast.liveStreamingDetails?.activeVideoId || broadcast.id;
+      // Получаем videoId из videoId search результата
+      const videoId = data.items[0].id?.videoId || data.items[0].snippet?.resourceId?.videoId;
+      if (!videoId) {
+        // Fallback: пробуем liveBroadcasts.list
+        const { data: bcData } = await yt.liveBroadcasts.list({
+          part: ['snippet', 'liveStreamingDetails'],
+          filter: 'mine'
+        });
+        const activeBroadcast = bcData.items?.find(b => b.status?.liveStatus === 'active');
+        if (!activeBroadcast) {
+          return res.json({ ok: false, error: 'Нет активного стрима' });
+        }
+        const broadcastVideoId = activeBroadcast.liveStreamingDetails?.activeVideoId;
+        if (!broadcastVideoId) {
+          return res.json({ ok: false, error: 'Нет activeVideoId у broadcast' });
+        }
+        addLog(`Получен ID стрима (fallback): ${broadcastVideoId}`, 'success');
+        return res.json({ ok: true, videoId: broadcastVideoId });
+      }
+
       addLog(`Получен ID стрима: ${videoId}`, 'success');
       res.json({ ok: true, videoId });
     } catch (err) {

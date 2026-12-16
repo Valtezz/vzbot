@@ -67,16 +67,22 @@ async function initSingleYouTubeChannel(channel, fallbackConfig) {
       oauth2.setCredentials({ refresh_token: config.STREAMER_REFRESH_TOKEN });
       const yt = google.youtube({ version: 'v3', auth: oauth2 });
 
-      // Получаем активные broadcast'ы стримера (не liveStreams!)
-      const { data } = await yt.liveBroadcasts.list({
-        part: ['snippet', 'liveStreamingDetails'],
+      // Получаем активные broadcast'ы через search.list (правильный способ)
+      const { data } = await yt.search.list({
+        part: ['snippet'],
         mine: true,
-        broadcastStatus: ['active']
+        type: ['video'],
+        eventType: 'active',
+        maxResults: 1
       });
 
       if (data.items && data.items.length > 0) {
-        // ID видео берём из activeVideoId
-        videoId = data.items[0].liveStreamingDetails?.activeVideoId || data.items[0].id;
+        // ID видео берём из videoId search результата
+        videoId = data.items[0].id?.videoId || data.items[0].snippet?.resourceId?.videoId;
+        if (!videoId) {
+          addLog(`[${channel?.name || 'YouTube'}] Не удалось извлечь videoId из search результата`, 'warn');
+          return;
+        }
         addLog(`[${channel?.name || 'YouTube'}] Автоопределён ID стрима: ${videoId}`, 'success');
       } else {
         addLog(`[${channel?.name || 'YouTube'}] Нет активного стрима для автоопределения ID`, 'warn');
