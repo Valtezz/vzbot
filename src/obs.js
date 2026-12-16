@@ -1,5 +1,6 @@
 import { addLog, broadcastAdmin, broadcastSoundQueue, getStatusSnapshot } from './utils.js';
 import { state } from './state.js';
+import { saveDb } from './storage.js';
 import WebSocket from 'ws';
 import path from 'path';
 
@@ -354,6 +355,22 @@ export async function autoAddBotSound(cfg) {
   }
 
   // === 2. Добавляем/удаляем источники на сценах (только виджеты по галочкам) ===
+  // Сначала синхронизируем БД с реальными сценами в OBS
+  const obsScenesSet = new Set(scenes.map(s => s.trim()));
+  for (const sourceKey of ['WIDGET_LIKES', 'WIDGET_CHAT']) {
+    const cfg = sources[sourceKey];
+    if (!cfg) continue;
+    const widgetName = sourceKey === 'WIDGET_LIKES' ? 'BotLikesWidget' : 'BotChatWidget';
+    // Обновляем scenes в БД только реальными сценами из OBS
+    if (cfg.scenes && Array.isArray(cfg.scenes)) {
+      cfg.scenes = cfg.scenes.filter(s => obsScenesSet.has(s.trim()));
+    } else {
+      cfg.scenes = [];
+    }
+    state.db.obsSources[sourceKey] = cfg;
+  }
+  saveDb();
+
   for (const sceneName of scenes) {
     const sceneItems = await getSceneSources(sceneName);
     const existingNames = sceneItems.map(s => s.name);

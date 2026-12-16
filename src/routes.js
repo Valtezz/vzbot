@@ -1095,7 +1095,7 @@ export function startServer(cfg) {
         try {
           await obsInstance.call('CreateSceneItem', { sceneName, sourceName });
           addLog(`[toggle-source] ✓ "${sourceName}" добавлен на "${sceneName}"`, 'success');
-          // Сохраняем сцену в БД
+          // Сначала сохраняем в БД, потом отправляем ответ
           saveSourceScene(sourceKey, sourceName, sceneName, true);
           respond(res, { ok: true, added: true }, 'Источник добавлен на сцену');
         } catch (err) {
@@ -1122,7 +1122,7 @@ export function startServer(cfg) {
         try {
           await obsInstance.call('RemoveSceneItem', { sceneName, sceneItemId: sourceItem.id });
           addLog(`[toggle-source] ✗ "${sourceName}" удалён с "${sceneName}"`, 'warn');
-          // Удаляем сцену из БД
+          // Сначала сохраняем в БД, потом отправляем ответ
           saveSourceScene(sourceKey, sourceName, sceneName, false);
           respond(res, { ok: true, removed: true }, 'Источник удалён со сцены');
         } catch (err) {
