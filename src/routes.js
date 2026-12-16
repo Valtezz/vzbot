@@ -684,30 +684,46 @@ export function startServer(cfg) {
       oauth2.setCredentials({ refresh_token: refreshToken });
       const yt = google.youtube({ version: 'v3', auth: oauth2 });
 
-      // Сначала ищем active broadcast (идёт стрим)
-      let { data: broadcastData } = await yt.liveBroadcasts.list({
-        part: ['contentDetails'],
-        broadcastStatus: 'active'
-      });
+      // Получаем channelId аккаунта через channels.list
+      let channelId = null;
+      try {
+        const channelData = await yt.channels.list({
+          part: ['snippet', 'contentDetails'],
+          mine: true
+        });
+        if (channelData.items && channelData.items.length > 0) {
+          channelId = channelData.items[0].id;
+          addLog(`Получен channelId: ${channelId}`, 'info');
+        }
+      } catch (chErr) {
+        addLog(`Ошибка получения channelId: ${chErr.message}`, 'error');
+        return res.json({ ok: false, error: 'Не удалось получить channelId' });
+      }
 
       let videoId = null;
 
+      // Ищем active broadcast по channelId
+      let { data: broadcastData } = await yt.liveBroadcasts.list({
+        part: ['contentDetails'],
+        channelId: channelId,
+        broadcastStatus: 'active'
+      });
+
       if (broadcastData.items && broadcastData.items.length > 0) {
         const activeBroadcast = broadcastData.items[0];
-        // contentDetails.associatedStreamId — это реальный ID видео
         if (activeBroadcast.contentDetails?.associatedStreamId) {
           videoId = activeBroadcast.contentDetails.associatedStreamId;
         } else {
-          // Если стрим уже завершен, associatedStreamId пустой — берём ID broadcast'а
           videoId = activeBroadcast.id;
         }
         addLog(`Получен ID активного стрима (видео): ${videoId}`, 'success');
         return res.json({ ok: true, videoId });
       }
 
-      // Если нет active — ищем upcoming (запланированный стрим)
+      // Ищем upcoming broadcast по channelId
       broadcastData = await yt.liveBroadcasts.list({
         part: ['contentDetails'],
+        channelId: channelId,
         broadcastStatus: 'upcoming'
       });
 
@@ -722,14 +738,15 @@ export function startServer(cfg) {
         return res.json({ ok: true, videoId });
       }
 
-      // Fallback: ищем live видео через search.list (стрим может идти без broadcast)
+      // Fallback: ищем live видео через search.list по channelId
       addLog('Нет broadcast\'ов — ищу live видео через search.list', 'info');
       try {
         const searchData = await yt.search.list({
           part: ['snippet'],
           type: ['video'],
           eventType: 'live',
-          mine: true,
+          channelId: channelId,
+          order: 'relevance',
           maxResults: 1
         });
 

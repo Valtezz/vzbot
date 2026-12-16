@@ -67,9 +67,26 @@ async function initSingleYouTubeChannel(channel, fallbackConfig) {
       oauth2.setCredentials({ refresh_token: config.STREAMER_REFRESH_TOKEN });
       const yt = google.youtube({ version: 'v3', auth: oauth2 });
 
-      // Сначала ищем active broadcast (идёт стрим)
+      // Получаем channelId аккаунта через channels.list
+      let channelId = null;
+      try {
+        const channelData = await yt.channels.list({
+          part: ['snippet', 'contentDetails'],
+          mine: true
+        });
+        if (channelData.items && channelData.items.length > 0) {
+          channelId = channelData.items[0].id;
+          addLog(`[${channel?.name || 'YouTube'}] Получен channelId: ${channelId}`, 'info');
+        }
+      } catch (chErr) {
+        addLog(`[${channel?.name || 'YouTube'}] Ошибка получения channelId: ${chErr.message}`, 'error');
+        return;
+      }
+
+      // Ищем active broadcast по channelId
       let { data: broadcastData } = await yt.liveBroadcasts.list({
         part: ['contentDetails'],
+        channelId: channelId,
         broadcastStatus: 'active'
       });
 
@@ -87,6 +104,7 @@ async function initSingleYouTubeChannel(channel, fallbackConfig) {
         // Если нет active — ищем upcoming (запланированный стрим)
         broadcastData = await yt.liveBroadcasts.list({
           part: ['contentDetails'],
+          channelId: channelId,
           broadcastStatus: 'upcoming'
         });
 
@@ -103,14 +121,15 @@ async function initSingleYouTubeChannel(channel, fallbackConfig) {
         }
       }
 
-      // Fallback: ищем live видео через search.list (стрим может идти без broadcast)
+      // Fallback: ищем live видео через search.list по channelId
       if (!videoId) {
         try {
           const searchData = await yt.search.list({
             part: ['snippet'],
             type: ['video'],
             eventType: 'live',
-            mine: true,
+            channelId: channelId,
+            order: 'relevance',
             maxResults: 1
           });
 
