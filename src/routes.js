@@ -684,19 +684,20 @@ export function startServer(cfg) {
       oauth2.setCredentials({ refresh_token: refreshToken });
       const yt = google.youtube({ version: 'v3', auth: oauth2 });
 
-      // Получаем активную трансляцию стримера
-      const { data } = await yt.liveStreams.list({
-        part: ['snippet'],
+      // Получаем активные broadcast'ы стримера (не liveStreams!)
+      const { data } = await yt.liveBroadcasts.list({
+        part: ['snippet', 'contentDetails', 'liveStreamingDetails'],
         mine: true,
-        statusFilter: ['active']
+        broadcastStatus: ['active']
       });
 
       if (!data.items || data.items.length === 0) {
         return res.json({ ok: false, error: 'Нет активного стрима' });
       }
 
-      const stream = data.items[0];
-      const videoId = stream.id;
+      const broadcast = data.items[0];
+      // ID видео берём из associatedWithChat или liveStreamingDetails
+      const videoId = broadcast.liveStreamingDetails?.activeVideoId || broadcast.id;
       addLog(`Получен ID стрима: ${videoId}`, 'success');
       res.json({ ok: true, videoId });
     } catch (err) {

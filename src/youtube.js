@@ -67,14 +67,16 @@ async function initSingleYouTubeChannel(channel, fallbackConfig) {
       oauth2.setCredentials({ refresh_token: config.STREAMER_REFRESH_TOKEN });
       const yt = google.youtube({ version: 'v3', auth: oauth2 });
 
-      const { data } = await yt.liveStreams.list({
-        part: ['snippet'],
+      // Получаем активные broadcast'ы стримера (не liveStreams!)
+      const { data } = await yt.liveBroadcasts.list({
+        part: ['snippet', 'liveStreamingDetails'],
         mine: true,
-        statusFilter: ['active']
+        broadcastStatus: ['active']
       });
 
       if (data.items && data.items.length > 0) {
-        videoId = data.items[0].id;
+        // ID видео берём из activeVideoId
+        videoId = data.items[0].liveStreamingDetails?.activeVideoId || data.items[0].id;
         addLog(`[${channel?.name || 'YouTube'}] Автоопределён ID стрима: ${videoId}`, 'success');
       } else {
         addLog(`[${channel?.name || 'YouTube'}] Нет активного стрима для автоопределения ID`, 'warn');
@@ -157,7 +159,7 @@ async function initSingleYouTubeChannel(channel, fallbackConfig) {
 
       addLog(`[${channel?.name || 'YouTube'}] Чат: ${author}: ${text}`, 'info');
 
-      processCommand(userId, author, text, isOwner, isMod, isVip, channel?.name);
+      processCommand(userId, author, text, isOwner, isMod, isVip, `youtube:${config.MANUAL_VIDEO_ID || state.currentStreamId}`);
     });
 
     chatInstance.on('error', (err) => {
@@ -211,7 +213,7 @@ async function stopChat() {
   addLog('Все YouTube чаты остановлены', 'info');
 }
 
-function processCommand(userId, author, text, isOwner, isMod, isVip, channelName) {
+function processCommand(userId, author, text, isOwner, isMod, isVip, streamId) {
   const user = getOrCreateUser(userId, author, { isOwner, isMod, isVip });
   user.messages += 1;
   // coinsPerMessage может быть в state.config или state.db
@@ -222,7 +224,7 @@ function processCommand(userId, author, text, isOwner, isMod, isVip, channelName
   saveDb();
 
   // Отправка приветствия новому пользователю
-  sendWelcomeMessage(userId, user.name, channelName);
+  sendWelcomeMessage(userId, user.name, streamId);
 
   // Вывод в прозрачный виджет чата OBS (исключая команды и триггер раздачи)
   if (shouldShowInChatWidget(text)) {
@@ -345,32 +347,36 @@ export function sendChatMessage(text, channelName) {
  * Отправить приветствие новому пользователю
  * Приветствие отправляется только один раз за кулдаун
  */
-function sendWelcomeMessage(userId, userName, channelName) {
+function sendWelcomeMessage(userId, userName, streamId) {
   const config = state.config;
   
   // Проверка включены ли приветствия
   if (!config.WELCOME_ENABLED) return;
   
   const welcomeMessage = config.WELCOME_MESSAGE || 'Добро пожаловать, {name}! Рады тебя видеть! 🎉';
-  const cooldownMs = config.WELCOME_COOLDOWN_MS || 300000; // 5 минут по умолчанию
   
-  // Проверяем кулдаун
+  // Ключ приветствия: userId + ':' + streamId (привязка к трансляции)
+  const welcomeKey = `${userId}:${streamId}`;
   const lastWelcome = state._lastWelcome || {};
-  const lastWelcomeTime = lastWelcome[userId] || 0;
   
-  if (Date.now() - lastWelcomeTime < cooldownMs) return;
+  // Если в рамках ЭТОЙ трансляции уже приветствовали — пропускаем
+  if (lastWelcome[welcomeKey]) return;
   
   // Заменяем {name} на имя пользователя
   const welcomeText = welcomeMessage.replace(/\{name\}/g, userName);
   
   // Отправляем приветствие
-  sendChatMessage(welcomeText, channelName);
+  chatInstances.forEach(chat => {
+    if (chat.sendMessage) {
+      chat.sendMessage(welcomeText).catch(() => {});
+    }
+  });
   
-  // Сохраняем время последнего приветствия
+  // Сохраняем что приветствовали
   if (!state._lastWelcome) state._lastWelcome = {};
-  state._lastWelcome[userId] = Date.now();
+  state._lastWelcome[welcomeKey] = Date.now();
   
-  addLog(`[${channelName || 'YouTube'}] Приветствие для ${userName}`, 'success');
+  addLog(`[YouTube] Приветствие для ${userName} (stream: ${streamId})`, 'success');
 }
 
 export async function stopYouTube() {
