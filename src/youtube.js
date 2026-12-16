@@ -105,8 +105,8 @@ async function initSingleYouTubeChannel(channel, fallbackConfig) {
           });
         }
 
-        if (searchData.items && searchData.items.length > 0) {
-          videoId = searchData.items[0].id.videoId;
+        if (searchData.data?.items?.length > 0) {
+          videoId = searchData.data.items[0].id.videoId;
           addLog(`[${channel?.name || 'YouTube'}] Метод 1 найден: live видео: ${videoId}`, 'success');
         } else {
           addLog(`[${channel?.name || 'YouTube'}] Метод 1: live видео не найдено`, 'warn');
@@ -134,8 +134,8 @@ async function initSingleYouTubeChannel(channel, fallbackConfig) {
             });
           }
 
-          if (broadcastData.items && broadcastData.items.length > 0) {
-            const matched = broadcastData.items.find(b => b.snippet?.channelId === channelId);
+          if (broadcastData.data?.items?.length > 0) {
+            const matched = broadcastData.data.items.find(b => b.snippet?.channelId === channelId);
             if (matched) {
               if (matched.contentDetails?.associatedStreamId) {
                 videoId = matched.contentDetails.associatedStreamId;
@@ -169,8 +169,8 @@ async function initSingleYouTubeChannel(channel, fallbackConfig) {
             });
           }
 
-          if (broadcastData.items && broadcastData.items.length > 0) {
-            const matched = broadcastData.items.find(b => b.contentDetails?.associatedStreamId);
+          if (broadcastData.data?.items?.length > 0) {
+            const matched = broadcastData.data.items.find(b => b.contentDetails?.associatedStreamId);
             if (matched) {
               videoId = matched.contentDetails.associatedStreamId || matched.id;
               addLog(`[${channel?.name || 'YouTube'}] Метод 2 найден (mine): active broadcast видео: ${videoId}`, 'success');
@@ -191,8 +191,8 @@ async function initSingleYouTubeChannel(channel, fallbackConfig) {
             broadcastStatus: 'upcoming'
           });
 
-          if (broadcastData.items && broadcastData.items.length > 0) {
-            const matched = broadcastData.items.find(b => b.snippet?.channelId === channelId);
+          if (broadcastData.data?.items?.length > 0) {
+            const matched = broadcastData.data.items.find(b => b.snippet?.channelId === channelId);
             if (matched) {
               if (matched.contentDetails?.associatedStreamId) {
                 videoId = matched.contentDetails.associatedStreamId;
