@@ -3,39 +3,57 @@
   "likes": 0,
   "lastSoundLikeMilestone": 0,
   "lastGiveawayLikeMilestone": 0,
-  "widgetStyle": "alien_classic",
-  "obsSources": {},
+  "widgetStyle": "blood_moon_classic",
+  "obsSources": {
+    "WIDGET_LIKES": {
+      "name": "BotLikesWidget",
+      "scenes": [
+        "Pholder",
+        "Игровая сцена"
+      ],
+      "width": 350,
+      "height": 110
+    },
+    "WIDGET_CHAT": {
+      "name": "BotChatWidget",
+      "scenes": [
+        "Pholder"
+      ],
+      "width": 450,
+      "height": 750
+    }
+  },
   "TEST_MODE": true,
   "AUTO_OPEN_ADMIN": true,
   "WEB_PORT": 3456,
   "OBS_URL": "ws://localhost:4455",
-  "OBS_PASSWORD": "ec0d6e71bf8db44ead2636e0831dfda4:7ed9314b3f72c747d56834e6f92e6ec2:c91ff518b5ceb7ab4807c3b671e438d2",
+  "OBS_PASSWORD": "dedfe20d7db8d2d83891a309d9391d2a:39f9fac7247204f20c5e188297d747e0:e99902bade84e0a351aa9ccfdb040900",
   "MANUAL_VIDEO_ID": "",
-  "STREAMER_CHANNEL_ID": "",
-  "TWITCH_CHANNEL": "",
+  "STREAMER_CHANNEL_ID": "UCXJiWNj_9HNx-IBkCyrW3Eg",
+  "TWITCH_CHANNEL": "valtezz",
   "TWITCH_OAUTH": "",
-  "TWITCH_CLIENT_ID": "kv75hciv4edbnxshb0n2l4m9343ums",
-  "TWITCH_CLIENT_SECRET": "6jyr5yel64f4osyrt6emvcrnfssgsb",
   "VKPLAY_STREAM_KEY": "",
   "VKPLAY_CLIENT_ID": "lf9i56ckorhfkgh9",
-  "VKPLAY_CLIENT_SECRET": "d69f7f01bf6be0c3db29e7125da696ae:ef85c4ef0349ceb1dc404d5c7a848e4758f18c2710162ac367e83dcffb82c9f5540e6ee1fa8d03239b20f03401674b2db5b5566b7a72b70ec407ebca823c1296:23b259faf2d58e6c5fadea419f0641a4",
+  "VKPLAY_CLIENT_SECRET": "ce5bf9794f36b900766181982035a9d6:58ee1fa266a6082981ac6bbc9ea7a13d8a3a7af269f8a0eb18c24c59aa1d929c9be0fbd608f2f9f4bae124e78bd27fffdc1ce82ede0980aa327e1cececacbadb:2f0232108300dd4a3cc4791a58f036fc",
   "VKPLAY_REDIRECT_URI": "http://localhost:3456/api/vkplay/callback",
-  "VKPLAY_ACCESS_TOKEN": "8edf3894dc456e0b339e0c8e90cd7de4:3e1985648d67ce701919fd77391993cc076159ccc103:270604e17b6a751584b0b82b2b8f3ae1",
-  "VKPLAY_REFRESH_TOKEN": "763df655c9792810d62752518aafab80:8634926f7703a3f8fb48c152c8204f3e9ad0b4d6d9e1:1cf0e3a091d4cc85ede490f582a5b36a",
-  "VKPLAY_EXPIRES_AT": 0,
+  "VKPLAY_ACCESS_TOKEN": "feaa3f72ac0b391dc9d7b8d7ef016936:536c4e2bc58b6c0acfa675f61e4136bc61d73fa28d44:d9c191a8fb3949257dc7d8cf8537e2e9",
+  "VKPLAY_REFRESH_TOKEN": "5c359d74f89ce3ae9c962c59433513fa:74f5bf460d9e3cdf76b29682dac637811353f0a065c3:66ebcd96cf4181c20c0ad9ee2c590e97",
+  "VKPLAY_EXPIRES_AT": 1799762191,
   "VKPLAY_CHANNEL_SLUG": "valtezz",
   "CHAT_MESSAGE_HIDE_MS": 15000,
   "CLIENT_ID": "64384743200-hkl8a2g5sqsp0t170lhcssidqack0vv6.apps.googleusercontent.com",
-  "CLIENT_SECRET": "b996c30233066b54f154e3d98a374072:c9ef685f7f1f005fdc2e02ac2305ebc51ac791f1a79f2c9f18df11163af4dd6e29c167:057463621f9ed5f2dcac9263075fe06f",
+  "CLIENT_SECRET": "36a900256b271c8d09160c5a06124827:a135632a76a75b7b8102e95768facc574d34bd4fad74459849e69d675118709c47ea94:d513366091c1a17707154b2b29f7a476",
   "REDIRECT_URI": "http://localhost:3456/api/youtube/callback",
-  "STREAMER_REFRESH_TOKEN": "",
-  "BOT_REFRESH_TOKEN": "ffaf8f3f71b947cb4dd7bb9d5ed36dd9:8a2d94351a4a1b458cc49bd596696714ab730a9cb89c7b64de33575973a16fe88fa03626eb6e75ed09e5d5fb9066b599fa1fd78a5764c59e22f42247d1eb4ba83f1c37c55f4412ec4b18fad3c8bc712b825796177d5db255c9c0fc2cbf16256849399452c178b9e6d73d254ce5814e5da63db94e3b1296c5bf092843f7a15e:11e7358b686eab44ca83ea0db3027f9b",
+  "STREAMER_REFRESH_TOKEN": "e44742f0d1a1703dee8357222482d83a:4c6db5cf273c27b18956cbc81a9afa03978de7c749bcf04fce647f1aadf0b28177efcabd3321c8c281a1c965953b1122762db12ecb3fa9fbb55dd17c3f4efb789cd1148e773dc7400634dd4404647071b125c8793f9d8ae9192928a4ec23aa60ea7a48b282f4a9177b9a5dde04f8c7689ef6408ba9905c9f0b825c7cbc85ed:a1e9336010e73406a040ede427ce1377",
+  "BOT_REFRESH_TOKEN": "12ba9228471c69ddfcc3886c13deda3a:f2be21c43b731dab9641bbefc98ef0d99b53e5980f19f2f24e1bd7c1d058d43a90829e8b67ffed25d549ceaac33c584d25ebbf2b6024f2b8885c37809a1d86d5842d09d776ef59bb8be3b4f36c82267291d14691f7697d21e0ca86e3d9e595b392b90d29248fd0859488b5cfd2bba556984f92e68f2ea93ce719be482b1f17:ce10035c28aeff1a6a97303d7f71d4c1",
   "CURRENCY_NAME": "коины",
   "COINS_PER_MESSAGE": 1,
   "SOUND_PRICE": 10,
   "VIP_SOUND_PRICE": 20,
   "MOD_SOUND_PRICE": 15,
-  "SOUND_COMMANDS": {},
+  "SOUND_COMMANDS": {
+    "!пчелка": "kto-pchelok-uvazhaet.mp3"
+  },
   "MOD_SOUND_COMMANDS": {},
   "VIP_SOUND_COMMANDS": {},
   "LIKE_SOUND_STEP": 10,
@@ -53,9 +71,6 @@
   "TEXT_COMMANDS": {},
   "LINKS": [],
   "OBS_SOURCES": {
-    "SOUND": {
-      "name": "BotSound"
-    },
     "WIDGET_LIKES": {
       "name": "BotLikesWidget",
       "scenes": [
@@ -70,10 +85,12 @@
       "scenes": [
         "Pholder"
       ],
-      "width": 800,
-      "height": 600
+      "width": 450,
+      "height": 750
     }
   },
   "OBS_AUTO_ADD_SOURCES": true,
-  "OBS_SCENES": []
+  "OBS_SCENES": [],
+  "WELCOME_ENABLED": false,
+  "WELCOME_MESSAGE": "Добро пожаловать, {name}! Рады тебя видеть!Располагайся поудобнее цапни похавать и приятного просмотра!🎉"
 }

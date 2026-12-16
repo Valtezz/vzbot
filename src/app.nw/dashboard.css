@@ -519,6 +519,22 @@ tr:hover td { background: rgba(79,110,247,.05); }
   margin-left: auto;
 }
 
+/* === Currency Users List === */
+.currency-user-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 12px;
+  border-bottom: 1px solid #1e293b;
+  transition: background 0.2s;
+}
+.currency-user-item:hover {
+  background: #1e293b;
+}
+.currency-user-item:last-child {
+  border-bottom: none;
+}
+
 /* === Responsive === */
 @media (max-width: 900px) {
   .grid2 { grid-template-columns: 1fr; }

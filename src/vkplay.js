@@ -173,7 +173,7 @@ async function processVkplayCommand(userId, author, text, isOwner, isMod, isVip)
   state.lastChatActivity = Date.now();
   
   // Отправка приветствия новому пользователю
-  sendWelcomeMessage(userId, user.name);
+  sendWelcomeMessage(userId, user.name, `vkplay:${config.VKPLAY_STREAM_KEY}`);
   
   // Вывод в прозрачный виджет чата OBS
   if (shouldShowInChatWidget(text)) {
@@ -501,20 +501,20 @@ export function sendVkplayMessage(text) {
  * Отправить приветствие новому пользователю
  * Приветствие отправляется только один раз за кулдаун
  */
-function sendWelcomeMessage(userId, userName) {
+function sendWelcomeMessage(userId, userName, streamId) {
   const config = state.config;
   
   // Проверка включены ли приветствия
   if (!config.WELCOME_ENABLED) return;
   
   const welcomeMessage = config.WELCOME_MESSAGE || 'Добро пожаловать, {name}! Рады тебя видеть! 🎉';
-  const cooldownMs = config.WELCOME_COOLDOWN_MS || 300000; // 5 минут по умолчанию
   
-  // Проверяем кулдаун
+  // Ключ приветствия: userId + ':' + streamId (привязка к трансляции)
+  const welcomeKey = `${userId}:${streamId}`;
   const lastWelcome = state._lastWelcome || {};
-  const lastWelcomeTime = lastWelcome[userId] || 0;
   
-  if (Date.now() - lastWelcomeTime < cooldownMs) return;
+  // Если в рамках ЭТОЙ трансляции уже приветствовали — пропускаем
+  if (lastWelcome[welcomeKey]) return;
   
   // Заменяем {name} на имя пользователя
   const welcomeText = welcomeMessage.replace(/\{name\}/g, userName);
@@ -522,11 +522,11 @@ function sendWelcomeMessage(userId, userName) {
   // Отправляем приветствие
   sendVkplayMessage(welcomeText);
   
-  // Сохраняем время последнего приветствия
+  // Сохраняем что приветствовали
   if (!state._lastWelcome) state._lastWelcome = {};
-  state._lastWelcome[userId] = Date.now();
+  state._lastWelcome[welcomeKey] = Date.now();
   
-  addLog(`[VK Play] Приветствие для ${userName}`, 'success');
+  addLog(`[VK Play] Приветствие для ${userName} (stream: ${streamId})`, 'success');
 }
 
 /**

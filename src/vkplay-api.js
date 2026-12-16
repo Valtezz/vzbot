@@ -190,11 +190,11 @@ export class VkplayApi {
   }
 
   /**
-   * Получить информацию о канале
-   * URL: GET /v1/channel/{channel_slug}
-   */
+    * Получить информацию о текущем пользователе/канале
+    * URL: GET /v1/current_user
+    */
   async getChannelInfo() {
-    return this.request(`/v1/channel/${this.channelSlug}`);
+    return this.request('/v1/current_user');
   }
 
   /**

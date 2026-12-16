@@ -11,6 +11,7 @@ export const state = {
   twitchConnected: false,
   vkplayConnected: false,
   liveChatId: null,
+  currentStreamId: null, // Уникальный ID текущей трансляции (платформа:id)
   soundQueue: [],
   isPlayingSound: false,
   cooldowns: new Map(),
