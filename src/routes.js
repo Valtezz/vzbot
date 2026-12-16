@@ -685,27 +685,41 @@ export function startServer(cfg) {
       const yt = google.youtube({ version: 'v3', auth: oauth2 });
 
       // Сначала ищем active broadcast (идёт стрим)
-      let { data } = await yt.liveBroadcasts.list({
-        part: ['snippet', 'status'],
+      let { data: broadcastData } = await yt.liveBroadcasts.list({
+        part: ['contentDetails'],
         broadcastStatus: 'active'
       });
 
-      if (data.items && data.items.length > 0) {
-        const activeBroadcast = data.items[0];
-        addLog(`Получен ID активного стрима: ${activeBroadcast.id}`, 'success');
-        return res.json({ ok: true, videoId: activeBroadcast.id });
+      let videoId = null;
+
+      if (broadcastData.items && broadcastData.items.length > 0) {
+        const activeBroadcast = broadcastData.items[0];
+        // contentDetails.associatedStreamId — это реальный ID видео
+        if (activeBroadcast.contentDetails?.associatedStreamId) {
+          videoId = activeBroadcast.contentDetails.associatedStreamId;
+        } else {
+          // Если стрим уже завершен, associatedStreamId пустой — берём ID broadcast'а
+          videoId = activeBroadcast.id;
+        }
+        addLog(`Получен ID активного стрима (видео): ${videoId}`, 'success');
+        return res.json({ ok: true, videoId });
       }
 
       // Если нет active — ищем upcoming (запланированный стрим)
-      data = await yt.liveBroadcasts.list({
-        part: ['snippet', 'status'],
+      broadcastData = await yt.liveBroadcasts.list({
+        part: ['contentDetails'],
         broadcastStatus: 'upcoming'
       });
 
-      if (data.items && data.items.length > 0) {
-        const upcomingBroadcast = data.items[0];
-        addLog(`Получен ID запланированного стрима: ${upcomingBroadcast.id}`, 'info');
-        return res.json({ ok: true, videoId: upcomingBroadcast.id });
+      if (broadcastData.items && broadcastData.items.length > 0) {
+        const upcomingBroadcast = broadcastData.items[0];
+        if (upcomingBroadcast.contentDetails?.associatedStreamId) {
+          videoId = upcomingBroadcast.contentDetails.associatedStreamId;
+        } else {
+          videoId = upcomingBroadcast.id;
+        }
+        addLog(`Получен ID запланированного стрима (видео): ${videoId}`, 'info');
+        return res.json({ ok: true, videoId });
       }
 
       return res.json({ ok: false, error: 'Нет active или upcoming стримов' });

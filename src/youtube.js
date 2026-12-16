@@ -68,24 +68,36 @@ async function initSingleYouTubeChannel(channel, fallbackConfig) {
       const yt = google.youtube({ version: 'v3', auth: oauth2 });
 
       // Сначала ищем active broadcast (идёт стрим)
-      let { data } = await yt.liveBroadcasts.list({
-        part: ['snippet', 'status'],
+      let { data: broadcastData } = await yt.liveBroadcasts.list({
+        part: ['contentDetails'],
         broadcastStatus: 'active'
       });
 
-      if (data.items && data.items.length > 0) {
-        videoId = data.items[0].id;
-        addLog(`[${channel?.name || 'YouTube'}] Автоопределён ID активного стрима: ${videoId}`, 'success');
+      if (broadcastData.items && broadcastData.items.length > 0) {
+        const activeBroadcast = broadcastData.items[0];
+        // contentDetails.associatedStreamId — это реальный ID видео
+        if (activeBroadcast.contentDetails?.associatedStreamId) {
+          videoId = activeBroadcast.contentDetails.associatedStreamId;
+        } else {
+          // Если стрим уже завершен, associatedStreamId пустой — берём ID broadcast'а
+          videoId = activeBroadcast.id;
+        }
+        addLog(`[${channel?.name || 'YouTube'}] Автоопределён ID активного стрима (видео): ${videoId}`, 'success');
       } else {
         // Если нет active — ищем upcoming (запланированный стрим)
-        data = await yt.liveBroadcasts.list({
-          part: ['snippet', 'status'],
+        broadcastData = await yt.liveBroadcasts.list({
+          part: ['contentDetails'],
           broadcastStatus: 'upcoming'
         });
 
-        if (data.items && data.items.length > 0) {
-          videoId = data.items[0].id;
-          addLog(`[${channel?.name || 'YouTube'}] Автоопределён ID запланированного стрима: ${videoId}`, 'info');
+        if (broadcastData.items && broadcastData.items.length > 0) {
+          const upcomingBroadcast = broadcastData.items[0];
+          if (upcomingBroadcast.contentDetails?.associatedStreamId) {
+            videoId = upcomingBroadcast.contentDetails.associatedStreamId;
+          } else {
+            videoId = upcomingBroadcast.id;
+          }
+          addLog(`[${channel?.name || 'YouTube'}] Автоопределён ID запланированного стрима (видео): ${videoId}`, 'info');
         } else {
           addLog(`[${channel?.name || 'YouTube'}] Нет active или upcoming стримов`, 'warn');
           return;
