@@ -2356,6 +2356,14 @@
   }
   loadStyles._pending = false;
 
+  // Обёртка для HTML onchange — вызывается из dashboard.html
+  function applyWidgetStyle() {
+    const select = document.getElementById('style-select');
+    if (select && select.value) {
+      applyStyle(select.value);
+    }
+  }
+
   async function applyStyle(style) {
     try {
       const res = await fetch('/api/likes/style', {
