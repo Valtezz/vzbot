@@ -122,63 +122,68 @@ async function main() {
   addLog('Таймеры запущены', 'success');
 
   // === Автоматический запуск NW.js десктопного окна ===
-  const adminUrl = `http://localhost:${CONFIG.WEB_PORT || 3456}/admin`;
-  addLog(`Запуск десктопного окна: ${adminUrl}`, 'info');
-  
-  try {
-    const nwPath = path.join(process.cwd(), 'nwjs-sdk-v0.121.0-win-x64', 'nw.exe');
-    const appNwDir = path.join(process.cwd(), 'src', 'app.nw');
+  // Если запущено из NW.js (NWJS_PARENT=1), не запускаем NW.js повторно
+  if (process.env.NWJS_PARENT !== '1') {
+    const adminUrl = `http://localhost:${CONFIG.WEB_PORT || 3456}/admin`;
+    addLog(`Запуск десктопного окна: ${adminUrl}`, 'info');
     
-    if (fs.existsSync(nwPath)) {
-      // package.json и иконка уже в src/app.nw — ничего не создаём отдельно
-      const packageJson = {
-        name: 'ytbot-admin',
-        main: adminUrl,
-        'node-remote': '<all_urls>',
-        window: {
-          title: 'YtBot Admin',
-          icon: 'icon.png',
-          width: 1000,
-          height: 900,
-          show_in_taskbar: true,
-          frame: false,
-          kiosk: false,
-          resizable: false,
-          fullscreenable: false,
-          minimizable: true,
-          maximizable: false
-        }
-      };
+    try {
+      const nwPath = path.join(process.cwd(), 'nwjs-sdk-v0.121.0-win-x64', 'nw.exe');
+      const appNwDir = path.join(process.cwd(), 'src', 'app.nw');
       
-      fs.writeFileSync(
-        path.join(appNwDir, 'package.json'),
-        JSON.stringify(packageJson, null, 2)
-      );
-      
-      // Создаём .vbs файл для запуска NW.js через WScript.Shell
-      const vbsPath = path.join(appNwDir, 'start-nw.vbs');
-      const vbsContent = 'Set objShell = CreateObject("WScript.Shell")\r\nobjShell.Run "' + nwPath.replace(/"/g, '\\"') + ' ' + appNwDir.replace(/"/g, '\\"') + '", 1, False';
-      fs.writeFileSync(vbsPath, vbsContent);
-      
-      const child = spawn('wscript', [vbsPath], {
-        detached: true,
-        stdio: 'ignore'
-      });
+      if (fs.existsSync(nwPath)) {
+        // package.json и иконка уже в src/app.nw — ничего не создаём отдельно
+        const packageJson = {
+          name: 'ytbot-admin',
+          main: adminUrl,
+          'node-remote': '<all_urls>',
+          window: {
+            title: 'YtBot Admin',
+            icon: 'icon.png',
+            width: 1000,
+            height: 900,
+            show_in_taskbar: true,
+            frame: false,
+            kiosk: false,
+            resizable: false,
+            fullscreenable: false,
+            minimizable: true,
+            maximizable: false
+          }
+        };
+        
+        fs.writeFileSync(
+          path.join(appNwDir, 'package.json'),
+          JSON.stringify(packageJson, null, 2)
+        );
+        
+        // Создаём .vbs файл для запуска NW.js через WScript.Shell
+        const vbsPath = path.join(appNwDir, 'start-nw.vbs');
+        const vbsContent = 'Set objShell = CreateObject("WScript.Shell")\r\nobjShell.Run "' + nwPath.replace(/"/g, '\\"') + ' ' + appNwDir.replace(/"/g, '\\"') + '", 1, False';
+        fs.writeFileSync(vbsPath, vbsContent);
+        
+        const child = spawn('wscript', [vbsPath], {
+          detached: true,
+          stdio: 'ignore'
+        });
 
-      child.on('error', (err) => {
-        addLog(`Ошибка процесса NW.js: ${err.message}`, 'error');
-      });
+        child.on('error', (err) => {
+          addLog(`Ошибка процесса NW.js: ${err.message}`, 'error');
+        });
 
-      child.unref();
-      
-      addLog('Десктопное окно NW.js открыто', 'success');
-    } else {
-      addLog(`NW.js не найден: ${nwPath}`, 'warn');
+        child.unref();
+        
+        addLog('Десктопное окно NW.js открыто', 'success');
+      } else {
+        addLog(`NW.js не найден: ${nwPath}`, 'warn');
+        addLog(`Откройте вручную: ${adminUrl}`, 'info');
+      }
+    } catch (err) {
+      addLog(`Не удалось открыть десктопное окно: ${err.message}`, 'error');
       addLog(`Откройте вручную: ${adminUrl}`, 'info');
     }
-  } catch (err) {
-    addLog(`Не удалось открыть десктопное окно: ${err.message}`, 'error');
-    addLog(`Откройте вручную: ${adminUrl}`, 'info');
+  } else {
+    addLog('Запуск из NW.js — десктопное окно не требуется', 'info');
   }
 }
 
