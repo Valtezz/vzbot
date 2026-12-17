@@ -1798,6 +1798,12 @@
     if (el('tm-like-check')) el('tm-like-check').value = (cfg.LIKE_CHECK_INTERVAL_MS || 15000) / 1000;
     if (el('tm-post-interval')) el('tm-post-interval').value = msToMin(cfg.POST_INTERVAL_MS || 180000);
     if (el('tm-inactivity')) el('tm-inactivity').value = msToMin(cfg.INACTIVITY_LIMIT_MS || 240000);
+    
+    // Загружаем ссылки автопостинга
+    if (el('auto-post-links')) {
+      const links = cfg.LINKS || [];
+      el('auto-post-links').value = links.join(', ');
+    }
   }
 
   function saveAllTimers() {
@@ -1815,6 +1821,23 @@
       body: JSON.stringify(updates)
     });
     showToast('Таймеры сохранены');
+    refreshCurrentTab();
+  }
+
+  function saveAutoPostLinks() {
+    const el = (id) => document.getElementById(id);
+    const linksText = el('auto-post-links')?.value || '';
+    const links = linksText
+      .split(',')
+      .map(l => l.trim())
+      .filter(l => l.length > 0);
+    
+    fetch('/api/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ LINKS: links })
+    });
+    showToast('Ссылки автопостинга сохранены');
     refreshCurrentTab();
   }
 
