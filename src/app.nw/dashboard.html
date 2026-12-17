@@ -69,11 +69,7 @@
           <label>ID видео (MANUAL_VIDEO_ID)</label>
           <input type="text" id="stream-video-id" placeholder="Вставьте ID YouTube видео" />
         </div>
-        <div class="field">
-          <button class="btn" onclick="fetchStreamerVideoId()">🔄 Автоопределить ID стрима</button>
-          <small class="text-muted">Используется STREAMER_REFRESH_TOKEN для поиска активного стрима</small>
-        </div>
-        <button class="btn" onclick="saveStreamVideoId()">💾 Сохранить видео</button>
+        <button class="btn" onclick="saveStreamVideoId()">💾 Сохранить</button>
       </div>
 
       <div class="card">
@@ -86,7 +82,7 @@
           <label>Триггер раздачи (через запятую)</label>
           <input type="text" id="trigger-commands" placeholder="лайк,подписка,просмотр" />
         </div>
-        <button class="btn" onclick="saveChatConfig()">💾 Сохранить чат</button>
+        <button class="btn" onclick="saveChatConfig()">💾 Сохранить</button>
       </div>
 
       <div class="card">
@@ -104,23 +100,25 @@
           <label>Сообщение приветствия</label>
           <textarea id="welcome-message" rows="3" placeholder="Добро пожаловать, {name}! Рады тебя видеть! 🎉" onchange="saveWelcomeSettings()">Добро пожаловать, {name}! Рады тебя видеть! 🎉</textarea>
         </div>
-        <button class="btn" onclick="saveWelcomeSettings()">💾 Сохранить приветствия</button>
+        <button class="btn" onclick="saveWelcomeSettings()">💾 Сохранить</button>
       </div>
 
       <div class="card">
-        <h3>📺 Мультиканал</h3>
+        <h3 style="display:flex; justify-content:space-between; align-items:center;">
+          <span>📺 Мультиканал</span>
+          <span style="position:relative; display:inline-block; cursor:help;" title="Позволяет боту работать с несколькими YouTube/Twitch/VK Play каналами одновременно">ℹ️</span>
+        </h3>
         <div class="field">
           <label>
             <input type="checkbox" id="multi-channel-enabled" onchange="saveMultiChannelSettings()" />
             Включить мультиканал
           </label>
-          <small class="text-muted">Позволяет боту работать с несколькими YouTube/Twitch/VK Play каналами одновременно</small>
         </div>
         <div id="channels-list" style="margin-top:15px;">
           <!-- Каналы будут добавляться сюда -->
         </div>
         <button class="btn" onclick="addChannel()" style="margin-top:10px;">➕ Добавить канал</button>
-        <button class="btn" onclick="saveMultiChannelSettings()" style="margin-top:10px;">💾 Сохранить каналы</button>
+        <button class="btn" onclick="saveMultiChannelSettings()" style="margin-top:10px;">💾 Сохранить</button>
       </div>
 
       <!-- ОБЩИЙ ЧАТ -->
@@ -279,15 +277,17 @@
           <label>MOD цена (монеты)</label>
           <input type="number" id="mod-sound-price-input" value="25" min="1" />
         </div>
-        <button class="btn" onclick="saveAllEconomySettings()">💾 Сохранить цены</button>
+        <button class="btn" onclick="saveAllEconomySettings()">💾 Сохранить</button>
       </div>
 
       <div class="card full">
-        <h3>📝 Текст автопоста</h3>
+        <h3 style="display:flex; justify-content:space-between; align-items:center;">
+          <span>📝 Текст автопоста</span>
+          <span style="position:relative; display:inline-block; cursor:help;" title="Бот будет случайно выбирать ссылку и постить в чат каждые N минут, когда в чате нет сообщений&#10;Если в чате нет сообщений больше лимита неактивности — автопост останавливается. Как только появляются сообщения — возобновляется">ℹ️</span>
+        </h3>
         <div class="field">
           <label>Ссылки для автопостинга (через запятую)</label>
           <textarea id="auto-post-links" rows="3" placeholder="https://discord.gg/xxx, https://t.me/yourchannel, https://vk.com/yourgroup"></textarea>
-          <small class="text-muted">Бот будет случайно выбирать ссылку и постить в чат каждые N минут, когда в чате нет сообщений</small>
         </div>
         <div class="grid2">
           <div class="field">
@@ -299,8 +299,7 @@
             <input type="number" id="tm-inactivity" value="4" min="1" />
           </div>
         </div>
-        <small class="text-muted">Если в чате нет сообщений больше лимита неактивности — автопост останавливается. Как только появляются сообщения — возобновляется</small>
-        <button class="btn" onclick="saveAllTimers()">💾 Сохранить таймеры</button>
+        <button class="btn" onclick="saveAllTimers()">💾 Сохранить</button>
       </div>
     </div>
   </div>
@@ -325,7 +324,7 @@
           <label>Интервал постов (мин)</label>
           <input type="number" id="post-interval" value="3" min="1" />
         </div>
-        <button class="btn" onclick="saveAllEconomySettings()">💾 Сохранить лайки</button>
+        <button class="btn" onclick="saveAllEconomySettings()">💾 Сохранить</button>
       </div>
     </div>
   </div>
@@ -355,7 +354,7 @@
           <label>Шаг звука (монеты)</label>
           <input type="number" id="gw-sound-step" value="50" min="1" />
         </div>
-        <button class="btn" onclick="saveGiveawaySettings()" style="margin-top:10px;">💾 Сохранить настройки</button>
+        <button class="btn" onclick="saveGiveawaySettings()" style="margin-top:10px;">💾 Сохранить</button>
       </div>
 
       <div class="card">
@@ -378,7 +377,7 @@
           <button class="btn" onclick="document.getElementById('gw-sound-like-input').click()" style="margin-top:5px;">📁 Выбрать</button>
           <input type="file" id="gw-sound-like-input" style="display:none;" onchange="onGiveawaySoundSelect(this, 'gw-sound-like', 'like_sound')" />
         </div>
-        <button class="btn" onclick="saveGiveawaySounds()" style="margin-top:10px;">💾 Сохранить звуки</button>
+        <button class="btn" onclick="saveGiveawaySounds()" style="margin-top:10px;">💾 Сохранить</button>
       </div>
 
       <div class="card full">
@@ -410,7 +409,7 @@
           <input type="password" id="obs-password" placeholder="Пароль" />
         </div>
         <button class="btn" onclick="testObs()">🔗 Тест подключения</button>
-        <button class="btn" onclick="saveObsSettings()">💾 Сохранить OBS</button>
+        <button class="btn" onclick="saveObsSettings()">💾 Сохранить</button>
       </div>
 
       <div class="card">
@@ -506,7 +505,7 @@
           <label>Порт</label>
           <input type="number" id="web-port" value="3456" min="1024" max="65535" />
         </div>
-        <button class="btn" onclick="saveWebPort()">💾 Сохранить порт</button>
+        <button class="btn" onclick="saveWebPort()">💾 Сохранить</button>
       </div>
 
       <!-- ЛОГИ -->
