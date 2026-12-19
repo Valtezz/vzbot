@@ -1148,6 +1148,11 @@ export function startServer(cfg) {
     respond(res, { scenes: result, status: getStatusSnapshot() }, 'Получен статус OBS');
   });
 
+  // P1.7: JSON endpoint для статуса (вместо SSE /api/stream)
+  app.get('/api/status', (req, res) => {
+    respond(res, { status: getStatusSnapshot() }, 'Получен статус (JSON)');
+  });
+
   // Перезагрузить источник
   app.post('/api/obs/restart', async (req, res) => {
     const { sceneName, sourceName } = req.body || {};
@@ -1571,23 +1576,25 @@ export function startServer(cfg) {
     res.json({ ok: true });
   });
 
-  // === OAuth авторизация Twitch ===
-  const TWITCH_CLIENT_ID = CONFIG.TWITCH_CLIENT_ID || '';
-  const TWITCH_CLIENT_SECRET = CONFIG.TWITCH_CLIENT_SECRET || '';
-  const TWITCH_REDIRECT_URI = CONFIG.TWITCH_REDIRECT_URI || 'http://localhost:3456/api/twitch/callback';
+  // === OAuth авторизация Twitch (P1.8: CONFIG на каждый запрос) ===
   
   // Храним pending state для Twitch
   const twitchOauthPending = {};
   
   app.get('/api/twitch/oauth', (req, res) => {
-    if (!TWITCH_CLIENT_ID || !TWITCH_CLIENT_SECRET) {
+    // P1.8: читаем из CONFIG на каждый запрос
+    const clientId = CONFIG.TWITCH_CLIENT_ID || '';
+    const clientSecret = CONFIG.TWITCH_CLIENT_SECRET || '';
+    const redirectUri = CONFIG.TWITCH_REDIRECT_URI || 'http://localhost:3456/api/twitch/callback';
+    
+    if (!clientId || !clientSecret) {
       return res.status(400).json({ ok: false, error: 'Не настроен TWITCH_CLIENT_ID или TWITCH_CLIENT_SECRET' });
     }
     
     const state = crypto.randomUUID();
     twitchOauthPending[state] = { createdAt: Date.now() };
     
-    const authUrl = `https://id.twitch.tv/oauth2/authorize?client_id=${TWITCH_CLIENT_ID}&redirect_uri=${encodeURIComponent(TWITCH_REDIRECT_URI)}&response_type=code&scope=chat%3Aread+chat%3Aedit&state=${state}`;
+    const authUrl = `https://id.twitch.tv/oauth2/authorize?client_id=${clientId}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&scope=chat%3Aread+chat%3Aedit&state=${state}`;
     
     res.json({ ok: true, authUrl, state });
   });
@@ -1610,15 +1617,20 @@ export function startServer(cfg) {
     }
     
     try {
+      // P1.8: читаем из CONFIG на каждый запрос
+      const clientId = CONFIG.TWITCH_CLIENT_ID || '';
+      const clientSecret = CONFIG.TWITCH_CLIENT_SECRET || '';
+      const redirectUri = CONFIG.TWITCH_REDIRECT_URI || 'http://localhost:3456/api/twitch/callback';
+      
       const response = await fetch('https://id.twitch.tv/oauth2/token', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          client_id: TWITCH_CLIENT_ID,
-          client_secret: TWITCH_CLIENT_SECRET,
+          client_id: clientId,
+          client_secret: clientSecret,
           code,
           grant_type: 'authorization_code',
-          redirect_uri: TWITCH_REDIRECT_URI
+          redirect_uri: redirectUri
         })
       });
       

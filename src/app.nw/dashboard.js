@@ -233,8 +233,8 @@
 
       switch (currentTab) {
         case 'main':
-          // Получаем статус отдельно
-          fetch('/api/stream').then(function(r) {
+          // P1.7: Используем JSON endpoint вместо SSE
+          fetch('/api/status').then(function(r) {
             return r.json();
           }).then(function(statusData) {
             applyStatus(statusData.status);
@@ -1785,13 +1785,13 @@
   }
 
   function saveHideTime() {
-    var el = document.getElementById('hide-sec');
-    var sec = el ? Number(el.value) : 0;
-    if (sec < 0) sec = 0;
+    var el = document.getElementById('chat-hide-ms');
+    var ms = el ? Number(el.value) : 0;
+    if (ms < 1000) ms = 1000;
     fetch('/api/config', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ CHAT_MESSAGE_HIDE_MS: sec * 1000 })
+      body: JSON.stringify({ CHAT_MESSAGE_HIDE_MS: ms })
     });
     showToast('Время скрытия обновлено');
   }
