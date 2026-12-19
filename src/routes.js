@@ -342,12 +342,36 @@ export function startServer(cfg) {
     respond(res, { ok: true, likes: state.db.likes }, 'Симуляция лайков', 'info');
   });
 
-  // Ручной запуск звука по команде
+  // Ручной запуск звука по команде (P1.6: поддержка VIP + реальная обработка ok/ошибок)
   app.post('/api/sound/play', (req, res) => {
-    const { cmd } = req.body || {};
-    const file = CONFIG.SOUND_COMMANDS?.[cmd] || CONFIG.MOD_SOUND_COMMANDS?.[cmd];
-    if (file) playSoundInOBS(file);
-    respond(res, { ok: true }, `Тест звука: ${cmd}`, 'info');
+    const { cmd, vip } = req.body || {};
+    const file = vip
+      ? (CONFIG.VIP_SOUND_COMMANDS?.[cmd] || CONFIG.SOUND_COMMANDS?.[cmd])
+      : (CONFIG.SOUND_COMMANDS?.[cmd] || CONFIG.MOD_SOUND_COMMANDS?.[cmd]);
+    if (file) {
+      const ok = playSoundInOBS(file);
+      if (!ok) {
+        return respond(res, { ok: false, error: 'OBS недоступен или файл не найден' }, `Ошибка звука: ${cmd}`, 'warn');
+      }
+    }
+    respond(res, { ok: true, file }, `Тест звука: ${cmd}${vip ? ' (VIP)' : ''}`, 'info');
+  });
+
+  // P1.6: Загрузка звуковых файлов на сервер
+  app.post('/api/sound/upload', (req, res) => {
+    const { filename, data } = req.body || {};
+    if (!filename || !data) {
+      return respond(res, { ok: false, error: 'Нет filename или data' }, 'Загрузка звука: пропущены параметры', 'warn');
+    }
+    try {
+      const soundsDir = path.join(__dirname, 'sounds');
+      if (!fs.existsSync(soundsDir)) fs.mkdirSync(soundsDir, { recursive: true });
+      const filePath = path.join(soundsDir, filename);
+      fs.writeFileSync(filePath, Buffer.from(data, 'base64'));
+      respond(res, { ok: true, path: filePath }, `Звук загружен: ${filename}`, 'info');
+    } catch (err) {
+      respond(res, { ok: false, error: err.message }, `Ошибка загрузки звука: ${err.message}`, 'error');
+    }
   });
 
   // Ручной запуск звука по пути к файлу
@@ -1708,21 +1732,30 @@ export function startServer(cfg) {
     }
   });
 
-  // === OAuth авторизация VK Play Live ===
-  // Захардкоженные данные приложения
-  const VKPLAY_CLIENT_ID = 'lf9i56ckorhfkgh9';
-  const VKPLAY_CLIENT_SECRET = 'UiKNbsv7190mG97inUi35cWjbq2B27ae38Li7Ra4jZ76G0cgFPCt0BsJsbTVmT89';
-  const VKPLAY_REDIRECT_URI = 'http://localhost:3456/api/vkplay/callback';
-  const VKPLAY_CHANNEL_SLUG = CONFIG.VKPLAY_CHANNEL_SLUG || 'vallez';
-  
+  // === OAuth авторизация VK Play Live (P1.8: константы из CONFIG, секрет не хардкодится) ===
   const vkplayOauthPending = {};
   
+  // Используем CONFIG для всех OAuth-параметров — секрет хранится в db.json, не в исходниках
+  function getVkplayOAuthConfig() {
+    return {
+      clientId: CONFIG.VKPLAY_CLIENT_ID || '',
+      clientSecret: CONFIG.VKPLAY_CLIENT_SECRET || '',
+      redirectUri: CONFIG.VKPLAY_REDIRECT_URI || 'http://localhost:3456/api/vkplay/callback',
+      channelSlug: CONFIG.VKPLAY_CHANNEL_SLUG || 'vallez'
+    };
+  }
+  
   app.get('/api/vkplay/oauth', (req, res) => {
+    const { clientId, redirectUri } = getVkplayOAuthConfig();
+    if (!clientId) {
+      return res.status(400).json({ ok: false, error: 'VKPLAY_CLIENT_ID не настроен. Введите в настройках.' });
+    }
+    
     const state = crypto.randomUUID();
     vkplayOauthPending[state] = { createdAt: Date.now() };
     
     // Пользовательская авторизация через auth.live.vkvideo.ru
-    const authUrl = `https://auth.live.vkvideo.ru/app/oauth2/authorize?client_id=${VKPLAY_CLIENT_ID}&redirect_uri=${encodeURIComponent(VKPLAY_REDIRECT_URI)}&response_type=code&state=${state}&response_mode=form_post`;
+    const authUrl = `https://auth.live.vkvideo.ru/app/oauth2/authorize?client_id=${clientId}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&state=${state}&response_mode=form_post`;
     
     res.json({ ok: true, authUrl, state });
   });
@@ -1751,18 +1784,19 @@ export function startServer(cfg) {
     delete vkplayOauthPending[state];
     
     try {
-      const tokens = await VkplayApi.exchangeCode(VKPLAY_CLIENT_ID, VKPLAY_CLIENT_SECRET, code, VKPLAY_REDIRECT_URI);
+      const { clientId, clientSecret, redirectUri, channelSlug } = getVkplayOAuthConfig();
+      const tokens = await VkplayApi.exchangeCode(clientId, clientSecret, code, redirectUri);
       
       CONFIG.VKPLAY_ACCESS_TOKEN = tokens.access_token;
       CONFIG.VKPLAY_REFRESH_TOKEN = tokens.refresh_token;
       CONFIG.VKPLAY_EXPIRES_AT = tokens.expires_in ? Math.floor(Date.now() / 1000) + tokens.expires_in : 0;
-      CONFIG.VKPLAY_CHANNEL_SLUG = VKPLAY_CHANNEL_SLUG;
+      CONFIG.VKPLAY_CHANNEL_SLUG = channelSlug;
       
       updateConfig({
         VKPLAY_ACCESS_TOKEN: tokens.access_token,
         VKPLAY_REFRESH_TOKEN: tokens.refresh_token,
         VKPLAY_EXPIRES_AT: CONFIG.VKPLAY_EXPIRES_AT,
-        VKPLAY_CHANNEL_SLUG: VKPLAY_CHANNEL_SLUG,
+        VKPLAY_CHANNEL_SLUG: channelSlug,
       });
       
       addLog('VK Play Live OAuth токен получен', 'success');
@@ -1799,18 +1833,19 @@ export function startServer(cfg) {
     delete vkplayOauthPending[state];
     
     try {
-      const tokens = await VkplayApi.exchangeCode(VKPLAY_CLIENT_ID, VKPLAY_CLIENT_SECRET, code, VKPLAY_REDIRECT_URI);
+      const { clientId, clientSecret, redirectUri, channelSlug } = getVkplayOAuthConfig();
+      const tokens = await VkplayApi.exchangeCode(clientId, clientSecret, code, redirectUri);
       
       CONFIG.VKPLAY_ACCESS_TOKEN = tokens.access_token;
       CONFIG.VKPLAY_REFRESH_TOKEN = tokens.refresh_token;
       CONFIG.VKPLAY_EXPIRES_AT = tokens.expires_in ? Math.floor(Date.now() / 1000) + tokens.expires_in : 0;
-      CONFIG.VKPLAY_CHANNEL_SLUG = VKPLAY_CHANNEL_SLUG;
+      CONFIG.VKPLAY_CHANNEL_SLUG = channelSlug;
       
       updateConfig({
         VKPLAY_ACCESS_TOKEN: tokens.access_token,
         VKPLAY_REFRESH_TOKEN: tokens.refresh_token,
         VKPLAY_EXPIRES_AT: CONFIG.VKPLAY_EXPIRES_AT,
-        VKPLAY_CHANNEL_SLUG: VKPLAY_CHANNEL_SLUG,
+        VKPLAY_CHANNEL_SLUG: channelSlug,
       });
       
       addLog('VK Play Live OAuth токен получен', 'success');
@@ -1828,6 +1863,22 @@ export function startServer(cfg) {
       hasToken: !!CONFIG.VKPLAY_ACCESS_TOKEN,
       clientId: CONFIG.VKPLAY_CLIENT_ID ? true : false,
     });
+  });
+  
+  // P1.5: Endpoint для отключения VK Play Live
+  app.post('/api/vkplay/revoke', (req, res) => {
+    CONFIG.VKPLAY_ACCESS_TOKEN = '';
+    CONFIG.VKPLAY_REFRESH_TOKEN = '';
+    CONFIG.VKPLAY_EXPIRES_AT = 0;
+    CONFIG.VKPLAY_CHANNEL_SLUG = '';
+    updateConfig({
+      VKPLAY_ACCESS_TOKEN: '',
+      VKPLAY_REFRESH_TOKEN: '',
+      VKPLAY_EXPIRES_AT: 0,
+      VKPLAY_CHANNEL_SLUG: '',
+    });
+    addLog('VK Play Live отключён', 'info');
+    res.json({ ok: true });
   });
   
   app.post('/api/vkplay/save-config', (req, res) => {
@@ -1848,24 +1899,25 @@ export function startServer(cfg) {
     res.json({ ok: true });
   });
 
-  // === Обмен кода на токен (ручной ввод) ===
+  // === Обмен кода на токен (ручной ввод) (P1.8: из CONFIG) ===
   app.post('/api/vkplay/exchange-code', async (req, res) => {
     const { code } = req.body || {};
     if (!code) return res.status(400).json({ ok: false, error: 'Нет code' });
     
     try {
-      const tokens = await VkplayApi.exchangeCode(VKPLAY_CLIENT_ID, VKPLAY_CLIENT_SECRET, code, VKPLAY_REDIRECT_URI);
+      const { clientId, clientSecret, redirectUri, channelSlug } = getVkplayOAuthConfig();
+      const tokens = await VkplayApi.exchangeCode(clientId, clientSecret, code, redirectUri);
       
       CONFIG.VKPLAY_ACCESS_TOKEN = tokens.access_token;
       CONFIG.VKPLAY_REFRESH_TOKEN = tokens.refresh_token;
       CONFIG.VKPLAY_EXPIRES_AT = tokens.expires_in ? Math.floor(Date.now() / 1000) + tokens.expires_in : 0;
-      CONFIG.VKPLAY_CHANNEL_SLUG = VKPLAY_CHANNEL_SLUG;
+      CONFIG.VKPLAY_CHANNEL_SLUG = channelSlug;
       
       updateConfig({
         VKPLAY_ACCESS_TOKEN: tokens.access_token,
         VKPLAY_REFRESH_TOKEN: tokens.refresh_token,
         VKPLAY_EXPIRES_AT: CONFIG.VKPLAY_EXPIRES_AT,
-        VKPLAY_CHANNEL_SLUG: VKPLAY_CHANNEL_SLUG,
+        VKPLAY_CHANNEL_SLUG: channelSlug,
       });
       
       addLog('VK Play Live OAuth токен получен', 'success');
@@ -1876,18 +1928,19 @@ export function startServer(cfg) {
     }
   });
 
-  // === Получить streamKey через API ===
+  // === Получить streamKey через API (P1.8: из CONFIG) ===
   app.get('/api/vkplay/stream-key', async (req, res) => {
     try {
       const api = new VkplayApi(CONFIG);
+      const { clientId, clientSecret, channelSlug } = getVkplayOAuthConfig();
       api.setCredentials(
-        VKPLAY_CLIENT_ID,
-        VKPLAY_CLIENT_SECRET,
+        clientId,
+        clientSecret,
         CONFIG.VKPLAY_ACCESS_TOKEN,
         CONFIG.VKPLAY_REFRESH_TOKEN,
         CONFIG.VKPLAY_EXPIRES_AT
       );
-      api.setChannelSlug(VKPLAY_CHANNEL_SLUG);
+      api.setChannelSlug(channelSlug);
       
       const streamKey = await api.getStreamKey();
       if (!streamKey) {
@@ -1914,14 +1967,15 @@ export function startServer(cfg) {
       }
       
       const api = new VkplayApi(CONFIG);
+      const { clientId, clientSecret, channelSlug } = getVkplayOAuthConfig();
       api.setCredentials(
-        VKPLAY_CLIENT_ID,
-        VKPLAY_CLIENT_SECRET,
+        clientId,
+        clientSecret,
         CONFIG.VKPLAY_ACCESS_TOKEN,
         CONFIG.VKPLAY_REFRESH_TOKEN,
         CONFIG.VKPLAY_EXPIRES_AT
       );
-      api.setChannelSlug(VKPLAY_CHANNEL_SLUG);
+      api.setChannelSlug(channelSlug);
       
       const channelInfo = await api.getChannelInfo();
       if (!channelInfo) {
@@ -1930,7 +1984,7 @@ export function startServer(cfg) {
       
       // Пытаемся получить аватарку из channel, owner или напрямую из user
       const avatarUrl = channelInfo.channel?.avatar_url || channelInfo.owner?.avatar_url || channelInfo.avatar_url || channelInfo.avatar || '';
-      const slug = channelInfo.channel?.name || channelInfo.channel?.blogUrl || channelInfo.slug || channelInfo.name || VKPLAY_CHANNEL_SLUG;
+      const slug = channelInfo.channel?.name || channelInfo.channel?.blogUrl || channelInfo.slug || channelInfo.name || channelSlug;
       
       // Сохраняем slug если не установлен
       if (slug && CONFIG.VKPLAY_CHANNEL_SLUG !== slug) {

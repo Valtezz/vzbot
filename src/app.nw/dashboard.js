@@ -212,17 +212,24 @@
   let currentTab = 'main';
   let currentStyle = '';
   let isMinimal = false;
+  let state = { db: { CHANNELS: [] } }; // P0.4: глобальный state с CHANNELS
 
   // ==========================================
   // ОБНОВЛЕНИЕ ВКЛАДКИ (REFRESH)
   // ==========================================
 
-  /** Бесшовное обновление данных текущей вкладки */
+  /** Бесшовное обновление данных текущей вкладки (P1.7: JSON-статус вместо SSE) */
   function refreshCurrentTab() {
     fetch('/api/config').then(function(res) {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
       return res.json();
     }).then(function(data) {
       var cfg = data.config;
+      // Сохраняем state для других функций (P0.4)
+      if (data.users) state.db.users = data.users;
+      if (data.widgetStyle) state.db.widgetStyle = data.widgetStyle;
+      if (data.obsSources) state.db.obsSources = data.obsSources;
+      if (cfg.CHANNELS) state.db.CHANNELS = cfg.CHANNELS;
 
       switch (currentTab) {
         case 'main':
@@ -1067,8 +1074,11 @@
     const chatPreview = document.getElementById('chat-preview');
     const chatPortDisplay = document.getElementById('chat-port-display');
     const likesPortDisplay = document.getElementById('likes-port-display');
-    const likesW = document.getElementById('widget-likes-width');
-    const likesH = document.getElementById('widget-likes-height');
+    // P0.4: добавляем отсутствующие ID
+    const likesW = document.getElementById('likes-widget-width');
+    const likesH = document.getElementById('likes-widget-height');
+    const chatW = document.getElementById('chat-widget-width');
+    const chatH = document.getElementById('chat-widget-height');
     
     if (nameEl) nameEl.textContent = currentStyle.replace(/_/g, ' ') || '—';
     if (chatPortDisplay) chatPortDisplay.textContent = cfg.WEB_PORT || 3456;
@@ -1082,11 +1092,16 @@
         });
       }
     }
-    if (preview) preview.src = `http://localhost:${cfg.WEB_PORT}/likes?t=${Date.now()}`;
-    if (chatPreview) chatPreview.src = `/chat?t=${Date.now()}`;
+    // P0.4: URL строится от location.origin
+    if (preview) preview.src = `${location.origin}/likes?t=${Date.now()}`;
+    if (chatPreview) chatPreview.src = `${location.origin}/chat?t=${Date.now()}`;
     if (obsSources && obsSources.WIDGET_LIKES) {
       if (likesW) likesW.value = obsSources.WIDGET_LIKES.width || 400;
       if (likesH) likesH.value = obsSources.WIDGET_LIKES.height || 100;
+    }
+    if (obsSources && obsSources.WIDGET_CHAT) {
+      if (chatW) chatW.value = obsSources.WIDGET_CHAT.width || 800;
+      if (chatH) chatH.value = obsSources.WIDGET_CHAT.height || 600;
     }
     
     // Загружаем стили — они сами восстановят выбор
@@ -1451,7 +1466,7 @@
   if (oauthStatus) history.replaceState(null, '', '/admin');
 
   const chatUrlEl = document.getElementById('chat-url');
-  if (chatUrlEl) chatUrlEl.value = `http://localhost:3456/chat`;
+  if (chatUrlEl) chatUrlEl.value = `${location.origin}/chat`;
 
   function applyStatus(st) {
     console.log('applyStatus called with:', st);
@@ -1709,8 +1724,8 @@
     if (!w || w < 100) w = 350;
     if (!h || h < 100) h = 110;
     
-    // Загружаем текущие настройки OBS_SOURCES
-    fetch('/api/config').then(r => r.json()).then(cfg => {
+    // P0.4: URL строится от location.origin
+    fetch(`${location.origin}/api/config`).then(r => r.json()).then(cfg => {
       var currentSources = (cfg && cfg.obsSources) || {};
       var allSources = Object.assign({}, currentSources, {
         WIDGET_LIKES: Object.assign({}, currentSources.WIDGET_LIKES || {}, {
@@ -1720,12 +1735,12 @@
         })
       });
       
-      fetch('/api/obs/settings', {
+      fetch(`${location.origin}/api/obs/settings`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ OBS_SOURCES: allSources })
       }).then(() => {
-        return fetch('/api/obs/apply-sources', {
+        return fetch(`${location.origin}/api/obs/apply-sources`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ OBS_SOURCES: allSources })
@@ -1743,8 +1758,8 @@
     if (!w || w < 100) w = 800;
     if (!h || h < 100) h = 600;
     
-    // Загружаем текущие настройки OBS_SOURCES
-    fetch('/api/config').then(r => r.json()).then(cfg => {
+    // P0.4: URL строится от location.origin
+    fetch(`${location.origin}/api/config`).then(r => r.json()).then(cfg => {
       var currentSources = (cfg && cfg.obsSources) || {};
       var allSources = Object.assign({}, currentSources, {
         WIDGET_CHAT: Object.assign({}, currentSources.WIDGET_CHAT || {}, {
@@ -1754,12 +1769,12 @@
         })
       });
       
-      fetch('/api/obs/settings', {
+      fetch(`${location.origin}/api/obs/settings`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ OBS_SOURCES: allSources })
       }).then(() => {
-        return fetch('/api/obs/apply-sources', {
+        return fetch(`${location.origin}/api/obs/apply-sources`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ OBS_SOURCES: allSources })
@@ -1808,13 +1823,24 @@
 
   function saveAllTimers() {
     const el = (id) => document.getElementById(id);
-    const updates = {
-      CHAT_MESSAGE_HIDE_MS: (el('tm-hide-sec') ? Number(el('tm-hide-sec').value) : 0) * 1000,
-      COMMAND_COOLDOWN_MS: (el('tm-cmd-cooldown') ? Number(el('tm-cmd-cooldown').value) : 0) * 1000,
-      LIKE_CHECK_INTERVAL_MS: (el('tm-like-check') ? Number(el('tm-like-check').value) : 0) * 1000,
-      POST_INTERVAL_MS: (el('tm-post-interval') ? Number(el('tm-post-interval').value) : 0) * 60000,
-      INACTIVITY_LIMIT_MS: (el('tm-inactivity') ? Number(el('tm-inactivity').value) : 0) * 60000
-    };
+    const updates = {};
+    // P0.4: не отправляем 0 при отсутствии поля
+    const hideSec = el('tm-hide-sec');
+    if (hideSec && Number(hideSec.value) > 0) updates.CHAT_MESSAGE_HIDE_MS = Number(hideSec.value) * 1000;
+    const cmdCooldown = el('tm-cmd-cooldown');
+    if (cmdCooldown && Number(cmdCooldown.value) > 0) updates.COMMAND_COOLDOWN_MS = Number(cmdCooldown.value) * 1000;
+    const likeCheck = el('tm-like-check');
+    if (likeCheck && Number(likeCheck.value) > 0) updates.LIKE_CHECK_INTERVAL_MS = Number(likeCheck.value) * 1000;
+    const postInterval = el('tm-post-interval');
+    if (postInterval && Number(postInterval.value) > 0) updates.POST_INTERVAL_MS = Number(postInterval.value) * 60000;
+    const inactivity = el('tm-inactivity');
+    if (inactivity && Number(inactivity.value) > 0) updates.INACTIVITY_LIMIT_MS = Number(inactivity.value) * 60000;
+    
+    if (Object.keys(updates).length === 0) {
+      showToast('Нет изменений для сохранения');
+      return;
+    }
+    
     fetch('/api/config', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -2481,7 +2507,8 @@
 
   var heartbeatFailedCount = 0;
   var maxHeartbeatFailures = 30;
-  var serverUrl = 'http://localhost:3456';
+  // P0.4: URL строится от location.origin вместо хардкода
+  var serverUrl = location.origin;
   
   function sendHeartbeat() {
     var xhr = new XMLHttpRequest();
@@ -2509,14 +2536,7 @@
   sendHeartbeat();
   setInterval(sendHeartbeat, 3000);
 
-  // При закрытии окна отправляем shutdown
-  window.addEventListener('beforeunload', function() {
-    try {
-      var xhr = new XMLHttpRequest();
-      xhr.open('POST', '/api/shutdown', false);
-      xhr.send();
-    } catch(e) {}
-  });
+  // P0.4: Убран beforeunload → /api/shutdown (не блокирует закрытие окна)
 
   // Функция закрытия окна
   function closeWindow() {
@@ -2901,7 +2921,12 @@
   async function revokeVkplay() {
     if (!confirm('Отключить VK Play Live?')) return;
     try {
-      await fetch('/api/vkplay/revoke', { method: 'POST' });
+      // P1.5: проверяем res.ok
+      const res = await fetch('/api/vkplay/revoke', { method: 'POST' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || 'Не удалось отключить');
+      
       showToast('VK Play Live отключён', false);
       
       // Сбрасываем статус
