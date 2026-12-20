@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <title>Vz_Bot — Панель управления</title>
   <link rel="icon" href="icon.ico?v=2" type="image/x-icon" />
-  <link rel="stylesheet" href="http://localhost:3456/dashboard.css?v=15" />
+  <link rel="stylesheet" href="/dashboard.css?v=16" />
 </head>
 <body>
 <!-- Custom Scrollbar -->
@@ -62,7 +62,7 @@
 
   <!-- TAB: MAIN -->
   <div class="tab-content active" id="tab-main">
-    <div class="grid2">
+    <div class="grid-cards">
       <div class="card">
         <h3>🎬 Видео</h3>
         <div class="field">
@@ -133,66 +133,76 @@
         </div>
       </div>
 
-      <!-- ОAUTH: YOUTUBE -->
+      <!-- OAUTH: ПЛАТФОРМЫ -->
       <div class="card full">
         <h3>🔑 Авторизация платформ</h3>
-        
-        <!-- YouTube -->
-        <div style="margin-bottom:20px; padding-bottom:20px; border-bottom:1px solid #334155;">
-          <h4 style="margin:0 0 12px 0; color:#94a3b8; font-size:14px;">YouTube</h4>
-          <div id="oauth-status">
-            <div class="oauth-item">
-              <span id="status-streamer" class="oauth-status">Не авторизован</span>
-              <button class="btn" onclick="startOAuth('streamer')" id="btn-oauth-streamer">🔐 Авторизовать стримера</button>
-              <button class="btn danger" onclick="revokeOAuth('streamer')" style="display:none;" id="btn-revoke-streamer">Отключить</button>
-              <div class="oauth-profile">
-                <img id="avatar-streamer" src="" alt="" style="display:none; width:32px; height:32px; border-radius:50%; margin-right:8px;" />
-                <span id="name-streamer" style="display:none;"></span>
-              </div>
-            </div>
-            
-            <div class="oauth-item" style="margin-top:12px;">
-              <span id="status-bot" class="oauth-status">Не авторизован</span>
-              <button class="btn" onclick="startOAuth('bot')" id="btn-oauth-bot">🔐 Авторизовать бота</button>
-              <button class="btn danger" onclick="revokeOAuth('bot')" style="display:none;" id="btn-revoke-bot">Отключить</button>
-              <div class="oauth-profile">
-                <img id="avatar-bot" src="" alt="" style="display:none; width:32px; height:32px; border-radius:50%; margin-right:8px;" />
-                <span id="name-bot" style="display:none;"></span>
-              </div>
-            </div>
-          </div>
-        </div>
+        <div class="oauth-grid">
 
-        <!-- Twitch -->
-        <div style="margin-bottom:20px; padding-bottom:20px; border-bottom:1px solid #334155;">
-          <h4 style="margin:0 0 12px 0; color:#94a3b8; font-size:14px;">Twitch</h4>
-          <div id="twitch-oauth-status">
-            <div class="oauth-item">
-              <span id="status-twitch" class="oauth-status">Не авторизован</span>
-              <button class="btn" onclick="startTwitchOAuth()" id="btn-start-twitch-oauth">🔐 Авторизовать Twitch</button>
-              <button class="btn danger" onclick="revokeTwitch()" style="display:none;" id="btn-revoke-twitch">Отключить</button>
-              <div class="oauth-profile">
-                <img id="avatar-twitch" src="" alt="" style="display:none; width:32px; height:32px; border-radius:50%; margin-right:8px;" />
-                <span id="name-twitch" style="display:none;"></span>
+          <!-- YouTube -->
+          <div class="oauth-section">
+            <h4>▶️ YouTube</h4>
+            <div id="oauth-status">
+              <div class="oauth-item">
+                <span id="status-streamer" class="oauth-status">Не авторизован</span>
+                <button class="btn" onclick="startOAuth('streamer')" id="btn-oauth-streamer">🔐 Стример</button>
+                <button class="btn danger" onclick="revokeOAuth('streamer')" style="display:none;" id="btn-revoke-streamer">Отключить</button>
+                <div class="oauth-profile">
+                  <img id="avatar-streamer" src="" alt="" style="display:none; width:28px; height:28px; border-radius:50%;" />
+                  <span id="name-streamer" style="display:none;"></span>
+                </div>
+              </div>
+              <div class="oauth-item" style="margin-top:8px;">
+                <span id="status-bot" class="oauth-status">Не авторизован</span>
+                <button class="btn" onclick="startOAuth('bot')" id="btn-oauth-bot">🔐 Бот</button>
+                <button class="btn danger" onclick="revokeOAuth('bot')" style="display:none;" id="btn-revoke-bot">Отключить</button>
+                <div class="oauth-profile">
+                  <img id="avatar-bot" src="" alt="" style="display:none; width:28px; height:28px; border-radius:50%;" />
+                  <span id="name-bot" style="display:none;"></span>
+                </div>
               </div>
             </div>
           </div>
-        </div>
 
-        <!-- VK Play -->
-        <div>
-          <h4 style="margin:0 0 12px 0; color:#94a3b8; font-size:14px;">VK Play Live</h4>
-          <div id="vkplay-oauth-status">
-            <div class="oauth-item">
-              <span id="status-vkplay" class="oauth-status">Не подключён</span>
-              <button class="btn" onclick="openVkplayAuth()" id="btn-start-vkplay-oauth" style="background: #6c5ce7;">🔗 Авторизовать через OAuth</button>
-              <button class="btn danger" onclick="revokeVkplay()" style="display:none;" id="btn-revoke-vkplay">Отключить</button>
-              <div class="oauth-profile">
-                <img id="avatar-vkplay" src="" alt="" style="display:none; width:32px; height:32px; border-radius:50%; margin-right:8px;" />
-                <span id="name-vkplay" style="display:none;"></span>
+          <!-- Twitch -->
+          <div class="oauth-section">
+            <h4>🟣 Twitch</h4>
+            <div id="twitch-oauth-status">
+              <div class="oauth-item">
+                <span id="status-twitch" class="oauth-status">Не авторизован</span>
+                <button class="btn" onclick="startTwitchOAuth()" id="btn-start-twitch-oauth">🔐 Авторизовать</button>
+                <button class="btn danger" onclick="revokeTwitch()" style="display:none;" id="btn-revoke-twitch">Отключить</button>
+                <div class="oauth-profile">
+                  <img id="avatar-twitch" src="" alt="" style="display:none; width:28px; height:28px; border-radius:50%;" />
+                  <span id="name-twitch" style="display:none;"></span>
+                </div>
+              </div>
+              <div class="field" style="margin-top:8px;">
+                <label>Twitch канал</label>
+                <div class="row">
+                  <input type="text" id="twitch-channel" placeholder="ваш_логин" style="flex:1; min-width:120px;" />
+                  <button class="btn" onclick="saveTwitchConfig()">💾 Сохранить</button>
+                  <button class="btn sec" onclick="resolveTwitchChannel()">🔍 Определить</button>
+                </div>
               </div>
             </div>
           </div>
+
+          <!-- VK Play -->
+          <div class="oauth-section">
+            <h4>🎮 VK Play Live</h4>
+            <div id="vkplay-oauth-status">
+              <div class="oauth-item">
+                <span id="status-vkplay" class="oauth-status">Не подключён</span>
+                <button class="btn" onclick="openVkplayAuth()" id="btn-start-vkplay-oauth" style="background: linear-gradient(135deg, #6c5ce7, #4f6ef7);">🔗 Авторизовать</button>
+                <button class="btn danger" onclick="revokeVkplay()" style="display:none;" id="btn-revoke-vkplay">Отключить</button>
+                <div class="oauth-profile">
+                  <img id="avatar-vkplay" src="" alt="" style="display:none; width:28px; height:28px; border-radius:50%;" />
+                  <span id="name-vkplay" style="display:none;"></span>
+                </div>
+              </div>
+            </div>
+          </div>
+
         </div>
       </div>
     </div>
@@ -200,7 +210,7 @@
 
   <!-- TAB: COMMANDS -->
   <div class="tab-content" id="tab-commands">
-    <div class="grid2">
+    <div class="grid-cards">
       <div class="card">
         <h3>🔊 Общие звуковые команды</h3>
         <div id="sound-commands-list"></div>
@@ -314,7 +324,7 @@
 
   <!-- TAB: CURRENCY -->
   <div class="tab-content" id="tab-currency">
-    <div class="grid2">
+    <div class="grid-cards">
       <div class="card">
         <h3>👥 Пользователи</h3>
         <div style="margin-bottom:10px;">
@@ -364,7 +374,7 @@
 
   <!-- TAB: GIVEAWAY -->
   <div class="tab-content" id="tab-giveaway">
-    <div class="grid2">
+    <div class="grid-cards">
       <div class="card">
         <h3>🎁 Настройки раздачи</h3>
         <div class="field">
@@ -436,7 +446,7 @@
 
   <!-- TAB: OBS -->
   <div class="tab-content" id="tab-obs">
-    <div class="grid2">
+    <div class="grid-cards">
       <div class="card">
         <h3>🎥 Подключение OBS</h3>
         <div class="field">
@@ -492,11 +502,11 @@
         <h3>👁 Предпросмотр</h3>
         <div class="preview-container">
           <div class="preview-item">
-            <label>Чат</label>
+            <label>Чат (порт <span id="chat-port-display">3456</span>)</label>
             <iframe id="chat-preview" src=""></iframe>
           </div>
           <div class="preview-item">
-            <label>Лайки</label>
+            <label>Лайки (порт <span id="likes-port-display">3456</span>)</label>
             <iframe id="likes-preview" src=""></iframe>
           </div>
         </div>
@@ -509,7 +519,8 @@
           <select id="style-select">
             <option value="">— Выберите стиль —</option>
           </select>
-          <div id="style-hint" style="font-size:12px; color:#64748b; margin-top:4px;"></div>
+          <div id="style-hint" style="font-size:11px; color:#7d869e; margin-top:4px;"></div>
+          <div style="font-size:11px; color:#7d869e; margin-top:4px;">Текущий стиль: <span id="current-style-name">—</span></div>
         </div>
         <div class="field">
           <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
@@ -529,7 +540,6 @@
           <label>URL виджета лайков</label>
           <div class="url-display" id="likes-widget-url"></div>
         </div>
-        </div>
       </div>
     </div>
   </div>
@@ -537,7 +547,7 @@
 
   <!-- TAB: SETTINGS -->
   <div class="tab-content" id="tab-settings">
-    <div class="grid2">
+    <div class="grid-cards">
       <div class="card">
         <h3>🌐 Веб-сервер</h3>
         <div class="field">
@@ -585,6 +595,7 @@
       </div>
     </div>
   </div>
+</div>
 
 <!-- Toast container -->
 <div class="toast-container" id="toast-container"></div>
