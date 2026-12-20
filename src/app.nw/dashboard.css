@@ -790,6 +790,11 @@ tr:hover td { background: rgba(79, 110, 247, 0.08); }
 .sm { font-size: 11px; }
 .lg { font-size: 14px; }
 
+/* Tall card spanning two rows */
+.card.tall {
+  grid-row: span 2;
+}
+
 /* ===== RESPONSIVE ===== */
 @media (max-width: 900px) {
   .header { flex-direction: column; align-items: stretch; }

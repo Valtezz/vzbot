@@ -17,6 +17,7 @@ import {
 } from './commands.js';
 import { initYouTube, stopYouTube } from './youtube.js';
 import { checkForUpdates, applyUpdates } from './git-updater.js';
+import { stopVkplay } from './vkplay.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1948,6 +1949,9 @@ export function startServer(cfg) {
   
   // P1.5: Endpoint для отключения VK Play Live
   app.post('/api/vkplay/revoke', (req, res) => {
+    stopVkplay().catch(err => {
+      addLog(`Ошибка остановки VK Play Live: ${err.message}`, 'warn');
+    });
     CONFIG.VKPLAY_ACCESS_TOKEN = '';
     CONFIG.VKPLAY_REFRESH_TOKEN = '';
     CONFIG.VKPLAY_EXPIRES_AT = 0;
