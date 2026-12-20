@@ -3,7 +3,7 @@ import { addLog } from './src/utils.js';
 import { connectObs, setObsConfig } from './src/obs.js';
 import { initYouTube, stopYouTube, setYoutubeConfig } from './src/youtube.js';
 import { initTwitch, stopTwitch, setTwitchConfig } from './src/twitch.js';
-import { initVkplay, stopVkplay, setVkplayConfig, initVkplayApi } from './src/vkplay.js';
+import { initVkplay, stopVkplay, setVkplayConfig } from './src/vkplay.js';
 import { startTimers } from './src/commands.js';
 import { startServer } from './src/routes.js';
 import { spawn } from 'child_process';
@@ -106,17 +106,12 @@ async function main() {
     addLog('Twitch чат отключён — нет TWITCH_CHANNEL или TWITCH_OAUTH', 'info');
   }
 
-  // VK Play Live чат подключается, если есть VKPLAY_STREAM_KEY и VKPLAY_ACCESS_TOKEN
-  if (CONFIG.VKPLAY_STREAM_KEY && CONFIG.VKPLAY_ACCESS_TOKEN) {
+  // VK Play Live подключается, если есть OAuth токен (DevAPI + Centrifugo V4)
+  if (CONFIG.VKPLAY_ACCESS_TOKEN) {
     await initVkplay(CONFIG);
-    state.vkplayConnected = true;
-    addLog('VK Play Live чат подключён', 'success');
   } else {
-    addLog('VK Play Live чат отключён — нет VKPLAY_STREAM_KEY или VKPLAY_ACCESS_TOKEN', 'info');
+    addLog('VK Play Live отключён — нет VKPLAY_ACCESS_TOKEN', 'info');
   }
-  
-  // VK Play Live API подключается, если есть OAuth токены
-  await initVkplayApi();
 
   startTimers(CONFIG);
   addLog('Таймеры запущены', 'success');

@@ -1149,6 +1149,7 @@
         }).then(function(data) {
           allUsers = data.users || {};
           renderUsers();
+          renderCurrencyUsers();
         }).catch(function() {});
       }
     });
@@ -1722,40 +1723,88 @@
   // ПОЛЬЗОВАТЕЛИ
   // ==========================================
 
+  function escapeUserHtml(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function escapeUserJs(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/\\/g, '\\\\')
+      .replace(/'/g, "\\'")
+      .replace(/\r?\n/g, ' ');
+  }
+
   function renderCurrencyUsers() {
     const container = document.getElementById('users-list');
     if (!container) return;
-    
-    const users = Object.values(allUsers);
-    
-    if (users.length === 0) {
-      container.innerHTML = '<p style="color:#94a3b8; text-align:center; padding:20px;">Нет пользователей</p>';
+
+    const users = Object.values(allUsers || {});
+    const filtered = users.filter(u => {
+      if (currentFilter === 'test') return u.isTestUser === true;
+      if (currentFilter === 'real') return u.isTestUser !== true;
+      return true;
+    });
+
+    const countAll = document.getElementById('count-all');
+    const countTest = document.getElementById('count-test');
+    const countReal = document.getElementById('count-real');
+    if (countAll) countAll.textContent = users.length;
+    if (countTest) countTest.textContent = users.filter(u => u.isTestUser === true).length;
+    if (countReal) countReal.textContent = users.filter(u => u.isTestUser !== true).length;
+
+    const noUsers = document.getElementById('no-users');
+    if (noUsers) noUsers.style.display = 'none';
+
+    if (filtered.length === 0) {
+      container.innerHTML = '<p style="color:#94a3b8; text-align:center; padding:20px;">' +
+        (users.length === 0 ? 'Нет пользователей' : 'Нет пользователей в выбранном фильтре') + '</p>';
       return;
     }
-    
+
     // Сортируем по балансу (убывание)
-    const sorted = users.sort((a, b) => (b.coins || 0) - (a.coins || 0));
-    
+    const sorted = filtered.sort((a, b) => (b.coins || 0) - (a.coins || 0));
+
     let html = '';
     sorted.forEach(u => {
       const name = u.name || u.id || 'Неизвестный';
-      const nameEsc = name.replace(/'/g, "\\'");
-      const idEsc = (u.id || '').replace(/'/g, "\\'");
-      const coins = u.coins || 0;
-      
-      html += '<div class="currency-user-item" style="display:flex; justify-content:space-between; align-items:center; padding:8px 12px; border-bottom:1px solid #1e293b;">' +
-        '<div style="flex:1;">' +
-          '<span style="font-weight:600; color:#f1f5f9;">' + name + '</span>' +
-          '<span style="color:#64748b; font-size:12px; margin-left:8px;">ID: ' + (u.id || '—') + '</span>' +
+      const nameEsc = escapeUserJs(name);
+      const idEsc = escapeUserJs(u.id || '');
+      const rawId = u.id || '';
+      const coins = Number(u.coins) || 0;
+
+      const roles = [];
+      if (u.isOwner) roles.push('<span class="role-badge role-owner">Автор</span>');
+      if (u.isMod) roles.push('<span class="role-badge role-mod">Мод</span>');
+      if (u.isVip) roles.push('<span class="role-badge role-vip">VIP</span>');
+      if (u.isTestUser) roles.push('<span class="role-badge" style="background:#f59e0b;">Тест</span>');
+
+      html += '<div class="currency-user-item" style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 12px; border-bottom:1px solid #1e293b;">' +
+        '<div style="flex:1; min-width:0;">' +
+          '<div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">' +
+            '<span style="font-weight:600; color:#f1f5f9; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:220px;">' + escapeUserHtml(name) + '</span>' +
+            roles.join(' ') +
+          '</div>' +
+          '<div style="color:#64748b; font-size:12px; margin-top:2px;">ID: ' + escapeUserHtml(rawId || '—') + ' · сообщений: ' + (u.messages || 0) + '</div>' +
         '</div>' +
-        '<div style="display:flex; align-items:center; gap:4px;">' +
-          '<button class="sec sm" onclick="adjustCoins(\'' + idEsc + '\',\'' + nameEsc + '\',-10)" style="padding:2px 6px; font-size:14px;">−</button>' +
-          '<span style="min-width:60px; text-align:center; font-weight:700; color:#38bdf8;">' + coins + '</span>' +
-          '<button class="sec sm" onclick="adjustCoins(\'' + idEsc + '\',\'' + nameEsc + '\',10)" style="padding:2px 6px; font-size:14px;">+</button>' +
+        '<div style="display:flex; align-items:center; gap:4px; flex-wrap:wrap; justify-content:flex-end;">' +
+          '<button class="sec sm" onclick="adjustCoins(\'' + idEsc + '\',\'' + nameEsc + '\',-10)" title="−10" style="padding:2px 7px; font-size:14px;">−</button>' +
+          '<span style="min-width:52px; text-align:center; font-weight:700; color:#38bdf8;">' + coins + '</span>' +
+          '<button class="sec sm" onclick="adjustCoins(\'' + idEsc + '\',\'' + nameEsc + '\',10)" title="+10" style="padding:2px 7px; font-size:14px;">+</button>' +
+          '<button class="sec sm" onclick="setCoins(\'' + idEsc + '\',\'' + nameEsc + '\', prompt(\'Новое кол-во баллов:\',\'' + coins + '\'))" title="Задать баллы">✎</button>' +
+          '<button class="sec sm" onclick="setRole(\'' + idEsc + '\',\'' + nameEsc + '\')" title="Роли">🛡</button>' +
+          '<button class="danger sm" onclick="deleteUser(\'' + idEsc + '\',\'' + nameEsc + '\')" title="Удалить">🗑</button>' +
         '</div>' +
       '</div>';
     });
-    
+
     container.innerHTML = html;
   }
 
@@ -1764,7 +1813,10 @@
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ userId: userId, name: name, amount: amount })
-    }).then(function() {
+    }).then(function(r) {
+      return r.json().catch(function() { return null; });
+    }).then(function(data) {
+      if (data && data.users) allUsers = data.users;
       showToast((amount > 0 ? '+' : '') + amount + ' баллов');
       renderCurrencyUsers();
     }).catch(function() {
@@ -1779,55 +1831,9 @@
     renderUsers();
   }
 
+  // Основной рендер списка пользователей (вкладка «Валюты»)
   function renderUsers() {
-    const tbody = document.getElementById('users-table');
-    const noUsers = document.getElementById('no-users');
-    if (!tbody) return; // Элемент ещё не загружен
-    
-    tbody.innerHTML = '';
-    const users = Object.values(allUsers);
-    const filtered = users.filter(u => {
-      if (currentFilter === 'all') return true;
-      if (currentFilter === 'test') return u.isTestUser === true;
-      if (currentFilter === 'real') return u.isTestUser !== true;
-      return true;
-    });
-
-    const countAll = document.getElementById('count-all');
-    const countTest = document.getElementById('count-test');
-    const countReal = document.getElementById('count-real');
-    if (countAll) countAll.textContent = users.length;
-    if (countTest) countTest.textContent = users.filter(u => u.isTestUser === true).length;
-    if (countReal) countReal.textContent = users.filter(u => u.isTestUser !== true).length;
-
-    if (filtered.length === 0) {
-      if (noUsers) noUsers.style.display = 'block';
-      return;
-    }
-    if (noUsers) noUsers.style.display = 'none';
-
-    filtered.forEach(u => {
-      const tr = document.createElement('tr');
-      const roles = [];
-      if (u.isOwner) roles.push('<span class="role-badge role-owner">Автор</span>');
-      if (u.isMod) roles.push('<span class="role-badge role-mod">Мод</span>');
-      if (u.isVip) roles.push('<span class="role-badge role-vip">VIP</span>');
-      if (u.isTestUser) roles.push('<span class="role-badge" style="background:#f59e0b;">Тест</span>');
-
-      const nameEsc = (u.name || u.id || '').replace(/'/g, "\\'");
-      const idEsc = (u.id || '').replace(/'/g, "\\'");
-
-      tr.innerHTML = '<td>' + (u.name || u.id || '—') + '</td>' +
-        '<td><input type="number" value="' + (u.coins||0) + '" style="width:70px;" onchange="setCoins(\'' + idEsc + '\',\'' + nameEsc + '\',this.value)" /></td>' +
-        '<td>' + (u.messages||0) + '</td>' +
-        '<td>' + (roles.join(' ') || '<span style="color:#555">—</span>') + '</td>' +
-        '<td>' +
-          '<button class="sec sm" onclick="setCoins(\'' + idEsc + '\',\'' + nameEsc + '\',prompt(\'Новое кол-во баллов:\',\'' + (u.coins||0) + '\'))">Баллы</button> ' +
-          '<button class="sec sm" onclick="setRole(\'' + idEsc + '\',\'' + nameEsc + '\')">Роли</button> ' +
-          '<button class="danger sm" onclick="deleteUser(\'' + idEsc + '\',\'' + nameEsc + '\')">Удалить</button>' +
-        '</td>';
-      tbody.appendChild(tr);
-    });
+    renderCurrencyUsers();
   }
 
   function setCoins(userId, name, coins) {

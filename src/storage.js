@@ -1,4 +1,5 @@
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { state } from './state.js';
@@ -7,6 +8,19 @@ import { encryptSecretFields, decryptSecretFields, isEncrypted } from './crypto.
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const DB_PATH = path.join(__dirname, 'db.json');
+// Изоляция тестов: `node --test` выставляет NODE_TEST_CONTEXT в дочерних процессах.
+// Дополнительно путь можно переопределить через YTBOT_DB_PATH (например, для тестового сервера).
+const TEST_DB_PATH = path.join(os.tmpdir(), `ytbot-test-db-${process.pid}.json`);
+
+if (process.env.NODE_TEST_CONTEXT) {
+  process.once('exit', () => {
+    try { fs.unlinkSync(TEST_DB_PATH); } catch (e) { /* ignore */ }
+  });
+}
+
+function resolveDbPath() {
+  return process.env.YTBOT_DB_PATH || (process.env.NODE_TEST_CONTEXT ? TEST_DB_PATH : DB_PATH);
+}
 
 // === Значения по умолчанию ===
 const DEFAULTS = {
@@ -79,7 +93,7 @@ function deepMerge(target, source) {
 
 // === Загрузка CONFIG из db.json ===
 export function loadDb(cfg) {
-  const dbPath = cfg?.DB_PATH || DB_PATH;
+  const dbPath = cfg?.DB_PATH || resolveDbPath();
   try {
     if (fs.existsSync(dbPath)) {
       const raw = fs.readFileSync(dbPath, 'utf8');
@@ -190,14 +204,10 @@ export function _resetSaveDbTimer() {
   }
 }
 
-// Синхронное сохранение для тестов (без debounce)
+// Синхронное сохранение (без debounce)
 export function saveDbSync(dbPath) {
   _resetSaveDbTimer();
-  // Переопределяем DB_PATH для этого вызова
-  const originalPath = DB_PATH;
-  // eslint-disable-next-line no-undef
-  // Используем переданный путь или глобальный
-  _saveDbImpl(dbPath || originalPath);
+  _saveDbImpl(dbPath || resolveDbPath());
 }
 
 function _saveDbImpl(pathToUse) {
@@ -260,7 +270,7 @@ function _saveDbImpl(pathToUse) {
 }
 
 function _saveDb() {
-  _saveDbImpl(DB_PATH);
+  _saveDbImpl(resolveDbPath());
 }
 
 // === Обновление настроек через API ===
