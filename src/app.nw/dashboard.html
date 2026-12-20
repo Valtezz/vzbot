@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <title>Vz_Bot — Панель управления</title>
   <link rel="icon" href="icon.ico?v=2" type="image/x-icon" />
-  <link rel="stylesheet" href="/dashboard.css?v=16" />
+  <link rel="stylesheet" href="/dashboard.css?v=17" />
 </head>
 <body>
 <!-- Custom Scrollbar -->
@@ -290,10 +290,10 @@
         <button class="btn" onclick="saveAllEconomySettings()">💾 Сохранить</button>
       </div>
 
-      <div class="card full">
-        <h3>🎵 Очередь звуков <span id="sound-queue-count" style="color:#64748b; font-size:14px;">0</span></h3>
-        <div id="sound-queue-list" style="max-height:200px; overflow-y:auto; background:#0f172a; border-radius:8px; padding:10px;">
-          <div id="sound-queue-empty" style="color:#555; text-align:center; padding:20px;">Очередь пуста</div>
+      <div class="card full compact">
+        <h3>🎵 Очередь звуков <span id="sound-queue-count" style="color:#7d869e; font-size:12px;">0</span></h3>
+        <div id="sound-queue-list" style="max-height:110px; overflow-y:auto; background:rgba(8,10,16,.55); border-radius:8px; padding:6px 8px; border:1px solid rgba(79,110,247,.16);">
+          <div id="sound-queue-empty" style="color:#7d869e; text-align:center; padding:8px; font-size:11px;">Очередь пуста</div>
         </div>
       </div>
 
@@ -325,14 +325,14 @@
   <!-- TAB: CURRENCY -->
   <div class="tab-content" id="tab-currency">
     <div class="grid-cards">
-      <div class="card">
+      <div class="card span-2">
         <h3>👥 Пользователи</h3>
         <div style="margin-bottom:10px;">
           <button class="btn sec sm filter-btn active" onclick="filterUsers('all', this)">Все (<span id="count-all">0</span>)</button>
           <button class="btn sec sm filter-btn" onclick="filterUsers('test', this)">Тест (<span id="count-test">0</span>)</button>
           <button class="btn sec sm filter-btn" onclick="filterUsers('real', this)">Реал (<span id="count-real">0</span>)</button>
         </div>
-        <div id="users-list" style="max-height:300px; overflow-y:auto;">
+        <div id="users-list" style="max-height:420px; overflow-y:auto;">
           <p style="color:#94a3b8; text-align:center; padding:20px;">Загрузка...</p>
         </div>
         <table id="users-table" style="width:100%; border-collapse:collapse; margin-top:10px; display:none;">
@@ -527,18 +527,6 @@
             <input type="checkbox" id="minimal-toggle" onchange="toggleMinimalMode(this.checked)" />
             Минимальный режим
           </label>
-        </div>
-        <div class="field">
-          <label>Превью стиля</label>
-          <img id="style-preview" style="width:100%; border-radius:8px; border:1px solid #334155;" />
-        </div>
-        <div class="field">
-          <label>URL виджета чата</label>
-          <div class="url-display" id="chat-widget-url"></div>
-        </div>
-        <div class="field">
-          <label>URL виджета лайков</label>
-          <div class="url-display" id="likes-widget-url"></div>
         </div>
       </div>
     </div>
