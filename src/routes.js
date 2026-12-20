@@ -1645,6 +1645,25 @@ export function startServer(cfg) {
       updateConfig({ TWITCH_OAUTH: data.access_token });
       
       addLog('Twitch токен сохранен', 'success');
+
+      // Автоматически определяем логин канала по токену
+      try {
+        const userRes = await fetch('https://api.twitch.tv/helix/users', {
+          headers: {
+            'Authorization': `Bearer ${data.access_token}`,
+            'Client-Id': clientId,
+          },
+        });
+        const userData = await userRes.json();
+        const login = userData?.data?.[0]?.login;
+        if (login) {
+          CONFIG.TWITCH_CHANNEL = login;
+          updateConfig({ TWITCH_CHANNEL: login });
+          addLog(`Twitch канал определён автоматически: ${login}`, 'success');
+        }
+      } catch (e) {
+        addLog(`Не удалось автоматически определить Twitch канал: ${e.message}`, 'warn');
+      }
       
       // Перезапускаем Twitch если нужно
       if (state.twitchConnected) {

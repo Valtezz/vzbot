@@ -613,24 +613,6 @@ tr:hover td { background: rgba(79, 110, 247, 0.08); }
 .timer-item label { min-width: 120px; margin: 0; }
 .timer-item input { width: 64px; flex-shrink: 0; }
 
-/* ===== MULTICHANNEL ===== */
-.channel-item {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
-  padding: 7px 8px;
-  margin-bottom: 6px;
-  background: rgba(11, 13, 20, 0.55);
-  border: 1px solid rgba(79, 110, 247, 0.20);
-  border-left: 3px solid #4f6ef7;
-  border-radius: 8px;
-}
-.channel-field { flex: 1 1 110px; }
-.channel-name { flex: 1 1 100px; }
-.channel-platform { flex: 0 1 110px; }
-.channel-enabled { width: auto; }
-
 /* ===== SOUND QUEUE ===== */
 .sound-queue-item {
   display: flex;

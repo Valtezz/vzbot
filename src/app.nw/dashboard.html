@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <title>Vz_Bot — Панель управления</title>
   <link rel="icon" href="icon.ico?v=2" type="image/x-icon" />
-  <link rel="stylesheet" href="/dashboard.css?v=17" />
+  <link rel="stylesheet" href="/dashboard.css?v=18" />
 </head>
 <body>
 <!-- Custom Scrollbar -->
@@ -103,24 +103,6 @@
         <button class="btn" onclick="saveWelcomeSettings()">💾 Сохранить</button>
       </div>
 
-      <div class="card">
-        <h3 style="display:flex; justify-content:space-between; align-items:center;">
-          <span>📺 Мультиканал</span>
-          <span style="position:relative; display:inline-block; cursor:help;" title="Позволяет боту работать с несколькими YouTube/Twitch/VK Play каналами одновременно">ⓘ</span>
-        </h3>
-        <div class="field">
-          <label>
-            <input type="checkbox" id="multi-channel-enabled" onchange="saveMultiChannelSettings()" />
-            Включить мультиканал
-          </label>
-        </div>
-        <div id="channels-list" style="margin-top:15px;">
-          <!-- Каналы будут добавляться сюда -->
-        </div>
-        <button class="btn" onclick="addChannel()" style="margin-top:10px;">➕ Добавить канал</button>
-        <button class="btn" onclick="saveMultiChannelSettings()" style="margin-top:10px;">💾 Сохранить</button>
-      </div>
-
       <!-- ОБЩИЙ ЧАТ -->
       <div class="card full">
         <h3>💬 Общий чат</h3>
@@ -174,14 +156,6 @@
                 <div class="oauth-profile">
                   <img id="avatar-twitch" src="" alt="" style="display:none; width:28px; height:28px; border-radius:50%;" />
                   <span id="name-twitch" style="display:none;"></span>
-                </div>
-              </div>
-              <div class="field" style="margin-top:8px;">
-                <label>Twitch канал</label>
-                <div class="row">
-                  <input type="text" id="twitch-channel" placeholder="ваш_логин" style="flex:1; min-width:120px;" />
-                  <button class="btn" onclick="saveTwitchConfig()">💾 Сохранить</button>
-                  <button class="btn sec" onclick="resolveTwitchChannel()">🔍 Определить</button>
                 </div>
               </div>
             </div>
@@ -290,7 +264,7 @@
         <button class="btn" onclick="saveAllEconomySettings()">💾 Сохранить</button>
       </div>
 
-      <div class="card full compact">
+      <div class="card compact">
         <h3>🎵 Очередь звуков <span id="sound-queue-count" style="color:#7d869e; font-size:12px;">0</span></h3>
         <div id="sound-queue-list" style="max-height:110px; overflow-y:auto; background:rgba(8,10,16,.55); border-radius:8px; padding:6px 8px; border:1px solid rgba(79,110,247,.16);">
           <div id="sound-queue-empty" style="color:#7d869e; text-align:center; padding:8px; font-size:11px;">Очередь пуста</div>
@@ -429,7 +403,7 @@
         <button class="btn" onclick="saveGiveawaySounds()" style="margin-top:10px;">💾 Сохранить</button>
       </div>
 
-      <div class="card full">
+      <div class="card">
         <h3>🎮 Управление раздачей</h3>
         <div class="field">
           <label>Приз (монеты)</label>

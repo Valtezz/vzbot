@@ -60,10 +60,7 @@ const DEFAULTS = {
   OBS_SCENES: [],
   // Приветствия новых зрителей
   WELCOME_ENABLED: false,
-  WELCOME_MESSAGE: 'Добро пожаловать, {name}! Рады тебя видеть! 🎉',
-  // Мультиканал
-  MULTI_CHANNEL_ENABLED: false,
-  CHANNELS: []
+  WELCOME_MESSAGE: 'Добро пожаловать, {name}! Рады тебя видеть! 🎉'
 };
 
 function deepMerge(target, source) {
@@ -240,8 +237,7 @@ function _saveDbImpl(pathToUse) {
       'LIKE_CHECK_INTERVAL_MS', 'POST_INTERVAL_MS', 'INACTIVITY_LIMIT_MS',
       'COMMAND_COOLDOWN_MS', 'TEXT_COMMANDS', 'LINKS', 'OBS_SOURCES',
       'OBS_AUTO_ADD_SOURCES', 'OBS_SCENES',
-      'WELCOME_ENABLED', 'WELCOME_MESSAGE',
-      'MULTI_CHANNEL_ENABLED', 'CHANNELS'
+      'WELCOME_ENABLED', 'WELCOME_MESSAGE'
     ];
     
     for (let i = 0; i < keys.length; i++) {
