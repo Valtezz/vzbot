@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Test Page</title>
+</head>
+<body>
+    <h1>NW.js Test Page</h1>
+    <p>If you can see this, NW.js is working!</p>
+    <p>Node.js available: <span id="node-status">checking...</span></p>
+    <script>
+        setTimeout(() => {
+            try {
+                const fs = require('fs');
+                document.getElementById('node-status').textContent = '✅ Available';
+                document.getElementById('node-status').style.color = 'green';
+            } catch (e) {
+                document.getElementById('node-status').textContent = '❌ Not available: ' + e.message;
+                document.getElementById('node-status').style.color = 'red';
+            }
+        }, 500);
+    </script>
+</body>
+</html>

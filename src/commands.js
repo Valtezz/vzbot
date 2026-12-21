@@ -1,11 +1,11 @@
-import { addLog, broadcastChat, broadcastAdmin, broadcastWidgetState, shouldShowInChatWidget, getStatusSnapshot } from './utils.js';
-import { state } from './state.js';
-import { enqueueSound, playSoundInOBS } from './obs.js';
-import { getOrCreateUser, saveDb } from './storage.js';
-import { checkCooldown, handleGiveawayTrigger } from './chat-processor.js';
-import { sendChatMessage as ytSendChatMessage } from './youtube.js';
+const { addLog, broadcastChat, broadcastAdmin, broadcastWidgetState, shouldShowInChatWidget, getStatusSnapshot } = require('./utils.js');
+const { state } = require('./state.js');
+const { enqueueSound, playSoundInOBS } = require('./obs.js');
+const { getOrCreateUser, saveDb } = require('./storage.js');
+const { checkCooldown, handleGiveawayTrigger } = require('./chat-processor.js');
+const { sendChatMessage: ytSendChatMessage } = require('./youtube.js');
 
-export function startTimers(cfg) {
+function startTimers(cfg) {
   state.config = cfg;
   
   // Инициализируем lastChatActivity если не установлено
@@ -18,7 +18,7 @@ export function startTimers(cfg) {
     if (state.config.TEST_MODE || !state.config.MANUAL_VIDEO_ID) return;
 
     try {
-      const { google } = await import('googleapis');
+      const { google } = require('googleapis');
       const oauth2 = new google.auth.OAuth2();
       oauth2.setCredentials({ refresh_token: state.config.BOT_REFRESH_TOKEN });
       const yt = google.youtube({ version: 'v3', auth: oauth2 });
@@ -80,7 +80,7 @@ async function initYouTube(cfg) {
   if (!config.MANUAL_VIDEO_ID || config.TEST_MODE) return;
 
   try {
-    const { default: initChat } = await import('./youtube.js');
+    const { initYouTube: initChat } = require('./youtube.js');
     await initChat(config);
     state.ytConnected = true;
     addLog('YouTube чат подключён', 'success');
@@ -89,9 +89,9 @@ async function initYouTube(cfg) {
   }
 }
 
-export async function stopYouTube() {
+async function stopYouTube() {
   try {
-    const { default: stopChat } = await import('./youtube.js');
+    const { stopYouTube: stopChat } = require('./youtube.js');
     await stopChat();
     state.ytConnected = false;
     addLog('YouTube чат отключён', 'info');
@@ -101,7 +101,7 @@ export async function stopYouTube() {
 }
 
 // === Обработка команд из чата ===
-export async function handleIncomingMessage(chatItem) {
+async function handleIncomingMessage(chatItem) {
   const config = state.config;
   const userId = chatItem.userId || chatItem.externalChannelId;
   const author = chatItem.author || 'Unknown';
@@ -222,7 +222,7 @@ function playSound(path) {
 }
 
 // === Раздачи ===
-export async function startGiveaway(prize, durationMs) {
+async function startGiveaway(prize, durationMs) {
   const config = state.config;
   state.giveaway.active = true;
   state.giveaway.prize = prize;
@@ -239,7 +239,7 @@ export async function startGiveaway(prize, durationMs) {
   broadcastWidgetState();
 }
 
-export async function finishGiveaway() {
+async function finishGiveaway() {
   const config = state.config;
   state.giveaway.active = false;
   state.giveaway.participants.clear();
@@ -253,7 +253,7 @@ export async function finishGiveaway() {
 }
 
 // === Обновление лайков ===
-export async function handleLikeUpdate(newLikes) {
+async function handleLikeUpdate(newLikes) {
   const config = state.config;
   if (newLikes > state.db.likes) {
     const delta = newLikes - state.db.likes;
@@ -273,3 +273,5 @@ export async function handleLikeUpdate(newLikes) {
     broadcastWidgetState();
   }
 }
+
+module.exports = { startTimers, handleIncomingMessage, handleLikeUpdate, startGiveaway, finishGiveaway };

@@ -1,4 +1,4 @@
-export const state = {
+const state = {
   config: {},
   db: {
     users: {},
@@ -51,3 +51,5 @@ if (!(state.likeClients instanceof Set)) {
 if (!(state.widgetClients instanceof Set)) {
   state.widgetClients = new Set();
 }
+
+module.exports = { state };

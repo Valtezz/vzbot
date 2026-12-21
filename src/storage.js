@@ -1,12 +1,27 @@
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'url';
-import { state } from './state.js';
-import { encryptSecretFields, decryptSecretFields, isEncrypted } from './crypto.js';
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const DB_PATH = path.join(__dirname, 'db.json');
+const { state } = require('./state.js');
+const { encryptSecretFields, decryptSecretFields, isEncrypted } = require('./crypto.js');
+const { getDataDir, getDbPath } = require('./paths.js');
+
+// __filename and __dirname are available in CommonJS
+
+const DB_PATH = getDbPath();
+// Изоляция тестов: `node --test` выставляет NODE_TEST_CONTEXT в дочерних процессах.
+// Дополнительно путь можно переопределить через YTBOT_DB_PATH (например, для тестового сервера).
+const TEST_DB_PATH = path.join(os.tmpdir(), `ytbot-test-db-${process.pid}.json`);
+
+if (process.env.NODE_TEST_CONTEXT) {
+  process.once('exit', () => {
+    try { fs.unlinkSync(TEST_DB_PATH); } catch (e) { /* ignore */ }
+  });
+}
+
+function resolveDbPath() {
+  return process.env.YTBOT_DB_PATH || (process.env.NODE_TEST_CONTEXT ? TEST_DB_PATH : DB_PATH);
+}
 
 // === Значения по умолчанию ===
 const DEFAULTS = {
@@ -60,10 +75,7 @@ const DEFAULTS = {
   OBS_SCENES: [],
   // Приветствия новых зрителей
   WELCOME_ENABLED: false,
-  WELCOME_MESSAGE: 'Добро пожаловать, {name}! Рады тебя видеть! 🎉',
-  // Мультиканал
-  MULTI_CHANNEL_ENABLED: false,
-  CHANNELS: []
+  WELCOME_MESSAGE: 'Добро пожаловать, {name}! Рады тебя видеть! 🎉'
 };
 
 function deepMerge(target, source) {
@@ -81,9 +93,15 @@ function deepMerge(target, source) {
 }
 
 // === Загрузка CONFIG из db.json ===
-export function loadDb(cfg) {
-  const dbPath = cfg?.DB_PATH || DB_PATH;
+function loadDb(cfg) {
+  const dbPath = cfg?.DB_PATH || resolveDbPath();
   try {
+    // Создаём директорию для данных, если не существует
+    const dataDir = path.dirname(dbPath);
+    if (!fs.existsSync(dataDir)) {
+      fs.mkdirSync(dataDir, { recursive: true });
+    }
+    
     if (fs.existsSync(dbPath)) {
       const raw = fs.readFileSync(dbPath, 'utf8');
       const parsed = JSON.parse(raw);
@@ -176,7 +194,7 @@ export function loadDb(cfg) {
 
 // === Сохранение всего в db.json ===
 let saveDbTimer = null;
-export function saveDb() {
+function saveDb() {
   // Дебаунс: не чаще раза в 1 секунду
   if (saveDbTimer) clearTimeout(saveDbTimer);
   saveDbTimer = setTimeout(function() {
@@ -186,21 +204,17 @@ export function saveDb() {
 }
 
 // Сброс debounce для тестов
-export function _resetSaveDbTimer() {
+function _resetSaveDbTimer() {
   if (saveDbTimer) {
     clearTimeout(saveDbTimer);
     saveDbTimer = null;
   }
 }
 
-// Синхронное сохранение для тестов (без debounce)
-export function saveDbSync(dbPath) {
+// Синхронное сохранение (без debounce)
+function saveDbSync(dbPath) {
   _resetSaveDbTimer();
-  // Переопределяем DB_PATH для этого вызова
-  const originalPath = DB_PATH;
-  // eslint-disable-next-line no-undef
-  // Используем переданный путь или глобальный
-  _saveDbImpl(dbPath || originalPath);
+  _saveDbImpl(dbPath || resolveDbPath());
 }
 
 function _saveDbImpl(pathToUse) {
@@ -240,8 +254,7 @@ function _saveDbImpl(pathToUse) {
       'LIKE_CHECK_INTERVAL_MS', 'POST_INTERVAL_MS', 'INACTIVITY_LIMIT_MS',
       'COMMAND_COOLDOWN_MS', 'TEXT_COMMANDS', 'LINKS', 'OBS_SOURCES',
       'OBS_AUTO_ADD_SOURCES', 'OBS_SCENES',
-      'WELCOME_ENABLED', 'WELCOME_MESSAGE',
-      'MULTI_CHANNEL_ENABLED', 'CHANNELS'
+      'WELCOME_ENABLED', 'WELCOME_MESSAGE'
     ];
     
     for (let i = 0; i < keys.length; i++) {
@@ -264,11 +277,11 @@ function _saveDbImpl(pathToUse) {
 }
 
 function _saveDb() {
-  _saveDbImpl(DB_PATH);
+  _saveDbImpl(resolveDbPath());
 }
 
 // === Обновление настроек через API ===
-export function updateConfig(updates) {
+function updateConfig(updates) {
   // Обновляем state.db
   for (const key of Object.keys(updates)) {
     const val = updates[key];
@@ -308,7 +321,7 @@ export function updateConfig(updates) {
   }
 }
 
-export function getOrCreateUser(userId, displayName, roles = {}) {
+function getOrCreateUser(userId, displayName, roles = {}) {
   if (!state.db.users[userId]) {
     state.db.users[userId] = {
       id: userId,
@@ -326,3 +339,5 @@ export function getOrCreateUser(userId, displayName, roles = {}) {
   }
   return state.db.users[userId];
 }
+
+module.exports = { loadDb, saveDb, _resetSaveDbTimer, saveDbSync, updateConfig, getOrCreateUser };

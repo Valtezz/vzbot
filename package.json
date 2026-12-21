@@ -7,7 +7,10 @@
   "scripts": {
     "start": "node BotApp.js",
     "test": "node --test test/*.test.js",
-    "start:nw": "nw ."
+    "start:nw": "nw .",
+    "build": "node build-final.cjs",
+    "build:win": "node build-final.cjs",
+    "dist": "npm run build && echo 'Сборка завершена в dist/'"
   },
   "dependencies": {
     "express": "^4.19.2",
@@ -15,9 +18,9 @@
     "obs-websocket-js": "^5.0.6",
     "open": "^10.1.0",
     "play-sound": "^1.1.6",
-    "sharp": "^0.35.6",
     "tmi.js": "^1.8.5",
     "tslib": "^2.6.3",
+    "ws": "^8.23.4",
     "youtube-chat": "^2.2.0"
   },
   "window": {
@@ -36,6 +39,7 @@
     "transparent": false
   },
   "devDependencies": {
-    "nwjs-builder-phoenix": "^1.15.0"
+    "archiver": "^8.0.0",
+    "extract-zip": "^2.0.1"
   }
 }

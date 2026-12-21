@@ -1,10 +1,9 @@
-﻿import { state } from './state.js';
-import { sendChatMessage } from './youtube.js';
-import { saveDb } from './storage.js';
-import { addLog, broadcastAdmin, broadcastWidgetState } from './utils.js';
-import { getStatusSnapshot } from './utils.js';
+﻿const { state } = require('./state.js');
+const { sendChatMessage } = require('./youtube.js');
+const { saveDb } = require('./storage.js');
+const { addLog, broadcastAdmin, broadcastWidgetState, getStatusSnapshot } = require('./utils.js');
 
-export async function checkCooldown(userId, cmd) {
+async function checkCooldown(userId, cmd) {
   const config = state.config;
   const key = userId + ':' + cmd;
   const now = Date.now();
@@ -18,7 +17,7 @@ export async function checkCooldown(userId, cmd) {
   return false;
 }
 
-export async function handleGiveawayTrigger(userId, user, text) {
+async function handleGiveawayTrigger(userId, user, text) {
   const config = state.config;
   if (!state.giveaway.active || text !== config.GIVEAWAY_TRIGGER) return false;
 
@@ -36,3 +35,5 @@ export async function handleGiveawayTrigger(userId, user, text) {
   broadcastWidgetState();
   return true;
 }
+
+module.exports = { checkCooldown, handleGiveawayTrigger };

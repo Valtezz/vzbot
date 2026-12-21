@@ -108,6 +108,33 @@
     }
   };
 
+  /** Перезапустить приложение NW.js */
+  window.restartApp = function() {
+    console.log('[restartApp] Перезапуск приложения...');
+    // Отправляем запрос на shutdown сервера
+    fetch('/api/shutdown', { method: 'POST' }).catch(() => {});
+    // Используем NW.js API для перезапуска
+    try {
+      if (typeof nw !== 'undefined' && nw.App) {
+        nw.App.restart();
+      } else if (nwWin) {
+        // Альтернатива: закрыть и открыть заново
+        nwWin.get().close(true);
+        setTimeout(() => {
+          if (typeof nw !== 'undefined' && nw.App) {
+            nw.App.start();
+          }
+        }, 1000);
+      } else {
+        console.error('[restartApp] NW.js API недоступен');
+        showToast('Перезапустите приложение вручную', true);
+      }
+    } catch(e) {
+      console.error('[restartApp] error:', e);
+      showToast('Ошибка перезапуска: ' + e.message, true);
+    }
+  };
+
   /** Инициализация кнопок окна */
   function initWindowControls() {
     console.log('[initWindowControls] window.nw:', typeof window.nw, 'nwWin:', nwWin ? 'OK' : 'NULL');
@@ -212,7 +239,6 @@
   let currentTab = 'main';
   let currentStyle = '';
   let isMinimal = false;
-  let state = { db: { CHANNELS: [] } }; // P0.4: глобальный state с CHANNELS
 
   // ==========================================
   // ОБНОВЛЕНИЕ ВКЛАДКИ (REFRESH)
@@ -225,11 +251,6 @@
       return res.json();
     }).then(function(data) {
       var cfg = data.config;
-      // Сохраняем state для других функций (P0.4)
-      if (data.users) state.db.users = data.users;
-      if (data.widgetStyle) state.db.widgetStyle = data.widgetStyle;
-      if (data.obsSources) state.db.obsSources = data.obsSources;
-      if (cfg.CHANNELS) state.db.CHANNELS = cfg.CHANNELS;
 
       switch (currentTab) {
         case 'main':
@@ -580,199 +601,6 @@
       })
     });
     showToast('Настройки приветствий сохранены');
-  }
-
-  // ==========================================
-  // МУЛЬТИКАНАЛ
-  // ==========================================
-
-  let channelCounter = 0;
-
-  function initMultiChannel(cfg) {
-    const enabled = document.getElementById('multi-channel-enabled');
-    if (enabled) enabled.checked = cfg.MULTI_CHANNEL_ENABLED || false;
-    
-    renderChannels(cfg.CHANNELS || []);
-  }
-
-  function renderChannels(channels) {
-    const container = document.getElementById('channels-list');
-    if (!container) return;
-    
-    container.innerHTML = '';
-    
-    if (!channels || channels.length === 0) {
-      container.innerHTML = '<p class="text-muted" style="text-align:center;padding:10px;">Нет добавленных каналов</p>';
-      return;
-    }
-    
-    channels.forEach((channel, index) => {
-      const div = document.createElement('div');
-      div.className = 'channel-item';
-      div.style.cssText = 'background:#1e293b;padding:12px;border-radius:8px;margin-bottom:10px;border:1px solid #334155;';
-      
-      const platformIcons = { youtube: '🔴', twitch: '🟣', vkplay: '🟢' };
-      const platformIcon = platformIcons[channel.platform] || '📺';
-      
-      div.innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-          <div style="display:flex;align-items:center;gap:8px;">
-            <span style="font-size:18px;">${platformIcon}</span>
-            <strong style="color:#f1f5f9;">${channel.name || 'Канал ' + (index + 1)}</strong>
-          </div>
-          <div style="display:flex;align-items:center;gap:8px;">
-            <label style="display:flex;align-items:center;gap:4px;font-size:12px;color:#94a3b8;">
-              <input type="checkbox" class="channel-enabled" data-index="${index}" ${channel.enabled !== false ? 'checked' : ''} />
-              Вкл
-            </label>
-            <button class="btn danger" onclick="removeChannel(${index})" style="padding:4px 8px;font-size:12px;">🗑️</button>
-          </div>
-        </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-          <div>
-            <label style="font-size:11px;color:#64748b;">Название</label>
-            <input type="text" class="channel-name" data-index="${index}" value="${channel.name || ''}" placeholder="Мой канал" style="width:100%;margin-top:2px;" />
-          </div>
-          <div>
-            <label style="font-size:11px;color:#64748b;">Платформа</label>
-            <select class="channel-platform" data-index="${index}" style="width:100%;margin-top:2px;">
-              <option value="youtube" ${channel.platform === 'youtube' ? 'selected' : ''}>YouTube</option>
-              <option value="twitch" ${channel.platform === 'twitch' ? 'selected' : ''}>Twitch</option>
-              <option value="vkplay" ${channel.platform === 'vkplay' ? 'selected' : ''}>VK Play Live</option>
-            </select>
-          </div>
-        </div>
-        <div id="channel-fields-${index}" style="margin-top:10px;">
-          ${renderChannelFields(channel.platform, index, channel)}
-        </div>
-      `;
-      
-      container.appendChild(div);
-    });
-  }
-
-  function renderChannelFields(platform, index, channel) {
-    let fields = '';
-    
-    if (platform === 'youtube') {
-      fields = `
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-          <div>
-            <label style="font-size:11px;color:#64748b;">ID видео</label>
-            <input type="text" class="channel-field" data-index="${index}" data-field="MANUAL_VIDEO_ID" value="${channel.MANUAL_VIDEO_ID || ''}" placeholder="ID видео YouTube" style="width:100%;margin-top:2px;" />
-          </div>
-          <div>
-            <label style="font-size:11px;color:#64748b;">Client ID</label>
-            <input type="text" class="channel-field" data-index="${index}" data-field="CLIENT_ID" value="${channel.CLIENT_ID || ''}" placeholder="Client ID" style="width:100%;margin-top:2px;" />
-          </div>
-        </div>
-        <div style="margin-top:8px;">
-          <label style="font-size:11px;color:#64748b;">Client Secret</label>
-          <input type="text" class="channel-field" data-index="${index}" data-field="CLIENT_SECRET" value="${channel.CLIENT_SECRET || ''}" placeholder="Client Secret" style="width:100%;margin-top:2px;" />
-        </div>
-      `;
-    } else if (platform === 'twitch') {
-      fields = `
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-          <div>
-            <label style="font-size:11px;color:#64748b;">Канал</label>
-            <input type="text" class="channel-field" data-index="${index}" data-field="TWITCH_CHANNEL" value="${channel.TWITCH_CHANNEL || ''}" placeholder="Никнейм канала" style="width:100%;margin-top:2px;" />
-          </div>
-          <div>
-            <label style="font-size:11px;color:#64748b;">OAuth токен</label>
-            <input type="text" class="channel-field" data-index="${index}" data-field="TWITCH_OAUTH" value="${channel.TWITCH_OAUTH || ''}" placeholder="oauth:xxxxx" style="width:100%;margin-top:2px;" />
-          </div>
-        </div>
-      `;
-    } else if (platform === 'vkplay') {
-      fields = `
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-          <div>
-            <label style="font-size:11px;color:#64748b;">Stream Key</label>
-            <input type="text" class="channel-field" data-index="${index}" data-field="VKPLAY_STREAM_KEY" value="${channel.VKPLAY_STREAM_KEY || ''}" placeholder="Ключ стрима" style="width:100%;margin-top:2px;" />
-          </div>
-          <div>
-            <label style="font-size:11px;color:#64748b;">Access Token</label>
-            <input type="text" class="channel-field" data-index="${index}" data-field="VKPLAY_ACCESS_TOKEN" value="${channel.VKPLAY_ACCESS_TOKEN || ''}" placeholder="OAuth токен" style="width:100%;margin-top:2px;" />
-          </div>
-        </div>
-        <div style="margin-top:8px;">
-          <label style="font-size:11px;color:#64748b;">Client ID</label>
-          <input type="text" class="channel-field" data-index="${index}" data-field="VKPLAY_CLIENT_ID" value="${channel.VKPLAY_CLIENT_ID || ''}" placeholder="Client ID" style="width:100%;margin-top:2px;" />
-        </div>
-      `;
-    }
-    
-    return fields;
-  }
-
-  function addChannel() {
-    const channels = getCurrentChannels();
-    channels.push({
-      id: 'channel_' + Date.now(),
-      name: 'Новый канал',
-      platform: 'youtube',
-      enabled: true
-    });
-    renderChannels(channels);
-  }
-
-  function removeChannel(index) {
-    const channels = getCurrentChannels();
-    channels.splice(index, 1);
-    renderChannels(channels);
-  }
-
-  function getCurrentChannels() {
-    const stored = state.db?.CHANNELS || [];
-    const enabled = document.getElementById('multi-channel-enabled');
-    
-    if (!enabled || !enabled.checked) return stored;
-    
-    const channelItems = document.querySelectorAll('.channel-item');
-    const channels = [];
-    
-    channelItems.forEach((item, index) => {
-      const nameEl = item.querySelector('.channel-name');
-      const platformEl = item.querySelector('.channel-platform');
-      const enabledEl = item.querySelector('.channel-enabled');
-      
-      const channel = {
-        id: 'channel_' + Date.now(),
-        name: nameEl ? nameEl.value : '',
-        platform: platformEl ? platformEl.value : 'youtube',
-        enabled: enabledEl ? enabledEl.checked : true
-      };
-      
-      // Собираем поля
-      const fields = item.querySelectorAll('.channel-field');
-      fields.forEach(field => {
-        const fieldName = field.dataset.field;
-        if (fieldName) {
-          channel[fieldName] = field.value;
-        }
-      });
-      
-      channels.push(channel);
-    });
-    
-    return channels;
-  }
-
-  function saveMultiChannelSettings() {
-    const enabled = document.getElementById('multi-channel-enabled');
-    const channels = getCurrentChannels();
-    
-    fetch('/api/config', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        MULTI_CHANNEL_ENABLED: enabled ? enabled.checked : false,
-        CHANNELS: channels
-      })
-    });
-    
-    showToast('Настройки мультиканала сохранены');
   }
 
   function testObs() {
@@ -1348,6 +1176,7 @@
         }).then(function(data) {
           allUsers = data.users || {};
           renderUsers();
+          renderCurrencyUsers();
         }).catch(function() {});
       }
     });
@@ -1391,10 +1220,13 @@
     document.addEventListener('DOMContentLoaded', () => {
       initSse();
       initWindowControls();
+      // Автоматическая проверка обновлений через 5 секунд после загрузки
+      setTimeout(checkForUpdates, 5000);
     });
   } else {
     initSse();
     initWindowControls();
+    setTimeout(checkForUpdates, 5000);
   }
 
   function applyInitData(data) {
@@ -1418,7 +1250,6 @@
     initTimers(data.config);
     initGiveaway(data.config);
     initWelcome(data.config);
-    initMultiChannel(data.config);
     initStyles(data.config, data.widgetStyle, data.obsSources);
     initObs(data.config, data.obsSources);
     
@@ -1922,40 +1753,88 @@
   // ПОЛЬЗОВАТЕЛИ
   // ==========================================
 
+  function escapeUserHtml(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function escapeUserJs(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/\\/g, '\\\\')
+      .replace(/'/g, "\\'")
+      .replace(/\r?\n/g, ' ');
+  }
+
   function renderCurrencyUsers() {
     const container = document.getElementById('users-list');
     if (!container) return;
-    
-    const users = Object.values(allUsers);
-    
-    if (users.length === 0) {
-      container.innerHTML = '<p style="color:#94a3b8; text-align:center; padding:20px;">Нет пользователей</p>';
+
+    const users = Object.values(allUsers || {});
+    const filtered = users.filter(u => {
+      if (currentFilter === 'test') return u.isTestUser === true;
+      if (currentFilter === 'real') return u.isTestUser !== true;
+      return true;
+    });
+
+    const countAll = document.getElementById('count-all');
+    const countTest = document.getElementById('count-test');
+    const countReal = document.getElementById('count-real');
+    if (countAll) countAll.textContent = users.length;
+    if (countTest) countTest.textContent = users.filter(u => u.isTestUser === true).length;
+    if (countReal) countReal.textContent = users.filter(u => u.isTestUser !== true).length;
+
+    const noUsers = document.getElementById('no-users');
+    if (noUsers) noUsers.style.display = 'none';
+
+    if (filtered.length === 0) {
+      container.innerHTML = '<p style="color:#94a3b8; text-align:center; padding:20px;">' +
+        (users.length === 0 ? 'Нет пользователей' : 'Нет пользователей в выбранном фильтре') + '</p>';
       return;
     }
-    
+
     // Сортируем по балансу (убывание)
-    const sorted = users.sort((a, b) => (b.coins || 0) - (a.coins || 0));
-    
+    const sorted = filtered.sort((a, b) => (b.coins || 0) - (a.coins || 0));
+
     let html = '';
     sorted.forEach(u => {
       const name = u.name || u.id || 'Неизвестный';
-      const nameEsc = name.replace(/'/g, "\\'");
-      const idEsc = (u.id || '').replace(/'/g, "\\'");
-      const coins = u.coins || 0;
-      
-      html += '<div class="currency-user-item" style="display:flex; justify-content:space-between; align-items:center; padding:8px 12px; border-bottom:1px solid #1e293b;">' +
-        '<div style="flex:1;">' +
-          '<span style="font-weight:600; color:#f1f5f9;">' + name + '</span>' +
-          '<span style="color:#64748b; font-size:12px; margin-left:8px;">ID: ' + (u.id || '—') + '</span>' +
+      const nameEsc = escapeUserJs(name);
+      const idEsc = escapeUserJs(u.id || '');
+      const rawId = u.id || '';
+      const coins = Number(u.coins) || 0;
+
+      const roles = [];
+      if (u.isOwner) roles.push('<span class="role-badge role-owner">Автор</span>');
+      if (u.isMod) roles.push('<span class="role-badge role-mod">Мод</span>');
+      if (u.isVip) roles.push('<span class="role-badge role-vip">VIP</span>');
+      if (u.isTestUser) roles.push('<span class="role-badge" style="background:#f59e0b;">Тест</span>');
+
+      html += '<div class="currency-user-item" style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 12px; border-bottom:1px solid #1e293b;">' +
+        '<div style="flex:1; min-width:0;">' +
+          '<div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">' +
+            '<span style="font-weight:600; color:#f1f5f9; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:220px;">' + escapeUserHtml(name) + '</span>' +
+            roles.join(' ') +
+          '</div>' +
+          '<div style="color:#64748b; font-size:12px; margin-top:2px;">ID: ' + escapeUserHtml(rawId || '—') + ' · сообщений: ' + (u.messages || 0) + '</div>' +
         '</div>' +
-        '<div style="display:flex; align-items:center; gap:4px;">' +
-          '<button class="sec sm" onclick="adjustCoins(\'' + idEsc + '\',\'' + nameEsc + '\',-10)" style="padding:2px 6px; font-size:14px;">−</button>' +
-          '<span style="min-width:60px; text-align:center; font-weight:700; color:#38bdf8;">' + coins + '</span>' +
-          '<button class="sec sm" onclick="adjustCoins(\'' + idEsc + '\',\'' + nameEsc + '\',10)" style="padding:2px 6px; font-size:14px;">+</button>' +
+        '<div style="display:flex; align-items:center; gap:4px; flex-wrap:wrap; justify-content:flex-end;">' +
+          '<button class="sec sm" onclick="adjustCoins(\'' + idEsc + '\',\'' + nameEsc + '\',-10)" title="−10" style="padding:2px 7px; font-size:14px;">−</button>' +
+          '<span style="min-width:52px; text-align:center; font-weight:700; color:#38bdf8;">' + coins + '</span>' +
+          '<button class="sec sm" onclick="adjustCoins(\'' + idEsc + '\',\'' + nameEsc + '\',10)" title="+10" style="padding:2px 7px; font-size:14px;">+</button>' +
+          '<button class="sec sm" onclick="setCoins(\'' + idEsc + '\',\'' + nameEsc + '\', prompt(\'Новое кол-во баллов:\',\'' + coins + '\'))" title="Задать баллы">✎</button>' +
+          '<button class="sec sm" onclick="setRole(\'' + idEsc + '\',\'' + nameEsc + '\')" title="Роли">🛡</button>' +
+          '<button class="danger sm" onclick="deleteUser(\'' + idEsc + '\',\'' + nameEsc + '\')" title="Удалить">🗑</button>' +
         '</div>' +
       '</div>';
     });
-    
+
     container.innerHTML = html;
   }
 
@@ -1964,7 +1843,10 @@
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ userId: userId, name: name, amount: amount })
-    }).then(function() {
+    }).then(function(r) {
+      return r.json().catch(function() { return null; });
+    }).then(function(data) {
+      if (data && data.users) allUsers = data.users;
       showToast((amount > 0 ? '+' : '') + amount + ' баллов');
       renderCurrencyUsers();
     }).catch(function() {
@@ -1979,55 +1861,9 @@
     renderUsers();
   }
 
+  // Основной рендер списка пользователей (вкладка «Валюты»)
   function renderUsers() {
-    const tbody = document.getElementById('users-table');
-    const noUsers = document.getElementById('no-users');
-    if (!tbody) return; // Элемент ещё не загружен
-    
-    tbody.innerHTML = '';
-    const users = Object.values(allUsers);
-    const filtered = users.filter(u => {
-      if (currentFilter === 'all') return true;
-      if (currentFilter === 'test') return u.isTestUser === true;
-      if (currentFilter === 'real') return u.isTestUser !== true;
-      return true;
-    });
-
-    const countAll = document.getElementById('count-all');
-    const countTest = document.getElementById('count-test');
-    const countReal = document.getElementById('count-real');
-    if (countAll) countAll.textContent = users.length;
-    if (countTest) countTest.textContent = users.filter(u => u.isTestUser === true).length;
-    if (countReal) countReal.textContent = users.filter(u => u.isTestUser !== true).length;
-
-    if (filtered.length === 0) {
-      if (noUsers) noUsers.style.display = 'block';
-      return;
-    }
-    if (noUsers) noUsers.style.display = 'none';
-
-    filtered.forEach(u => {
-      const tr = document.createElement('tr');
-      const roles = [];
-      if (u.isOwner) roles.push('<span class="role-badge role-owner">Автор</span>');
-      if (u.isMod) roles.push('<span class="role-badge role-mod">Мод</span>');
-      if (u.isVip) roles.push('<span class="role-badge role-vip">VIP</span>');
-      if (u.isTestUser) roles.push('<span class="role-badge" style="background:#f59e0b;">Тест</span>');
-
-      const nameEsc = (u.name || u.id || '').replace(/'/g, "\\'");
-      const idEsc = (u.id || '').replace(/'/g, "\\'");
-
-      tr.innerHTML = '<td>' + (u.name || u.id || '—') + '</td>' +
-        '<td><input type="number" value="' + (u.coins||0) + '" style="width:70px;" onchange="setCoins(\'' + idEsc + '\',\'' + nameEsc + '\',this.value)" /></td>' +
-        '<td>' + (u.messages||0) + '</td>' +
-        '<td>' + (roles.join(' ') || '<span style="color:#555">—</span>') + '</td>' +
-        '<td>' +
-          '<button class="sec sm" onclick="setCoins(\'' + idEsc + '\',\'' + nameEsc + '\',prompt(\'Новое кол-во баллов:\',\'' + (u.coins||0) + '\'))">Баллы</button> ' +
-          '<button class="sec sm" onclick="setRole(\'' + idEsc + '\',\'' + nameEsc + '\')">Роли</button> ' +
-          '<button class="danger sm" onclick="deleteUser(\'' + idEsc + '\',\'' + nameEsc + '\')">Удалить</button>' +
-        '</td>';
-      tbody.appendChild(tr);
-    });
+    renderCurrencyUsers();
   }
 
   function setCoins(userId, name, coins) {
@@ -2607,7 +2443,7 @@
         showToast('Обновление применено! Перезапустите сервер.', false);
         addLog('Обновление применено! Перезапустите сервер.', 'success');
         
-        // Удаляем кнопку
+        // Удаляем кнопку обновления
         if (btn) btn.remove();
         
         // Обновляем бейдж
@@ -2615,6 +2451,19 @@
         if (badge) {
           badge.textContent = '✅ Обновлено';
           badge.style.color = '#4ade80';
+        }
+        
+        // Если требуется перезапуск, добавляем кнопку перезапуска приложения
+        if (data.requiresRestart) {
+          if (!document.getElementById('btn-restart-app')) {
+            const restartBtn = document.createElement('button');
+            restartBtn.id = 'btn-restart-app';
+            restartBtn.className = 'btn warning';
+            restartBtn.textContent = '♻️ Перезапустить приложение';
+            restartBtn.onclick = restartApp;
+            const container = document.querySelector('.header-right');
+            if (container) container.insertBefore(restartBtn, container.firstChild);
+          }
         }
       } else {
         showToast('Ошибка: ' + data.message, true);
@@ -2643,7 +2492,6 @@
     const btnRevoke = document.getElementById('btn-revoke-twitch');
     const nameEl = document.getElementById('name-twitch');
     const avatarEl = document.getElementById('avatar-twitch');
-    const channelEl = document.getElementById('twitch-channel');
     
     if (!statusEl) return;
     
@@ -2664,7 +2512,9 @@
           nameEl.textContent = cfg.TWITCH_CHANNEL;
           nameEl.style.display = '';
         }
-        if (channelEl) channelEl.value = cfg.TWITCH_CHANNEL;
+      } else {
+        // Логин не сохранён — определяем автоматически
+        resolveTwitchChannel();
       }
       
       // Загружаем аватарку и канал всегда когда есть токен
@@ -2676,12 +2526,11 @@
             avatarEl.style.display = 'block';
           }
           // Если канал не был установлен, подтягиваем из API
-          if (data.ok && data.login && cfg.TWITCH_CHANNEL !== data.login) {
+          if (data.ok && data.login) {
             if (nameEl) {
               nameEl.textContent = data.login;
               nameEl.style.display = '';
             }
-            if (channelEl) channelEl.value = data.login;
           }
         })
         .catch(e => console.error('Ошибка загрузки аватарки Twitch:', e));
@@ -2696,7 +2545,6 @@
       
       if (nameEl) nameEl.style.display = 'none';
       if (avatarEl) avatarEl.style.display = 'none';
-      if (channelEl) channelEl.value = '';
     }
   }
 
@@ -2710,7 +2558,11 @@
         return;
       }
       
-      document.getElementById('twitch-channel').value = data.channel;
+      const nameEl = document.getElementById('name-twitch');
+      if (nameEl) {
+        nameEl.textContent = data.channel;
+        nameEl.style.display = '';
+      }
       showToast('✅ Канал определён: ' + data.channel, false);
     } catch (e) {
       showToast('Ошибка: ' + e.message, true);
@@ -2787,24 +2639,6 @@
       document.getElementById('btn-start-twitch-oauth').style.display = '';
       document.getElementById('name-twitch').style.display = 'none';
       document.getElementById('avatar-twitch').style.display = 'none';
-      document.getElementById('twitch-channel').value = '';
-    } catch (e) {
-      showToast('Ошибка: ' + e.message, true);
-    }
-  }
-
-  async function saveTwitchConfig() {
-    const updates = {
-      TWITCH_CHANNEL: document.getElementById('twitch-channel')?.value || ''
-    };
-    
-    try {
-      await fetch('/api/twitch/save-config', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(updates)
-      });
-      showToast('Twitch настройки сохранены', false);
     } catch (e) {
       showToast('Ошибка: ' + e.message, true);
     }

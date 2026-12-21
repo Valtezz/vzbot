@@ -1,21 +1,21 @@
-import { addLog, broadcastChat, broadcastAdmin, broadcastWidgetState, shouldShowInChatWidget, getStatusSnapshot } from './utils.js';
-import { state } from './state.js';
-import { getOrCreateUser, saveDb } from './storage.js';
-import { checkCooldown, handleGiveawayTrigger } from './chat-processor.js';
-import { playSoundInOBS } from './obs.js';
-import tmi from 'tmi.js';
+const { addLog, broadcastChat, broadcastAdmin, broadcastWidgetState, shouldShowInChatWidget, getStatusSnapshot } = require('./utils.js');
+const { state } = require('./state.js');
+const { getOrCreateUser, saveDb } = require('./storage.js');
+const { checkCooldown, handleGiveawayTrigger } = require('./chat-processor.js');
+const { playSoundInOBS } = require('./obs.js');
+const tmi = require('tmi.js');
 
 let twitchClient = null;
 let twitchConnected = false;
 
-export function setTwitchConfig(cfg) {
+function setTwitchConfig(cfg) {
   state.config = cfg;
 }
 
 /**
  * Инициализация Twitch чата
  */
-export async function initTwitch(cfg) {
+async function initTwitch(cfg) {
   const config = cfg || state.config;
   
   // Нужно: TWITCH_CHANNEL (никнейм канала) и TWITCH_OAUTH (oauth токен)
@@ -101,7 +101,7 @@ export async function initTwitch(cfg) {
 /**
  * Остановить Twitch чат
  */
-export async function stopTwitch() {
+async function stopTwitch() {
   if (twitchClient) {
     try {
       await twitchClient.disconnect();
@@ -119,7 +119,7 @@ export async function stopTwitch() {
 /**
  * Отправить сообщение в Twitch чат
  */
-export function sendTwitchMessage(text) {
+function sendTwitchMessage(text) {
   if (twitchClient && twitchConnected) {
     const config = state.config;
     const channel = config.TWITCH_CHANNEL || '';
@@ -278,3 +278,5 @@ function sendWelcomeMessage(userId, userName, streamId) {
   
   addLog(`[Twitch] Приветствие для ${userName} (stream: ${streamId})`, 'success');
 }
+
+module.exports = { setTwitchConfig, initTwitch, stopTwitch };

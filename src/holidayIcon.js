@@ -1,9 +1,7 @@
-import path from 'path';
-import fs from 'fs';
-import { fileURLToPath } from 'url';
+const path = require('path');
+const fs = require('fs');
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+// __filename and __dirname are available in CommonJS
 
 // PNG иконки в src/icons/ (используются для NW.js окна)
 const ICONS_DIR_PNG = path.join(__dirname, 'icons');
@@ -20,7 +18,7 @@ const ICON_DEST_NW = path.join(__dirname, 'app.nw', 'icon.png');
  * @param {Date} date - Дата (по умолчанию текущая)
  * @returns {{ name: string, icon: string, label: string, iconPath: string }}
  */
-export function getHolidayIcon(date = new Date()) {
+function getHolidayIcon(date = new Date()) {
   const today = new Date(date.getFullYear(), date.getMonth(), date.getDate());
   
   const holidays = [
@@ -71,7 +69,7 @@ export function getHolidayIcon(date = new Date()) {
  * @param {Date} date - Дата (по умолчанию текущая)
  * @returns {{ icon: string, label: string }}
  */
-export function setupHolidayIcon(date = new Date()) {
+function setupHolidayIcon(date = new Date()) {
   const holiday = getHolidayIcon(date);
   
   // Копируем PNG иконку для NW.js окна
@@ -97,6 +95,8 @@ export function setupHolidayIcon(date = new Date()) {
 /**
  * Получить иконку для конкретного месяца/дня (для планировщика)
  */
-export function getIconForDate(month, day) {
+function getIconForDate(month, day) {
   return getHolidayIcon(new Date(2024, month - 1, day));
 }
+
+module.exports = { getHolidayIcon, getIconForDate, setupHolidayIcon };

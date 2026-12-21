@@ -1,9 +1,22 @@
 {
   "name": "ytbot-admin",
-  "main": "http://localhost:3456/admin",
+  "main": "dashboard.html",
   "node-remote": "<all_urls>",
+  "nodejs": true,
+  "type": "module",
+  "dependencies": {
+    "express": "^4.19.2",
+    "googleapis": "^140.0.1",
+    "obs-websocket-js": "^5.0.6",
+    "tmi.js": "^1.8.5", 
+    "youtube-chat": "^2.2.0",
+    "play-sound": "^1.1.6",
+    "open": "^10.1.0",
+    "tslib": "^2.6.3",
+    "ws": "^8.13.0"
+  },
   "window": {
-    "title": "YtBot Admin",
+    "title": "Vz_Bot - Панель управления",
     "icon": "icon.png",
     "width": 1000,
     "height": 900,

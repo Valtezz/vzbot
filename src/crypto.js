@@ -1,15 +1,17 @@
-import crypto from 'node:crypto';
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'url';
-import os from 'node:os';
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const os = require('os');
+const { getDataDir } = require('./paths.js');
+
+// __filename and __dirname are available in CommonJS
+
+const DATA_DIR = getDataDir();
 
 // === Конфигурация шифрования ===
 const ALGORITHM = 'aes-256-gcm';
-const KEY_FILE = path.join(__dirname, '..', 'encryption.key');
+const KEY_FILE = path.join(DATA_DIR, 'encryption.key');
 const IV_LENGTH = 16; // 128 bits для GCM
 const AUTH_TAG_LENGTH = 16; // 128 bits для GCM
 const SALT_LENGTH = 32;
@@ -111,7 +113,7 @@ function getKey() {
 /**
  * Проверить, зашифровано ли значение
  */
-export function isEncrypted(text) {
+function isEncrypted(text) {
   if (!text || typeof text !== 'string') return false;
   const parts = text.split(':');
   return parts.length === 3 && parts[0].length === 32; // IV = 16 bytes = 32 hex chars
@@ -121,7 +123,7 @@ export function isEncrypted(text) {
  * Зашифровать строку
  * Формат: IV(hex):CIPHERTEXT(hex):AUTHTAG(hex)
  */
-export function encrypt(text) {
+function encrypt(text) {
   if (text === null || text === undefined) return text;
   if (typeof text !== 'string') return text;
   if (text.length < 10) return text; // Не шифруем короткие значения
@@ -142,7 +144,7 @@ export function encrypt(text) {
 /**
  * Расшифровать строку
  */
-export function decrypt(encryptedText) {
+function decrypt(encryptedText) {
   if (!encryptedText || typeof encryptedText !== 'string') return encryptedText;
   if (!isEncrypted(encryptedText)) return encryptedText;
 
@@ -166,7 +168,7 @@ export function decrypt(encryptedText) {
 /**
  * Шифровать все секретные поля в объекте
  */
-export function encryptSecretFields(obj) {
+function encryptSecretFields(obj) {
   if (!obj || typeof obj !== 'object') return obj;
   const result = { ...obj };
 
@@ -182,7 +184,7 @@ export function encryptSecretFields(obj) {
 /**
  * Расшифровать все секретные поля в объекте
  */
-export function decryptSecretFields(obj) {
+function decryptSecretFields(obj) {
   if (!obj || typeof obj !== 'object') return obj;
   const result = { ...obj };
 
@@ -198,7 +200,7 @@ export function decryptSecretFields(obj) {
 /**
  * Инициализация модуля шифрования (вызывается при запуске)
  */
-export function initCrypto() {
+function initCrypto() {
   try {
     getKey(); // Инициализируем кэш
     console.log('🔐 Модуль шифрования инициализирован');

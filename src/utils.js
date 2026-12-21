@@ -1,7 +1,7 @@
-import { state } from './state.js';
+const { state } = require('./state.js');
 
 
-export function addLog(text, type = 'info') {
+function addLog(text, type = 'info') {
   const entry = { time: new Date().toLocaleTimeString('ru-RU'), text, type };
   state.logs.push(entry);
   if (state.logs.length > 200) state.logs.shift();
@@ -17,14 +17,14 @@ export function addLog(text, type = 'info') {
   console.log(`[${entry.time}] ${icons[type] || 'ℹ'} ${text}`);
 }
 
-export function broadcastAdmin(event, data) {
+function broadcastAdmin(event, data) {
   const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
   for (const res of state.adminClients) {
     try { res.write(payload); } catch (e) { /* клиент отключён */ }
   }
 }
 
-export function broadcastChat(event, data) {
+function broadcastChat(event, data) {
   // SSE событие 'message' зарезервировано в EventSource API, поэтому используем 'chatMsg'
   // (имена SSE событий не могут содержать дефисы)
   const eventName = event === 'message' ? 'chatMsg' : event;
@@ -57,14 +57,14 @@ export function broadcastChat(event, data) {
   }
 }
 
-export function broadcastSoundQueue(queue) {
+function broadcastSoundQueue(queue) {
   const payload = `event: soundQueue\ndata: ${JSON.stringify(queue)}\n\n`;
   for (const res of state.adminClients) {
     try { res.write(payload); } catch (e) { /* клиент отключён */ }
   }
 }
 
-export function broadcastLikes(likes) {
+function broadcastLikes(likes) {
   const payload = `data: ${JSON.stringify({ likes })}\n\n`;
   for (const res of state.likeClients) {
     try { res.write(payload); } catch (e) { /* клиент отключён */ }
@@ -72,7 +72,7 @@ export function broadcastLikes(likes) {
 }
 
 // Отправка состояния виджета (лайки + раздачи) всем клиентам /events
-export function broadcastWidgetState() {
+function broadcastWidgetState() {
   const gw = state.giveaway;
   const data = {
     likes: state.db.likes,
@@ -91,13 +91,13 @@ export function broadcastWidgetState() {
   }
 }
 
-export function shouldShowInChatWidget(text) {
+function shouldShowInChatWidget(text) {
   if (!text || text.startsWith('!')) return false;
   if (text.trim() === (state.config?.GIVEAWAY_TRIGGER || '+')) return false;
   return true;
 }
 
-export function getStatusSnapshot() {
+function getStatusSnapshot() {
   return {
     likes: state.db.likes,
     ytConnected: state.ytConnected,
@@ -108,3 +108,5 @@ export function getStatusSnapshot() {
     giveawayActive: state.giveaway.active
   };
 }
+
+module.exports = { addLog, broadcastAdmin, broadcastChat, broadcastLikes, broadcastWidgetState, shouldShowInChatWidget, getStatusSnapshot };

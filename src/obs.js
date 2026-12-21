@@ -1,8 +1,8 @@
-import { addLog, broadcastAdmin, broadcastSoundQueue, getStatusSnapshot } from './utils.js';
-import { state } from './state.js';
-import { saveDb } from './storage.js';
-import WebSocket from 'ws';
-import path from 'path';
+const { addLog, broadcastAdmin, broadcastSoundQueue, getStatusSnapshot } = require('./utils.js');
+const { state } = require('./state.js');
+const { saveDb } = require('./storage.js');
+const WebSocket = require('ws');
+const path = require('path');
 
 let obs = null;
 let obsConnectAttempts = 0;
@@ -10,19 +10,19 @@ let obsMaxAttempts = 3;
 let obsConnectStopped = false;
 
 /** Получить экземпляр OBS WebSocket */
-export function getObsInstance() {
+function getObsInstance() {
   return obs;
 }
 
 /** Сбросить счётчик попыток подключения к OBS */
-export function resetObsConnectAttempts() {
+function resetObsConnectAttempts() {
   obsConnectAttempts = 0;
   obsConnectStopped = false;
   addLog('[OBS] Счётчик попыток сброшен, готовы к переподключению', 'info');
 }
 
 /** Получить текущий статус подключения */
-export function getObsConnectStatus() {
+function getObsConnectStatus() {
   return {
     attempts: obsConnectAttempts,
     maxAttempts: obsMaxAttempts,
@@ -31,7 +31,7 @@ export function getObsConnectStatus() {
   };
 }
 
-export function setObsConfig(cfg) {
+function setObsConfig(cfg) {
   state.config = cfg;
 }
 
@@ -160,7 +160,7 @@ async function processSoundQueue() {
  * @param {boolean} isPriority - если true, прерывает текущее воспроизведение
  * @param {string} nick - никнейм пользователя (для отображения в UI)
  */
-export function enqueueSound(filePath, label, isPriority = false, nick = 'Бот') {
+function enqueueSound(filePath, label, isPriority = false, nick = 'Бот') {
   addLog(`[enqueueSound] filePath="${filePath}" label="${label}" priority=${isPriority}`, 'info');
   if (!filePath || !filePath.trim()) {
     addLog(`Звук не добавлен: пустой файл "${label}"`, 'warn');
@@ -202,11 +202,11 @@ export function enqueueSound(filePath, label, isPriority = false, nick = 'Бот
   }
 }
 
-export async function playSoundInOBS(filePath, nick = 'Бот') {
+async function playSoundInOBS(filePath, nick = 'Бот') {
   enqueueSound(filePath, filePath, false, nick);
 }
 
-export async function connectObs(cfg) {
+async function connectObs(cfg) {
   // Если подключение уже остановлено (исчерпаны попытки) — выходим
   if (obsConnectStopped) {
     addLog('[OBS] Подключение остановлено. Нажмите на плашку OBS в header для повторной попытки.', 'warn');
@@ -217,7 +217,7 @@ export async function connectObs(cfg) {
   obsConnectAttempts++;
 
   try {
-    const { default: OBSWebSocket } = await import('obs-websocket-js');
+    const { default: OBSWebSocket } = require('obs-websocket-js');
     obs = new OBSWebSocket();
     await obs.connect(config.OBS_URL, config.OBS_PASSWORD || undefined);
     obsConnectAttempts = 0; // Сбрасываем счётчик при успешном подключении
@@ -245,7 +245,7 @@ export async function connectObs(cfg) {
   }
 }
 
-export async function getScenes() {
+async function getScenes() {
   if (!state.obsConnected || !obs) return [];
   try {
     const sceneList = await obs.call('GetSceneList');
@@ -256,7 +256,7 @@ export async function getScenes() {
   }
 }
 
-export async function getSceneSources(sceneName) {
+async function getSceneSources(sceneName) {
   if (!state.obsConnected || !obs) return [];
   try {
     const sceneInfo = await obs.call('GetSceneItemList', { sceneName });
@@ -281,7 +281,7 @@ export async function getSceneSources(sceneName) {
   }
 }
 
-export async function autoAddBotSound(cfg) {
+async function autoAddBotSound(cfg) {
   const config = cfg || state.config;
   const scenes = await getScenes();
   if (scenes.length === 0) {
@@ -409,7 +409,7 @@ export async function autoAddBotSound(cfg) {
   addLog('Готово: все источники созданы', 'success');
 }
 
-export async function restartSource(sceneName, sourceName) {
+async function restartSource(sceneName, sourceName) {
   if (!state.obsConnected || !obs) return false;
   try {
     await obs.call('PressInputPropertiesButton', {
@@ -424,7 +424,7 @@ export async function restartSource(sceneName, sourceName) {
   }
 }
 
-export async function getSceneStatus(sceneName) {
+async function getSceneStatus(sceneName) {
   const sources = await getSceneSources(sceneName);
   return sources.map(s => ({ name: s.name, type: s.type, visible: true }));
 }
@@ -433,8 +433,10 @@ export async function getSceneStatus(sceneName) {
  * Повторная попытка подключения к OBS (вызывается по клику на плашку в header)
  * Сбрасывает счётчик и делает ещё 3 попытки
  */
-export async function retryConnectObs() {
+async function retryConnectObs() {
   addLog('[OBS] Запрошена повторная попытка подключения...', 'info');
   resetObsConnectAttempts();
   await connectObs();
 }
+
+module.exports = { getObsInstance, resetObsConnectAttempts, getObsConnectStatus, setObsConfig, connectObs, retryConnectObs, getScenes, getSceneStatus, getSceneSources, restartSource, playSoundInOBS, enqueueSound };
