@@ -13,6 +13,7 @@ const fs = require('fs');
 const { state } = require('./state.js');
 const { initCrypto } = require('./crypto.js');
 const { setupHolidayIcon } = require('./holidayIcon.js');
+const { ensureDataDirs, seedBuiltinSounds, getDataDir } = require('./paths.js');
 
 /**
  * Запуск NW.js десктопного окна (только в standalone режиме)
@@ -87,12 +88,18 @@ async function launchNwWindow(CONFIG) {
  * @param {boolean} options.autoOpenUi - Автоматически открывать UI (только в standalone режиме)
  */
 async function startBot(options = {}) {
-  const { dataDir = process.cwd(), autoOpenUi = true } = options;
+  const { dataDir, autoOpenUi = true } = options;
   
-  // Устанавливаем переменную окружения для путей к данным
+  // Явно переданный dataDir (например, из standalone-режима) имеет приоритет,
+  // но portable-сборка без него использует постоянный пользовательский каталог.
   if (dataDir && !process.env.YTBOT_DATA_DIR) {
     process.env.YTBOT_DATA_DIR = dataDir;
   }
+  
+  // Создаём каталоги данных/логов/звуков в пользовательской папке
+  ensureDataDirs();
+  seedBuiltinSounds();
+  addLog(`Каталог данных: ${getDataDir()}`, 'info');
   
   // Инициализируем модуль шифрования
   initCrypto();

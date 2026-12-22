@@ -1,6 +1,6 @@
 {
   "name": "ytbot-admin",
-  "main": "dashboard.html",
+  "main": "splash.html",
   "node-remote": "<all_urls>",
   "nodejs": true,
   "type": "module",

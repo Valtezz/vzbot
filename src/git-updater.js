@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const https = require('https');
 const { addLog } = require('./utils.js');
+const { isPortableMode } = require('./paths.js');
 
 // __dirname already available in CommonJS
 
@@ -225,6 +226,17 @@ function checkForUpdatesGitHub() {
  * @returns {Promise<object>} { hasUpdate: boolean, localCommit, remoteCommit, message }
  */
 function checkForUpdates() {
+  if (isPortableMode()) {
+    const message = 'Портативная версия: автообновление отключено. Скачайте новый VzBot-Portable.exe с GitHub.';
+    addLog(message, 'info');
+    return Promise.resolve({
+      hasUpdate: false,
+      portable: true,
+      disabled: true,
+      message
+    });
+  }
+
   if (hasGit()) {
     addLog('Проверка обновлений через Git...', 'info');
     // Оборачиваем синхронный результат в промис для единообразия
@@ -456,6 +468,17 @@ async function applyUpdatesGitHub() {
  * @returns {Promise<object>} { success: boolean, message }
  */
 async function applyUpdates() {
+  if (isPortableMode()) {
+    const message = 'Автообновление недоступно в портативной версии. Скачайте новый VzBot-Portable.exe с GitHub.';
+    addLog(message, 'warn');
+    return {
+      success: false,
+      portable: true,
+      disabled: true,
+      message
+    };
+  }
+
   if (hasGit()) {
     addLog('Применение обновлений через Git...', 'info');
     return applyUpdatesGit();

@@ -27,6 +27,8 @@ bot_output.log
 
 # Database
 src/db.json
+src/db.default.json
+db.default.json
 *.db
 *.json.bak
 

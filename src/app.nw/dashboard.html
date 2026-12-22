@@ -79,7 +79,7 @@
           <label>Сообщение приветствия</label>
           <textarea id="welcome-message" rows="3" placeholder="Добро пожаловать, {name}! Рады тебя видеть! 🎉" onchange="saveWelcomeSettings()">Добро пожаловать, {name}! Рады тебя видеть! 🎉</textarea>
         </div>
-        <button class="btn" onclick="saveWelcomeSettings()">💾 Сохранить</button>
+        <button class="btn" onclick="saveWelcomeSettings()" title="Сохранить">💾</button>
       </div>
 
       <div class="card">
@@ -88,26 +88,13 @@
           <label>ID видео (MANUAL_VIDEO_ID)</label>
           <input type="text" id="stream-video-id" placeholder="Вставьте ID YouTube видео" />
         </div>
-        <button class="btn" onclick="saveStreamVideoId()">💾 Сохранить</button>
-      </div>
-
-      <div class="card">
-        <h3>💬 Чат</h3>
-        <div class="field">
-          <label>Кулдаун чата (мс)</label>
-          <input type="number" id="chat-hide-ms" value="5000" min="1000" step="1000" onchange="saveHideTime()" />
-        </div>
-        <div class="field">
-          <label>Триггер раздачи (через запятую)</label>
-          <input type="text" id="trigger-commands" placeholder="лайк,подписка,просмотр" />
-        </div>
-        <button class="btn" onclick="saveChatConfig()">💾 Сохранить</button>
+        <button class="btn" onclick="saveStreamVideoId()" title="Сохранить">💾</button>
       </div>
 
       <!-- ОБЩИЙ ЧАТ -->
       <div class="card tall">
         <h3>💬 Общий чат</h3>
-        <div id="live-chat-messages" style="max-height:300px; overflow-y:auto; padding:10px; background:#0f172a; border-radius:8px;">
+        <div id="live-chat-messages" style="height:600px; max-height:600px; overflow-y:auto; padding:10px; background:#0f172a; border-radius:8px;">
           <p class="text-muted" style="text-align:center; padding:20px;">Сообщения чата будут отображаться здесь</p>
         </div>
         <div style="display:flex; gap:10px; margin-top:10px;">
@@ -117,7 +104,7 @@
       </div>
 
       <!-- OAUTH: ПЛАТФОРМЫ -->
-      <div class="card full">
+      <div class="card span-2">
         <h3>🔑 Авторизация платформ</h3>
         <div class="oauth-grid">
 
@@ -127,21 +114,21 @@
             <div id="oauth-status">
               <div class="oauth-item">
                 <span id="status-streamer" class="oauth-status">Не авторизован</span>
-                <button class="btn" onclick="startOAuth('streamer')" id="btn-oauth-streamer">🔐 Стример</button>
-                <button class="btn danger" onclick="revokeOAuth('streamer')" style="display:none;" id="btn-revoke-streamer">Отключить</button>
                 <div class="oauth-profile">
                   <img id="avatar-streamer" src="" alt="" style="display:none; width:28px; height:28px; border-radius:50%;" />
                   <span id="name-streamer" style="display:none;"></span>
                 </div>
+                <button class="btn" onclick="startOAuth('streamer')" id="btn-oauth-streamer">🔐 Стример</button>
+                <button class="btn danger" onclick="revokeOAuth('streamer')" style="display:none;" id="btn-revoke-streamer">Отключить</button>
               </div>
               <div class="oauth-item" style="margin-top:8px;">
                 <span id="status-bot" class="oauth-status">Не авторизован</span>
-                <button class="btn" onclick="startOAuth('bot')" id="btn-oauth-bot">🔐 Бот</button>
-                <button class="btn danger" onclick="revokeOAuth('bot')" style="display:none;" id="btn-revoke-bot">Отключить</button>
                 <div class="oauth-profile">
                   <img id="avatar-bot" src="" alt="" style="display:none; width:28px; height:28px; border-radius:50%;" />
                   <span id="name-bot" style="display:none;"></span>
                 </div>
+                <button class="btn" onclick="startOAuth('bot')" id="btn-oauth-bot">🔐 Бот</button>
+                <button class="btn danger" onclick="revokeOAuth('bot')" style="display:none;" id="btn-revoke-bot">Отключить</button>
               </div>
             </div>
           </div>
@@ -152,12 +139,12 @@
             <div id="twitch-oauth-status">
               <div class="oauth-item">
                 <span id="status-twitch" class="oauth-status">Не авторизован</span>
-                <button class="btn" onclick="startTwitchOAuth()" id="btn-start-twitch-oauth">🔐 Авторизовать</button>
-                <button class="btn danger" onclick="revokeTwitch()" style="display:none;" id="btn-revoke-twitch">Отключить</button>
                 <div class="oauth-profile">
                   <img id="avatar-twitch" src="" alt="" style="display:none; width:28px; height:28px; border-radius:50%;" />
                   <span id="name-twitch" style="display:none;"></span>
                 </div>
+                <button class="btn" onclick="startTwitchOAuth()" id="btn-start-twitch-oauth">🔐 Авторизовать</button>
+                <button class="btn danger" onclick="revokeTwitch()" style="display:none;" id="btn-revoke-twitch">Отключить</button>
               </div>
             </div>
           </div>
@@ -168,12 +155,12 @@
             <div id="vkplay-oauth-status">
               <div class="oauth-item">
                 <span id="status-vkplay" class="oauth-status">Не подключён</span>
-                <button class="btn" onclick="openVkplayAuth()" id="btn-start-vkplay-oauth" style="background: linear-gradient(135deg, #6c5ce7, #4f6ef7);">🔗 Авторизовать</button>
-                <button class="btn danger" onclick="revokeVkplay()" style="display:none;" id="btn-revoke-vkplay">Отключить</button>
                 <div class="oauth-profile">
                   <img id="avatar-vkplay" src="" alt="" style="display:none; width:28px; height:28px; border-radius:50%;" />
                   <span id="name-vkplay" style="display:none;"></span>
                 </div>
+                <button class="btn" onclick="openVkplayAuth()" id="btn-start-vkplay-oauth" style="background: linear-gradient(135deg, #6c5ce7, #4f6ef7);">🔗 Авторизовать</button>
+                <button class="btn danger" onclick="revokeVkplay()" style="display:none;" id="btn-revoke-vkplay">Отключить</button>
               </div>
             </div>
           </div>
@@ -196,7 +183,7 @@
         <div class="field">
           <label>Файл звука</label>
           <input type="text" id="new-sound-file" readonly />
-          <button class="btn" onclick="document.getElementById('new-sound-file-input').click()" style="margin-top:5px;">📁 Выбрать файл</button>
+          <button class="btn" onclick="document.getElementById('new-sound-file-input').click()" style="margin-top:5px;" title="Выбрать файл">📁</button>
           <input type="file" id="new-sound-file-input" style="display:none;" onchange="onSoundFileSelect(this)" />
         </div>
         <button class="btn" onclick="addSoundCommand()" style="margin-top:10px;">➕ Добавить команду</button>
@@ -212,7 +199,7 @@
         <div class="field">
           <label>Файл звука</label>
           <input type="text" id="new-vip-sound-file" readonly />
-          <button class="btn" onclick="document.getElementById('new-vip-sound-file-input').click()" style="margin-top:5px;">📁 Выбрать файл</button>
+          <button class="btn" onclick="document.getElementById('new-vip-sound-file-input').click()" style="margin-top:5px;" title="Выбрать файл">📁</button>
           <input type="file" id="new-vip-sound-file-input" style="display:none;" onchange="onVipSoundFileSelect(this)" />
         </div>
         <button class="btn" onclick="addVipSoundCommand()" style="margin-top:10px;">➕ Добавить VIP команду</button>
@@ -228,7 +215,7 @@
         <div class="field">
           <label>Файл звука</label>
           <input type="text" id="new-mod-sound-file" readonly />
-          <button class="btn" onclick="document.getElementById('new-mod-sound-file-input').click()" style="margin-top:5px;">📁 Выбрать файл</button>
+          <button class="btn" onclick="document.getElementById('new-mod-sound-file-input').click()" style="margin-top:5px;" title="Выбрать файл">📁</button>
           <input type="file" id="new-mod-sound-file-input" style="display:none;" onchange="onModSoundFileSelect(this)" />
         </div>
         <button class="btn" onclick="addModSoundCommand()" style="margin-top:10px;">➕ Добавить мод команду</button>
@@ -262,7 +249,7 @@
           <label>MOD цена (монеты)</label>
           <input type="number" id="mod-sound-price-input" value="25" min="1" />
         </div>
-        <button class="btn" onclick="saveAllEconomySettings()">💾 Сохранить</button>
+        <button class="btn" onclick="saveAllEconomySettings()" title="Сохранить">💾</button>
       </div>
 
       <div class="card compact">
@@ -291,8 +278,7 @@
             <input type="number" id="tm-inactivity" value="4" min="1" />
           </div>
         </div>
-        <button class="btn" onclick="saveAutoPostLinks()">💾 Сохранить ссылки</button>
-        <button class="btn" onclick="saveAllTimers()" style="margin-left:8px;">💾 Сохранить таймеры</button>
+        <button class="btn" onclick="saveAutoPostSettings()" title="Сохранить">💾</button>
       </div>
     </div>
   </div>
@@ -342,7 +328,7 @@
           <label>Интервал постов (мин)</label>
           <input type="number" id="post-interval" value="3" min="1" />
         </div>
-        <button class="btn" onclick="saveAllEconomySettings()">💾 Сохранить</button>
+        <button class="btn" onclick="saveAllEconomySettings()" title="Сохранить">💾</button>
       </div>
     </div>
   </div>
@@ -372,7 +358,7 @@
           <label>Шаг звука (монеты)</label>
           <input type="number" id="gw-sound-step" value="50" min="1" />
         </div>
-        <button class="btn" onclick="saveGiveawaySettings()" style="margin-top:10px;">💾 Сохранить</button>
+        <button class="btn" onclick="saveGiveawaySettings()" style="margin-top:10px;" title="Сохранить">💾</button>
       </div>
 
       <div class="card">
@@ -380,7 +366,7 @@
         <div class="field">
           <label>Звук начала раздачи</label>
           <input type="text" id="gw-sound-start" placeholder="sounds/giveaway_start.mp3" readonly />
-          <button class="btn" onclick="document.getElementById('gw-sound-start-input').click()" style="margin-top:5px;">📁 Выбрать</button>
+          <button class="btn" onclick="document.getElementById('gw-sound-start-input').click()" style="margin-top:5px;" title="Выбрать файл">📁</button>
           <button class="btn sec sm" onclick="playGiveawaySound('giveaway_start')" style="margin-top:5px;" title="Тест">▶</button>
           <button class="btn sec sm" onclick="clearGiveawaySound('giveaway_start')" style="margin-top:5px;" title="Очистить">✕</button>
           <input type="file" id="gw-sound-start-input" style="display:none;" onchange="onGiveawaySoundSelect(this, 'gw-sound-start', 'giveaway_start')" />
@@ -388,7 +374,7 @@
         <div class="field">
           <label>Звук окончания раздачи</label>
           <input type="text" id="gw-sound-end" placeholder="sounds/giveaway_end.mp3" readonly />
-          <button class="btn" onclick="document.getElementById('gw-sound-end-input').click()" style="margin-top:5px;">📁 Выбрать</button>
+          <button class="btn" onclick="document.getElementById('gw-sound-end-input').click()" style="margin-top:5px;" title="Выбрать файл">📁</button>
           <button class="btn sec sm" onclick="playGiveawaySound('giveaway_end')" style="margin-top:5px;" title="Тест">▶</button>
           <button class="btn sec sm" onclick="clearGiveawaySound('giveaway_end')" style="margin-top:5px;" title="Очистить">✕</button>
           <input type="file" id="gw-sound-end-input" style="display:none;" onchange="onGiveawaySoundSelect(this, 'gw-sound-end', 'giveaway_end')" />
@@ -396,12 +382,12 @@
         <div class="field">
           <label>Звук лайка</label>
           <input type="text" id="gw-sound-like" placeholder="sounds/like.mp3" readonly />
-          <button class="btn" onclick="document.getElementById('gw-sound-like-input').click()" style="margin-top:5px;">📁 Выбрать</button>
+          <button class="btn" onclick="document.getElementById('gw-sound-like-input').click()" style="margin-top:5px;" title="Выбрать файл">📁</button>
           <button class="btn sec sm" onclick="playGiveawaySound('like_sound')" style="margin-top:5px;" title="Тест">▶</button>
           <button class="btn sec sm" onclick="clearGiveawaySound('like_sound')" style="margin-top:5px;" title="Очистить">✕</button>
           <input type="file" id="gw-sound-like-input" style="display:none;" onchange="onGiveawaySoundSelect(this, 'gw-sound-like', 'like_sound')" />
         </div>
-        <button class="btn" onclick="saveGiveawaySounds()" style="margin-top:10px;">💾 Сохранить</button>
+        <button class="btn" onclick="saveGiveawaySounds()" style="margin-top:10px;" title="Сохранить">💾</button>
       </div>
 
       <div class="card">
@@ -433,7 +419,7 @@
           <input type="password" id="obs-password" placeholder="Пароль" />
         </div>
         <button class="btn" onclick="testObs()">🔗 Тест подключения</button>
-        <button class="btn" onclick="saveObsSettings()">💾 Сохранить</button>
+        <button class="btn" onclick="saveObsSettings()" title="Сохранить">💾</button>
       </div>
 
       <div class="card">
@@ -517,7 +503,7 @@
           <label>Порт</label>
           <input type="number" id="web-port" value="3456" min="1024" max="65535" />
         </div>
-        <button class="btn" onclick="saveWebPort()">💾 Сохранить</button>
+        <button class="btn" onclick="saveWebPort()" title="Сохранить">💾</button>
       </div>
 
       <div class="card">
@@ -534,7 +520,16 @@
           <label>Интервал проверки лайков (сек)</label>
           <input type="number" id="tm-like-check" value="15" min="1" />
         </div>
-        <button class="btn" onclick="saveAllTimers()">💾 Сохранить</button>
+        <button class="btn" onclick="saveAllTimers()" title="Сохранить">💾</button>
+      </div>
+
+      <div class="card">
+        <h3>💬 Чат</h3>
+        <div class="field">
+          <label>Кулдаун чата (мс)</label>
+          <input type="number" id="chat-hide-ms" value="5000" min="1000" step="1000" onchange="saveHideTime()" />
+        </div>
+        <button class="btn" onclick="saveChatConfig()" title="Сохранить">💾</button>
       </div>
 
       <div class="card">

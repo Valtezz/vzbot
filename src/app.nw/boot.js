@@ -9,11 +9,13 @@ if (!window.__VZBOT_BACKEND_CHECKED) {
   window.__VZBOT_BACKEND_CHECKED = true;
   
   console.log('🚀 VzBot NW.js boot script starting...');
-  console.log('Node.js version:', process.version);
-  console.log('Platform:', process.platform, process.arch);
-  console.log('Current directory:', process.cwd());
-  if (process.versions['node-webkit']) {
-    console.log('NW.js version:', process.versions['node-webkit']);
+  if (typeof process !== 'undefined') {
+    console.log('Node.js version:', process.version);
+    console.log('Platform:', process.platform, process.arch);
+    console.log('Current directory:', process.cwd());
+    if (process.versions && process.versions['node-webkit']) {
+      console.log('NW.js version:', process.versions['node-webkit']);
+    }
   }
   
   // Записываем лог в файл для отладки
@@ -21,7 +23,15 @@ if (!window.__VZBOT_BACKEND_CHECKED) {
     const fs = require('fs');
     const path = require('path');
     const os = require('os');
-    const logDir = path.join(os.tmpdir(), 'vzbot_logs');
+    // Логи рендерера пишем в пользовательский каталог логов, а не во временную папку
+    const logsDirEnv = process.env.YTBOT_LOGS_DIR;
+    const dataDirEnv = process.env.YTBOT_DATA_DIR;
+    const baseDataDir = dataDirEnv || (
+      process.platform === 'win32'
+        ? path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), 'VzBot')
+        : path.join(os.homedir(), '.config', 'VzBot')
+    );
+    const logDir = logsDirEnv || path.join(baseDataDir, 'logs');
     if (!fs.existsSync(logDir)) {
       fs.mkdirSync(logDir, { recursive: true });
     }
@@ -87,4 +97,6 @@ if (!window.__VZBOT_BACKEND_CHECKED) {
 }
 
 // Экспортируем для тестов (если нужно)
-module.exports = {};
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = {};
+}

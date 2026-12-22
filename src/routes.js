@@ -1,6 +1,7 @@
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
+const { spawn } = require('child_process');
 
 const crypto = require('crypto');
 const { google } = require('googleapis');
@@ -18,7 +19,7 @@ const {
 const { initYouTube, stopYouTube } = require('./youtube.js');
 const { checkForUpdates, applyUpdates } = require('./git-updater.js');
 const { stopVkplay } = require('./vkplay.js');
-const { getSoundsDir } = require('./paths.js');
+const { getSoundsDir, getUiDir, getDataDir } = require('./paths.js');
 
 // __filename and __dirname are available in CommonJS
 
@@ -36,8 +37,169 @@ function escapePath(p) {
   return p.replace(/\\/g, '\\\\');
 }
 
+/**
+ * Открыть URL в системном браузере без сторонних модулей.
+ * В NW.js используется встроенный Shell.openExternal, в обычном Node — системная команда.
+ */
+function openExternalUrl(url) {
+  if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) {
+    throw new Error('Недопустимый URL');
+  }
+
+  let command;
+  let args;
+  if (process.platform === 'win32') {
+    // Без shell/cmd, чтобы '&' в query-параметрах не обрезал URL
+    command = 'rundll32.exe';
+    args = ['url.dll,FileProtocolHandler', url];
+  } else if (process.platform === 'darwin') {
+    command = 'open';
+    args = [url];
+  } else {
+    command = 'xdg-open';
+    args = [url];
+  }
+
+  const child = spawn(command, args, {
+    detached: true,
+    stdio: 'ignore',
+    windowsHide: true
+  });
+  child.on('error', () => {});
+  child.unref();
+}
+
+/** Обновить CONFIG и сохранить переданные поля в db.json */
+function setCachedProfile(fields) {
+  const updates = {};
+  for (const [key, value] of Object.entries(fields || {})) {
+    if (value !== undefined && value !== null) updates[key] = value;
+  }
+  if (Object.keys(updates).length === 0) return;
+  Object.assign(CONFIG, updates);
+  updateConfig(updates);
+}
+
+/** Выбрать URL миниатюры YouTube из объекта thumbnails */
+function pickYouTubeThumbnail(thumbnails) {
+  if (!thumbnails) return '';
+  if (thumbnails.high && thumbnails.high.url) return thumbnails.high.url;
+  if (thumbnails.medium && thumbnails.medium.url) return thumbnails.medium.url;
+  if (thumbnails.default && thumbnails.default.url) return thumbnails.default.url;
+  return '';
+}
+
+/** Привести сохранённые URL аватарок YouTube к рабочему CDN и компактному размеру */
+function normalizeStoredYouTubeAvatars() {
+  for (const key of ['STREAMER_AVATAR', 'BOT_AVATAR']) {
+    const current = CONFIG[key];
+    if (!current) continue;
+    const normalized = normalizeYouTubeAvatarUrl(current);
+    if (normalized && normalized !== current) {
+      setCachedProfile({ [key]: normalized });
+    }
+  }
+}
+
+/**
+ * Привести URL аватарки YouTube к рабочему CDN и небольшому размеру.
+ * Старый домен yt3.ggpht.com часто отдаёт 429/ORB в браузере, а s900 грузится слишком долго.
+ */
+function normalizeYouTubeAvatarUrl(url) {
+  if (!url) return '';
+  let u = String(url).trim();
+  if (!u) return '';
+  if (u.startsWith('//')) u = 'https:' + u;
+  u = u.replace(/^http:\/\//i, 'https://');
+  u = u.replace(/^https:\/\/yt3\.ggpht\.com\//i, 'https://yt3.googleusercontent.com/');
+  if (/^https:\/\/yt3\.googleusercontent\.com\//i.test(u)) {
+    if (/=s\d+[^/?#]*$/i.test(u)) {
+      u = u.replace(/=s\d+[^/?#]*$/i, '=s176-c-k-c0x00ffffff-no-rj');
+    }
+  }
+  return u;
+}
+
+function decodeXmlEntities(text) {
+  return String(text || '')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, dec) => String.fromCodePoint(parseInt(dec, 10)));
+}
+
+/**
+ * Получить публичные название и аватар YouTube-канала по channelId без OAuth.
+ * Используется как fallback, если refresh_token истёк/отозван.
+ */
+async function fetchYouTubePublicProfile(channelId) {
+  if (!channelId) return null;
+
+  let displayName = '';
+  let avatarUrl = '';
+
+  try {
+    const rssRes = await fetch(`https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(channelId)}`);
+    if (rssRes.ok) {
+      const xml = await rssRes.text();
+      const titleMatch = xml.match(/<title>([^<]*)<\/title>/i);
+      if (titleMatch && titleMatch[1]) {
+        displayName = decodeXmlEntities(titleMatch[1]).trim();
+      }
+    }
+  } catch (e) {
+    // игнорируем ошибку публичного fallback
+  }
+
+  try {
+    const pageRes = await fetch(`https://www.youtube.com/channel/${encodeURIComponent(channelId)}`, {
+      headers: { 'Accept-Language': 'ru-RU,ru;q=0.9,en;q=0.8' }
+    });
+    if (pageRes.ok) {
+      const html = await pageRes.text();
+      if (!displayName) {
+        const metaTitle = html.match(/<meta[^>]+property="og:title"[^>]+content="([^"]+)"/i)
+          || html.match(/<title>([^<]+)<\/title>/i);
+        if (metaTitle && metaTitle[1]) {
+          displayName = decodeXmlEntities(metaTitle[1]).trim();
+        }
+      }
+      const avatarMatch = html.match(/"avatar":\{"thumbnails":\[\{"url":"([^"]+)"/i)
+        || html.match(/<meta[^>]+property="og:image"[^>]+content="([^"]+)"/i);
+      if (avatarMatch && avatarMatch[1]) {
+        avatarUrl = normalizeYouTubeAvatarUrl(avatarMatch[1].replace(/\\u0026/g, '&'));
+      }
+    }
+  } catch (e) {
+    // игнорируем ошибку публичного fallback
+  }
+
+  if (!displayName && !avatarUrl) return null;
+  return { displayName, avatarUrl, channelId };
+}
+
+/** Сформировать ответ профиля YouTube в формате, который ожидает dashboard.js */
+function buildYouTubeProfileResponse(profile) {
+  const avatarUrl = normalizeYouTubeAvatarUrl(profile.avatarUrl || pickYouTubeThumbnail(profile.thumbnails));
+  return {
+    ok: true,
+    displayName: profile.displayName || '',
+    avatarUrl,
+    thumbnails: avatarUrl ? { high: { url: avatarUrl } } : (profile.thumbnails || undefined),
+    channelId: profile.channelId || '',
+    cached: !!profile.cached,
+    public: !!profile.public
+  };
+}
+
 /** Глобальный конфиг роутов (заполняется в startServer) */
 let CONFIG = { WEB_PORT: 3456 };
+
+/** Директория файлов UI: в dev это src/app.nw, в собранной плоской сборке — рядом с routes.js */
+const APP_NW_DIR = getUiDir();
 
 /** POST-маршрут с автоматическим логированием */
 function postWithLog(path, handler) {
@@ -54,9 +216,23 @@ function postWithLog(path, handler) {
 
 function startServer(cfg) {
   CONFIG = cfg || { WEB_PORT: 3456 };
+  // Нормализуем сохранённые аватарки YouTube при старте (до первых запросов UI)
+  normalizeStoredYouTubeAvatars();
   const app = express();
   app.use(express.json());
   app.use(express.urlencoded({ extended: true }));
+
+  // CORS для локального UI (нужен, если страница открыта из пакета NW.js/chrome-extension)
+  app.use((req, res, next) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    if (req.method === 'OPTIONS') return res.sendStatus(204);
+    next();
+  });
+
+  // Быстрая проверка доступности сервера (используется splash-экраном)
+  app.get('/api/ping', (req, res) => res.json({ ok: true }));
 
   // Middleware: отключаем кэширование для всех HTML
   app.use((req, res, next) => {
@@ -73,40 +249,48 @@ function startServer(cfg) {
     res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
     res.set('Pragma', 'no-cache');
     res.set('Expires', '0');
-    res.sendFile(path.join(__dirname, 'app.nw', 'dashboard.html'));
+    res.sendFile(path.join(APP_NW_DIR, 'dashboard.html'));
   });
 
   // Статический CSS дашборда
   app.get('/dashboard.css', (req, res) => {
     res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
-    res.sendFile(path.join(__dirname, 'app.nw', 'dashboard.css'));
+    res.sendFile(path.join(APP_NW_DIR, 'dashboard.css'));
   });
 
   // Статический JS дашборда
   app.get('/dashboard.js', (req, res) => {
     res.set('Cache-Control', 'no-cache, no-store, no-transform');
     res.set('Content-Type', 'application/javascript');
-    res.sendFile(path.join(__dirname, 'app.nw', 'dashboard.js'));
+    res.sendFile(path.join(APP_NW_DIR, 'dashboard.js'));
   });
 
-  // Иконка дашборда (праздничная)
+  // Boot-скрипт (подключается в dashboard.html как ES-модуль)
+  app.get('/boot.js', (req, res) => {
+    res.set('Cache-Control', 'no-cache, no-store, no-transform');
+    res.set('Content-Type', 'application/javascript');
+    res.sendFile(path.join(APP_NW_DIR, 'boot.js'));
+  });
+
+  // Иконка дашборда (праздничная; приоритет — пользовательский кэш, затем ресурсы UI)
   app.get('/icon.ico', (req, res) => {
     res.set('Cache-Control', 'no-cache, no-store, no-transform');
     res.set('Content-Type', 'image/x-icon');
-    res.sendFile(path.join(__dirname, 'app.nw', 'icon.ico'));
+    const cachedIcon = path.join(getDataDir(), 'icons', 'icon.ico');
+    res.sendFile(fs.existsSync(cachedIcon) ? cachedIcon : path.join(APP_NW_DIR, 'icon.ico'));
   });
 
   // === Виджет чата OBS ===
   app.get('/chat', (req, res) => {
-    res.sendFile(path.join(__dirname, 'app.nw', 'chat-widget.html'));
+    res.sendFile(path.join(APP_NW_DIR, 'chat-widget.html'));
   });
 
   // Статические файлы виджетов
   app.get('/widget-core.js', (req, res) => {
-    res.sendFile(path.join(__dirname, 'app.nw', 'widgets', 'widget-core.js'));
+    res.sendFile(path.join(APP_NW_DIR, 'widgets', 'widget-core.js'));
   });
   app.get('/widget-config.css', (req, res) => {
-    res.sendFile(path.join(__dirname, 'app.nw', 'widgets', 'widget-config.css'));
+    res.sendFile(path.join(APP_NW_DIR, 'widgets', 'widget-config.css'));
   });
 
   // Виджет лайков OBS
@@ -121,7 +305,7 @@ function startServer(cfg) {
       const parts = state.db.widgetStyle.split('_');
       const slug = parts.slice(0, -1).join('_');
       const mode = parts[parts.length - 1];
-      const widgetsDir = path.join(__dirname, 'app.nw', 'widgets');
+      const widgetsDir = path.join(APP_NW_DIR, 'widgets');
       const files = fs.readdirSync(widgetsDir);
       const matchingFile = files.find(f => f.match(new RegExp(`^\\d{2}_${slug}_${mode}\\.html$`)));
       if (matchingFile) {
@@ -166,9 +350,13 @@ function startServer(cfg) {
 
     // Синхронизируем CONFIG с state.db (все изменения идут в state.db)
     const syncKeys = ['TEST_MODE', 'WEB_PORT', 'OBS_URL', 'OBS_PASSWORD', 'MANUAL_VIDEO_ID', 'STREAMER_CHANNEL_ID',
+      'STREAMER_NAME', 'STREAMER_AVATAR', 'BOT_CHANNEL_ID', 'BOT_NAME', 'BOT_AVATAR',
       'CHAT_MESSAGE_HIDE_MS', 'CLIENT_ID', 'CLIENT_SECRET', 'REDIRECT_URI',
       'STREAMER_REFRESH_TOKEN', 'BOT_REFRESH_TOKEN',
+      'TWITCH_CHANNEL', 'TWITCH_CHANNEL_AVATAR', 'TWITCH_OAUTH',
+      'TWITCH_CLIENT_ID', 'TWITCH_CLIENT_SECRET', 'TWITCH_REDIRECT_URI',
       'VKPLAY_CLIENT_ID', 'VKPLAY_CLIENT_SECRET', 'VKPLAY_REDIRECT_URI', 'VKPLAY_CHANNEL_SLUG',
+      'VKPLAY_CHANNEL_AVATAR',
       'SOUND_COMMANDS', 'MOD_SOUND_COMMANDS', 'VIP_SOUND_COMMANDS',
       'LIKE_SOUND_STEP', 'LIKE_SOUND_FILE', 'LIKE_MILESTONE_STEP', 'GIVEAWAY_TRIGGER',
       'GIVEAWAY_SOUND_FILE', 'GIVEAWAY_END_SOUND_FILE', 'LIKE_MULTIPLIER',
@@ -179,12 +367,13 @@ function startServer(cfg) {
       const k = syncKeys[i];
       if (state.db[k] !== undefined) CONFIG[k] = state.db[k];
     }
+    normalizeStoredYouTubeAvatars();
     // Восстанавливаем WIDGET_FILE из widgetStyle
     if (state.db.widgetStyle) {
       const parts = state.db.widgetStyle.split('_');
       const slug = parts.slice(0, -1).join('_');
       const mode = parts[parts.length - 1];
-      const widgetsDir = path.join(__dirname, 'app.nw', 'widgets');
+      const widgetsDir = path.join(APP_NW_DIR, 'widgets');
       const files = fs.readdirSync(widgetsDir);
       const matchingFile = files.find(f => f.match(new RegExp(`^\\d{2}_${slug}_${mode}\\.html$`)));
       if (matchingFile) {
@@ -275,9 +464,13 @@ function startServer(cfg) {
     // Синхронизируем CONFIG с state.db перед ответом
     const syncKeys = ['SOUND_PRICE', 'VIP_SOUND_PRICE', 'MOD_SOUND_PRICE', 'COINS_PER_MESSAGE', 'CURRENCY_NAME',
       'TEST_MODE', 'WEB_PORT', 'OBS_URL', 'OBS_PASSWORD', 'MANUAL_VIDEO_ID', 'STREAMER_CHANNEL_ID',
+      'STREAMER_NAME', 'STREAMER_AVATAR', 'BOT_CHANNEL_ID', 'BOT_NAME', 'BOT_AVATAR',
       'CHAT_MESSAGE_HIDE_MS', 'CLIENT_ID', 'CLIENT_SECRET', 'REDIRECT_URI',
       'STREAMER_REFRESH_TOKEN', 'BOT_REFRESH_TOKEN',
+      'TWITCH_CHANNEL', 'TWITCH_CHANNEL_AVATAR', 'TWITCH_OAUTH',
+      'TWITCH_CLIENT_ID', 'TWITCH_CLIENT_SECRET', 'TWITCH_REDIRECT_URI',
       'VKPLAY_CLIENT_ID', 'VKPLAY_CLIENT_SECRET', 'VKPLAY_REDIRECT_URI', 'VKPLAY_CHANNEL_SLUG',
+      'VKPLAY_CHANNEL_AVATAR',
       'SOUND_COMMANDS', 'MOD_SOUND_COMMANDS', 'VIP_SOUND_COMMANDS',
       'LIKE_SOUND_STEP', 'LIKE_SOUND_FILE', 'LIKE_MILESTONE_STEP',
       'GIVEAWAY_TRIGGER', 'GIVEAWAY_SOUND_FILE', 'GIVEAWAY_END_SOUND_FILE',
@@ -289,6 +482,9 @@ function startServer(cfg) {
         CONFIG[key] = state.db[key];
       }
     }
+
+    // Нормализуем сохранённые URL аватарок YouTube (старый домен ggpht и большой размер)
+    normalizeStoredYouTubeAvatars();
     res.json({
       config: CONFIG,
       widgetStyle: state.db.widgetStyle || '',
@@ -623,7 +819,7 @@ function startServer(cfg) {
 
   // Получить список стилей
   app.get('/api/likes/styles', (req, res) => {
-    const stylesDir = path.join(__dirname, 'app.nw', 'widgets');
+    const stylesDir = path.join(APP_NW_DIR, 'widgets');
     try {
       const files = fs.readdirSync(stylesDir)
         .filter(f => f.match(/^\d{2}_.+_minimal\.html$/) || f.match(/^\d{2}_.+_classic\.html$/))
@@ -651,14 +847,14 @@ function startServer(cfg) {
     const mode = parts[parts.length - 1];
     
     // Ищем файл: 01_gothic_minimal.html
-    const files = fs.readdirSync(path.join(__dirname, 'app.nw', 'widgets'));
+    const files = fs.readdirSync(path.join(APP_NW_DIR, 'widgets'));
     const matchingFile = files.find(f => f.match(new RegExp(`^\\d{2}_${slug}_${mode}\\.html$`)));
     
     if (!matchingFile) {
       return res.status(404).json({ ok: false, error: 'Стиль не найден' });
     }
 
-    CONFIG.WIDGET_FILE = path.join(__dirname, 'app.nw', 'widgets', matchingFile);
+    CONFIG.WIDGET_FILE = path.join(APP_NW_DIR, 'widgets', matchingFile);
     addLog(`Стиль виджета изменён на: ${style}`, 'success');
 
     // Сохраняем стиль в базу
@@ -1417,11 +1613,53 @@ function startServer(cfg) {
 
   app.get('/api/youtube/profile/:type', async (req, res) => {
     const { type } = req.params;
-    const tokenKey = type === 'streamer' ? 'STREAMER_REFRESH_TOKEN' : 'BOT_REFRESH_TOKEN';
+    if (type !== 'streamer' && type !== 'bot') {
+      return res.status(400).json({ ok: false, error: 'Неверный тип' });
+    }
+
+    const isStreamer = type === 'streamer';
+    const tokenKey = isStreamer ? 'STREAMER_REFRESH_TOKEN' : 'BOT_REFRESH_TOKEN';
+    const nameKey = isStreamer ? 'STREAMER_NAME' : 'BOT_NAME';
+    const avatarKey = isStreamer ? 'STREAMER_AVATAR' : 'BOT_AVATAR';
+    const channelIdKey = isStreamer ? 'STREAMER_CHANNEL_ID' : 'BOT_CHANNEL_ID';
     const refreshToken = CONFIG[tokenKey];
 
+    const saveProfile = (profile) => {
+      const updates = {};
+      if (profile.displayName) updates[nameKey] = profile.displayName;
+      if (profile.avatarUrl) updates[avatarKey] = profile.avatarUrl;
+      if (profile.channelId) updates[channelIdKey] = profile.channelId;
+      setCachedProfile(updates);
+    };
+
+    const getCachedProfile = () => ({
+      displayName: CONFIG[nameKey] || '',
+      avatarUrl: normalizeYouTubeAvatarUrl(CONFIG[avatarKey] || ''),
+      channelId: CONFIG[channelIdKey] || '',
+      cached: true
+    });
+
+    const fallbackToCachedOrPublic = async (errorMessage) => {
+      const cached = getCachedProfile();
+      if (cached.displayName && cached.avatarUrl) {
+        return res.json(buildYouTubeProfileResponse(cached));
+      }
+
+      const publicProfile = await fetchYouTubePublicProfile(CONFIG[channelIdKey] || '');
+      if (publicProfile) {
+        saveProfile(publicProfile);
+        addLog(`Профиль YouTube ${type} получен публично: ${publicProfile.displayName || '(без имени)'}`, 'info');
+        return res.json(buildYouTubeProfileResponse({ ...publicProfile, public: true }));
+      }
+
+      if (cached.displayName || cached.avatarUrl) {
+        return res.json(buildYouTubeProfileResponse(cached));
+      }
+      return res.json({ ok: false, error: errorMessage });
+    };
+
     if (!refreshToken || refreshToken.length < 10) {
-      return res.json({ ok: false, error: 'Нет токена' });
+      return fallbackToCachedOrPublic('Нет токена');
     }
 
     try {
@@ -1440,20 +1678,28 @@ function startServer(cfg) {
       });
 
       if (!data.items || data.items.length === 0) {
-        return res.json({ ok: false, error: 'Канал не найден' });
+        return fallbackToCachedOrPublic('Канал не найден');
       }
 
       const channel = data.items[0];
+      const profile = {
+        displayName: channel.snippet.title || '',
+        avatarUrl: normalizeYouTubeAvatarUrl(pickYouTubeThumbnail(channel.snippet.thumbnails)),
+        channelId: channel.id || CONFIG[channelIdKey] || ''
+      };
+      saveProfile(profile);
+
       return res.json({
         ok: true,
-        displayName: channel.snippet.title,
-        thumbnails: channel.snippet.thumbnails,
-        channelId: channel.id,
+        displayName: profile.displayName,
+        avatarUrl: profile.avatarUrl,
+        thumbnails: { high: { url: profile.avatarUrl } },
+        channelId: profile.channelId,
         customUrl: channel.snippet.customUrl
       });
     } catch (err) {
-      addLog(`Ошибка получения профиля ${type}: ${err.message}`, 'error');
-      res.json({ ok: false, error: err.message });
+      addLog(`Ошибка получения профиля ${type}: ${err.message}`, 'warn');
+      return fallbackToCachedOrPublic(err.message);
     }
   });
 
@@ -1497,23 +1743,26 @@ function startServer(cfg) {
 
       addLog(`Токен ${pending.type === 'streamer' ? 'стримера' : 'бота'} сохранен`, 'success');
 
-      // Если это стример — получаем и сохраняем channelId
-      if (pending.type === 'streamer') {
-        try {
-          const youtube = google.youtube({ version: 'v3', auth: oauth2 });
-          const { data } = await youtube.channels.list({
-            part: ['snippet'],
-            mine: true
-          });
-          if (data.items && data.items.length > 0) {
-            const streamerChannelId = data.items[0].id;
-            CONFIG.STREAMER_CHANNEL_ID = streamerChannelId;
-            updateConfig({ STREAMER_CHANNEL_ID: streamerChannelId });
-            addLog(`STREAMER_CHANNEL_ID сохранен: ${streamerChannelId}`, 'success');
-          }
-        } catch (chErr) {
-          addLog(`Ошибка получения STREAMER_CHANNEL_ID: ${chErr.message}`, 'warn');
+      // Получаем и сохраняем channelId, ник и аватар (для стримера и бота)
+      try {
+        const youtube = google.youtube({ version: 'v3', auth: oauth2 });
+        const { data } = await youtube.channels.list({
+          part: ['snippet'],
+          mine: true
+        });
+        if (data.items && data.items.length > 0) {
+          const channel = data.items[0];
+          const isStreamer = pending.type === 'streamer';
+          const updates = {
+            [isStreamer ? 'STREAMER_CHANNEL_ID' : 'BOT_CHANNEL_ID']: channel.id || '',
+            [isStreamer ? 'STREAMER_NAME' : 'BOT_NAME']: channel.snippet?.title || '',
+            [isStreamer ? 'STREAMER_AVATAR' : 'BOT_AVATAR']: normalizeYouTubeAvatarUrl(pickYouTubeThumbnail(channel.snippet?.thumbnails))
+          };
+          setCachedProfile(updates);
+          addLog(`${isStreamer ? 'STREAMER' : 'BOT'}_CHANNEL_ID сохранен: ${channel.id}`, 'success');
         }
+      } catch (chErr) {
+        addLog(`Ошибка получения профиля ${pending.type}: ${chErr.message}`, 'warn');
       }
 
       // Перезапускаем YouTube если нужно
@@ -1544,8 +1793,7 @@ function startServer(cfg) {
     const { url } = req.body;
     if (!url) return res.status(400).json({ ok: false, error: 'Нет URL' });
     try {
-      const open = require('open');
-      await open(url);
+      openExternalUrl(url);
       res.json({ ok: true });
     } catch (e) {
       res.status(500).json({ ok: false, error: e.message });
@@ -1556,8 +1804,7 @@ function startServer(cfg) {
     const { url } = req.body;
     if (!url) return res.status(400).json({ ok: false, error: 'Нет URL' });
     try {
-      const open = require('open');
-      await open(url);
+      openExternalUrl(url);
       res.json({ ok: true });
     } catch (e) {
       res.status(500).json({ ok: false, error: e.message });
@@ -1571,9 +1818,21 @@ function startServer(cfg) {
       return res.status(400).json({ ok: false, error: 'Неверный тип' });
     }
     const configKey = type === 'streamer' ? 'STREAMER_REFRESH_TOKEN' : 'BOT_REFRESH_TOKEN';
+    const isStreamer = type === 'streamer';
+    const clearKeys = isStreamer
+      ? ['STREAMER_CHANNEL_ID', 'STREAMER_NAME', 'STREAMER_AVATAR']
+      : ['BOT_CHANNEL_ID', 'BOT_NAME', 'BOT_AVATAR'];
     CONFIG[configKey] = '';
-    updateConfig({ [configKey]: '' });
-    addLog(`Токен ${type === 'streamer' ? 'стримера' : 'бота'} удалён`, 'warn');
+    const updates = { [configKey]: '' };
+    for (const key of clearKeys) {
+      CONFIG[key] = '';
+      updates[key] = '';
+    }
+    updateConfig(updates);
+    // Токены защищены от очистки пустым значением в updateConfig, поэтому для revoke пишем напрямую
+    if (state.db) state.db[configKey] = '';
+    saveDbSync();
+    addLog(`Токен ${isStreamer ? 'стримера' : 'бота'} удалён`, 'warn');
     res.json({ ok: true });
   });
 
@@ -1656,11 +1915,12 @@ function startServer(cfg) {
           },
         });
         const userData = await userRes.json();
-        const login = userData?.data?.[0]?.login;
-        if (login) {
-          CONFIG.TWITCH_CHANNEL = login;
-          updateConfig({ TWITCH_CHANNEL: login });
-          addLog(`Twitch канал определён автоматически: ${login}`, 'success');
+        const user = userData?.data?.[0];
+        if (user && user.login) {
+          const updates = { TWITCH_CHANNEL: user.login };
+          if (user.profile_image_url) updates.TWITCH_CHANNEL_AVATAR = user.profile_image_url;
+          setCachedProfile(updates);
+          addLog(`Twitch канал определён автоматически: ${user.login}`, 'success');
         }
       } catch (e) {
         addLog(`Не удалось автоматически определить Twitch канал: ${e.message}`, 'warn');
@@ -1696,16 +1956,22 @@ function startServer(cfg) {
         return res.status(404).json({ ok: false, error: 'Не удалось получить информацию о канале' });
       }
       
-      const login = data.data[0].login;
-      
-      // Сохраняем никнейм
-      CONFIG.TWITCH_CHANNEL = login;
-      updateConfig({ TWITCH_CHANNEL: login });
-      
+      const user = data.data[0];
+      const login = user.login;
+      const updates = { TWITCH_CHANNEL: login };
+      if (user.profile_image_url) updates.TWITCH_CHANNEL_AVATAR = user.profile_image_url;
+
+      // Сохраняем никнейм и аватар
+      setCachedProfile(updates);
+
       addLog(`Twitch канал определён: ${login}`, 'success');
-      res.json({ ok: true, channel: login });
+      res.json({ ok: true, channel: login, avatarUrl: updates.TWITCH_CHANNEL_AVATAR || '' });
     } catch (err) {
       addLog(`Ошибка получения Twitch канала: ${err.message}`, 'error');
+      const cached = CONFIG.TWITCH_CHANNEL
+        ? { ok: true, channel: CONFIG.TWITCH_CHANNEL, avatarUrl: CONFIG.TWITCH_CHANNEL_AVATAR || '', cached: true }
+        : null;
+      if (cached) return res.json(cached);
       res.status(500).json({ ok: false, error: err.message });
     }
   });
@@ -1719,13 +1985,21 @@ function startServer(cfg) {
   
   app.post('/api/twitch/revoke', (req, res) => {
     CONFIG.TWITCH_OAUTH = '';
-    updateConfig({ TWITCH_OAUTH: '' });
+    CONFIG.TWITCH_CHANNEL_AVATAR = '';
+    updateConfig({ TWITCH_OAUTH: '', TWITCH_CHANNEL_AVATAR: '' });
     addLog('Twitch токен удалён', 'warn');
     res.json({ ok: true });
   });
   
   // === Получить аватарку канала Twitch ===
   app.get('/api/twitch/channel-avatar', async (req, res) => {
+    const getCached = () => {
+      const avatarUrl = CONFIG.TWITCH_CHANNEL_AVATAR || '';
+      const login = CONFIG.TWITCH_CHANNEL || '';
+      if (!avatarUrl && !login) return null;
+      return { ok: true, avatarUrl, login, cached: true };
+    };
+
     try {
       if (!CONFIG.TWITCH_OAUTH || CONFIG.TWITCH_OAUTH.length <= 10) {
         return res.status(401).json({ ok: false, error: 'Не авторизован' });
@@ -1744,21 +2018,23 @@ function startServer(cfg) {
       const data = await response.json();
       
       if (!data.data || !data.data.length) {
+        const cached = getCached();
+        if (cached) return res.json(cached);
         return res.status(404).json({ ok: false, error: 'Не удалось получить информацию о канале' });
       }
       
       const userData = data.data[0];
       const avatarUrl = userData.profile_image_url || '';
       const channelLogin = userData.login || '';
+      const updates = {};
+      if (channelLogin && CONFIG.TWITCH_CHANNEL !== channelLogin) updates.TWITCH_CHANNEL = channelLogin;
+      if (avatarUrl && CONFIG.TWITCH_CHANNEL_AVATAR !== avatarUrl) updates.TWITCH_CHANNEL_AVATAR = avatarUrl;
+      if (Object.keys(updates).length > 0) setCachedProfile(updates);
       
-      // Сохраняем логин если не установлен
-      if (channelLogin && CONFIG.TWITCH_CHANNEL !== channelLogin) {
-        CONFIG.TWITCH_CHANNEL = channelLogin;
-        updateConfig({ TWITCH_CHANNEL: channelLogin });
-      }
-      
-      res.json({ ok: true, avatarUrl, login: channelLogin });
+      res.json({ ok: true, avatarUrl, login: channelLogin || CONFIG.TWITCH_CHANNEL || '' });
     } catch (err) {
+      const cached = getCached();
+      if (cached) return res.json(cached);
       addLog(`Ошибка получения аватарки Twitch: ${err.message}`, 'error');
       res.status(500).json({ ok: false, error: err.message });
     }
@@ -1826,15 +2102,18 @@ function startServer(cfg) {
     return api;
   }
 
-  /** После OAuth определить slug канала через /v1/current_user */
+  /** После OAuth определить slug и аватар канала через /v1/current_user */
   async function resolveVkplaySlug(api) {
     try {
       const cu = await api.getCurrentUser();
       const slug = cu?.channel?.url || '';
-      if (slug) {
-        CONFIG.VKPLAY_CHANNEL_SLUG = slug;
-        api.setChannelSlug(slug);
-        updateConfig({ VKPLAY_CHANNEL_SLUG: slug });
+      const avatarUrl = cu?.channel?.avatar_url || cu?.user?.avatar_url || '';
+      const updates = {};
+      if (slug) updates.VKPLAY_CHANNEL_SLUG = slug;
+      if (avatarUrl) updates.VKPLAY_CHANNEL_AVATAR = avatarUrl;
+      if (Object.keys(updates).length > 0) {
+        setCachedProfile(updates);
+        if (slug) api.setChannelSlug(slug);
       }
       return slug;
     } catch (e) {
@@ -1955,11 +2234,13 @@ function startServer(cfg) {
     CONFIG.VKPLAY_REFRESH_TOKEN = '';
     CONFIG.VKPLAY_EXPIRES_AT = 0;
     CONFIG.VKPLAY_CHANNEL_SLUG = '';
+    CONFIG.VKPLAY_CHANNEL_AVATAR = '';
     updateConfig({
       VKPLAY_ACCESS_TOKEN: '',
       VKPLAY_REFRESH_TOKEN: '',
       VKPLAY_EXPIRES_AT: 0,
       VKPLAY_CHANNEL_SLUG: '',
+      VKPLAY_CHANNEL_AVATAR: '',
     });
     addLog('VK Play Live отключён', 'info');
     res.json({ ok: true });
@@ -2033,6 +2314,13 @@ function startServer(cfg) {
   
   // === Получить аватарку канала VK Play Live ===
   app.get('/api/vkplay/channel-avatar', async (req, res) => {
+    const getCached = () => {
+      const avatarUrl = CONFIG.VKPLAY_CHANNEL_AVATAR || '';
+      const slug = CONFIG.VKPLAY_CHANNEL_SLUG || '';
+      if (!avatarUrl && !slug) return null;
+      return { ok: true, avatarUrl, slug, cached: true };
+    };
+
     try {
       if (!CONFIG.VKPLAY_ACCESS_TOKEN || CONFIG.VKPLAY_ACCESS_TOKEN.length <= 10) {
         return res.status(401).json({ ok: false, error: 'Не авторизован' });
@@ -2050,6 +2338,8 @@ function startServer(cfg) {
 
       const slug = currentUser?.channel?.url || CONFIG.VKPLAY_CHANNEL_SLUG || '';
       if (!slug && !currentUser) {
+        const cached = getCached();
+        if (cached) return res.json(cached);
         return res.status(404).json({ ok: false, error: 'Не удалось получить информацию о канале' });
       }
       if (slug) api.setChannelSlug(slug);
@@ -2065,17 +2355,19 @@ function startServer(cfg) {
 
       const channel = channelInfo?.channel || currentUser?.channel || {};
       const owner = channelInfo?.owner || currentUser?.user || {};
-      const avatarUrl = channel.avatar_url || owner.avatar_url || currentUser?.user?.avatar_url || '';
+      const avatarUrl = channel.avatar_url || owner.avatar_url || currentUser?.user?.avatar_url || CONFIG.VKPLAY_CHANNEL_AVATAR || '';
       const resolvedSlug = channel.url || slug || CONFIG.VKPLAY_CHANNEL_SLUG || '';
 
-      // Сохраняем slug если изменился/не установлен
-      if (resolvedSlug && CONFIG.VKPLAY_CHANNEL_SLUG !== resolvedSlug) {
-        CONFIG.VKPLAY_CHANNEL_SLUG = resolvedSlug;
-        updateConfig({ VKPLAY_CHANNEL_SLUG: resolvedSlug });
-      }
+      // Сохраняем slug и аватар
+      const updates = {};
+      if (resolvedSlug && CONFIG.VKPLAY_CHANNEL_SLUG !== resolvedSlug) updates.VKPLAY_CHANNEL_SLUG = resolvedSlug;
+      if (avatarUrl && CONFIG.VKPLAY_CHANNEL_AVATAR !== avatarUrl) updates.VKPLAY_CHANNEL_AVATAR = avatarUrl;
+      if (Object.keys(updates).length > 0) setCachedProfile(updates);
 
       res.json({ ok: true, avatarUrl, slug: resolvedSlug });
     } catch (err) {
+      const cached = getCached();
+      if (cached) return res.json(cached);
       addLog(`Ошибка получения аватарки VK Play: ${err.message}`, 'error');
       res.status(500).json({ ok: false, error: err.message });
     }

@@ -1,5 +1,24 @@
 const { state } = require('./state.js');
+const fs = require('fs');
+const path = require('path');
 
+let _serverLogFile = null;
+function appendLogToFile(entry) {
+  if (process.env.NODE_TEST_CONTEXT) return;
+  try {
+    if (!_serverLogFile) {
+      const { getLogsDir } = require('./paths.js');
+      _serverLogFile = path.join(getLogsDir(), 'server.log');
+    }
+    fs.appendFileSync(
+      _serverLogFile,
+      `[${new Date().toISOString()}] [${entry.type}] ${entry.text}\n`,
+      'utf8'
+    );
+  } catch (e) {
+    // Ошибка записи лога не должна ломать работу бота
+  }
+}
 
 function addLog(text, type = 'info') {
   const entry = { time: new Date().toLocaleTimeString('ru-RU'), text, type };
@@ -15,6 +34,9 @@ function addLog(text, type = 'info') {
   // Вывод в консоль
   const icons = { info: 'ℹ', success: '✓', warn: '⚠', error: '✗' };
   console.log(`[${entry.time}] ${icons[type] || 'ℹ'} ${text}`);
+
+  // Дублируем лог в файл в пользовательском каталоге данных
+  appendLogToFile(entry);
 }
 
 function broadcastAdmin(event, data) {

@@ -1,7 +1,7 @@
 {
   "name": "vzbot",
-  "version": "2.2.0",
-  "main": "src/app.nw/dashboard.html",
+  "version": "0.0.1a",
+  "main": "src/app.nw/splash.html",
   "bg-script": "bg-script.js",
   "nodejs": true,
   "scripts": {

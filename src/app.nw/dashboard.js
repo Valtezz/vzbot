@@ -67,6 +67,20 @@
   // УТИЛИТЫ И UI-ХЕЛПЕРЫ
   // ==========================================
 
+  /** Привести URL аватарки YouTube к рабочему CDN и компактному размеру */
+  function normalizeYouTubeAvatarUrl(url) {
+    if (!url) return '';
+    var u = String(url).trim();
+    if (!u) return '';
+    if (u.indexOf('//') === 0) u = 'https:' + u;
+    u = u.replace(/^http:\/\//i, 'https://');
+    u = u.replace(/^https:\/\/yt3\.ggpht\.com\//i, 'https://yt3.googleusercontent.com/');
+    if (/^https:\/\/yt3\.googleusercontent\.com\//i.test(u)) {
+      u = u.replace(/=s\d+[^\/?#]*$/i, '=s176-c-k-c0x00ffffff-no-rj');
+    }
+    return u;
+  }
+
   /** Иконка окна задаётся через "icon" в package.json — ничего делать не нужно */
   function setupNwIcon() {
     // Иконка устанавливается через package.json "icon": "icon.png"
@@ -353,8 +367,18 @@
     const btnRevokeBot = document.getElementById('btn-revoke-bot');
 
     if (hasStreamer) {
-      if (streamerStatus) { streamerStatus.textContent = '✅ Авторизован'; streamerStatus.style.color = '#4ade80'; }
+      if (streamerStatus) { streamerStatus.textContent = '✅'; streamerStatus.title = 'Авторизован'; streamerStatus.style.color = '#4ade80'; }
       if (btnRevokeStreamer) btnRevokeStreamer.style.display = '';
+
+      // Сначала показываем сохранённый профиль (если есть), затем обновляем через API
+      if (nameStreamer && cfg.STREAMER_NAME) {
+        nameStreamer.textContent = cfg.STREAMER_NAME;
+        nameStreamer.style.display = '';
+      }
+      if (avatarStreamer && cfg.STREAMER_AVATAR) {
+        avatarStreamer.src = normalizeYouTubeAvatarUrl(cfg.STREAMER_AVATAR);
+        avatarStreamer.style.display = 'block';
+      }
       
       // Загружаем профиль стримера
       fetch('/api/youtube/profile/streamer')
@@ -362,15 +386,17 @@
         .then(data => {
           console.log('Streamer profile:', data);
           if (data.ok && nameStreamer) {
-            nameStreamer.textContent = data.displayName;
-            nameStreamer.style.display = '';
+            if (data.displayName) {
+              nameStreamer.textContent = data.displayName;
+              nameStreamer.style.display = '';
+            }
             if (avatarStreamer) {
-              var thumb = null;
-              if (data.thumbnails && data.thumbnails.high) thumb = data.thumbnails.high.url;
+              var thumb = data.avatarUrl || null;
+              if (!thumb && data.thumbnails && data.thumbnails.high) thumb = data.thumbnails.high.url;
               if (!thumb && data.thumbnails && data.thumbnails.medium) thumb = data.thumbnails.medium.url;
               if (!thumb && data.thumbnails && data.thumbnails.default) thumb = data.thumbnails.default.url;
               if (thumb) {
-                avatarStreamer.src = thumb;
+                avatarStreamer.src = normalizeYouTubeAvatarUrl(thumb);
                 avatarStreamer.style.display = 'block';
               }
             }
@@ -378,15 +404,25 @@
         })
         .catch(e => console.error('Ошибка загрузки профиля стримера:', e));
     } else {
-      if (streamerStatus) { streamerStatus.textContent = 'Не авторизован'; streamerStatus.style.color = '#555'; }
+      if (streamerStatus) { streamerStatus.textContent = 'Не авторизован'; streamerStatus.title = ''; streamerStatus.style.color = '#555'; }
       if (btnRevokeStreamer) btnRevokeStreamer.style.display = 'none';
       if (nameStreamer) nameStreamer.style.display = 'none';
       if (avatarStreamer) avatarStreamer.style.display = 'none';
     }
 
     if (hasBot) {
-      if (botStatus) { botStatus.textContent = '✅ Авторизован'; botStatus.style.color = '#4ade80'; }
+      if (botStatus) { botStatus.textContent = '✅'; botStatus.title = 'Авторизован'; botStatus.style.color = '#4ade80'; }
       if (btnRevokeBot) btnRevokeBot.style.display = '';
+
+      // Сначала показываем сохранённый профиль (если есть), затем обновляем через API
+      if (nameBot && cfg.BOT_NAME) {
+        nameBot.textContent = cfg.BOT_NAME;
+        nameBot.style.display = '';
+      }
+      if (avatarBot && cfg.BOT_AVATAR) {
+        avatarBot.src = normalizeYouTubeAvatarUrl(cfg.BOT_AVATAR);
+        avatarBot.style.display = 'block';
+      }
       
       // Загружаем профиль бота
       fetch('/api/youtube/profile/bot')
@@ -394,15 +430,17 @@
         .then(data => {
           console.log('Bot profile response:', data);
           if (data.ok && nameBot) {
-            nameBot.textContent = data.displayName || 'Бот';
+            if (data.displayName || !nameBot.textContent) {
+              nameBot.textContent = data.displayName || 'Бот';
+            }
             nameBot.style.display = '';
             if (avatarBot) {
-              var thumb = null;
-              if (data.thumbnails && data.thumbnails.high) thumb = data.thumbnails.high.url;
+              var thumb = data.avatarUrl || null;
+              if (!thumb && data.thumbnails && data.thumbnails.high) thumb = data.thumbnails.high.url;
               if (!thumb && data.thumbnails && data.thumbnails.medium) thumb = data.thumbnails.medium.url;
               if (!thumb && data.thumbnails && data.thumbnails.default) thumb = data.thumbnails.default.url;
               if (thumb) {
-                avatarBot.src = thumb;
+                avatarBot.src = normalizeYouTubeAvatarUrl(thumb);
                 avatarBot.style.display = 'block';
               } else {
                 console.warn('Bot profile: thumbnails не найдены');
@@ -414,7 +452,7 @@
         })
         .catch(e => console.error('Ошибка загрузки профиля бота:', e));
     } else {
-      if (botStatus) { botStatus.textContent = 'Не авторизован'; botStatus.style.color = '#555'; }
+      if (botStatus) { botStatus.textContent = 'Не авторизован'; botStatus.title = ''; botStatus.style.color = '#555'; }
       if (btnRevokeBot) btnRevokeBot.style.display = 'none';
       if (nameBot) nameBot.style.display = 'none';
       if (avatarBot) avatarBot.style.display = 'none';
@@ -435,6 +473,7 @@
         // Обновляем UI напрямую
         if (type === 'streamer') {
           document.getElementById('status-streamer').textContent = 'Не авторизован';
+          document.getElementById('status-streamer').title = '';
           document.getElementById('status-streamer').style.color = '#555';
           document.getElementById('btn-revoke-streamer').style.display = 'none';
           document.getElementById('btn-oauth-streamer').style.display = '';
@@ -442,6 +481,7 @@
           document.getElementById('avatar-streamer').style.display = 'none';
         } else {
           document.getElementById('status-bot').textContent = 'Не авторизован';
+          document.getElementById('status-bot').title = '';
           document.getElementById('status-bot').style.color = '#555';
           document.getElementById('btn-revoke-bot').style.display = 'none';
           document.getElementById('btn-oauth-bot').style.display = '';
@@ -492,7 +532,8 @@
             : configData.config.BOT_REFRESH_TOKEN;
           
           if (hasToken && hasToken.length > 10) {
-            statusEl.textContent = '✅ Авторизован';
+            statusEl.textContent = '✅';
+            statusEl.title = 'Авторизован';
             statusEl.style.color = '#4ade80';
             document.getElementById(`btn-revoke-${type}`).style.display = '';
             document.getElementById(`btn-oauth-${type}`).style.display = 'none';
@@ -517,7 +558,7 @@
                     if (!thumb && profileData.thumbnails.medium) thumb = profileData.thumbnails.medium.url;
                     if (!thumb && profileData.thumbnails.default) thumb = profileData.thumbnails.default.url;
                     if (thumb) {
-                      avatarEl.src = thumb;
+                      avatarEl.src = normalizeYouTubeAvatarUrl(thumb);
                       avatarEl.style.display = 'block';
                     }
                   }
@@ -576,13 +617,11 @@
 
   function saveChatConfig() {
     const chatHideMs = Number(document.getElementById('chat-hide-ms').value) || 5000;
-    const triggerCommands = document.getElementById('trigger-commands').value.trim();
     fetch('/api/config', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        CHAT_MESSAGE_HIDE_MS: chatHideMs,
-        GIVEAWAY_TRIGGER: triggerCommands
+        CHAT_MESSAGE_HIDE_MS: chatHideMs
       })
     });
     showToast('Настройки чата сохранены');
@@ -1698,6 +1737,33 @@
     refreshCurrentTab();
   }
 
+  function saveAutoPostSettings() {
+    const el = (id) => document.getElementById(id);
+    const linksText = el('auto-post-links')?.value || '';
+    const links = linksText
+      .split(',')
+      .map(l => l.trim())
+      .filter(l => l.length > 0);
+
+    const updates = { LINKS: links };
+    const postInterval = el('tm-post-interval');
+    if (postInterval && Number(postInterval.value) > 0) {
+      updates.POST_INTERVAL_MS = Number(postInterval.value) * 60000;
+    }
+    const inactivity = el('tm-inactivity');
+    if (inactivity && Number(inactivity.value) > 0) {
+      updates.INACTIVITY_LIMIT_MS = Number(inactivity.value) * 60000;
+    }
+
+    fetch('/api/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(updates)
+    });
+    showToast('Настройки автопоста сохранены');
+    refreshCurrentTab();
+  }
+
   // ==========================================
   // СИМУЛЯЦИЯ
   // ==========================================
@@ -2343,8 +2409,10 @@
 
   var heartbeatFailedCount = 0;
   var maxHeartbeatFailures = 30;
-  // P0.4: URL строится от location.origin вместо хардкода
-  var serverUrl = location.origin;
+  // URL сервера: при открытии с HTTP — текущий origin, из пакета NW.js — localhost
+  var serverUrl = (location.protocol === 'http:' || location.protocol === 'https:')
+    ? location.origin
+    : 'http://localhost:3456';
   
   function sendHeartbeat() {
     var xhr = new XMLHttpRequest();
@@ -2398,6 +2466,13 @@
       const res = await fetch('/api/update/check');
       const data = await res.json();
       
+      if (data.portable || data.disabled) {
+        badge.textContent = 'ℹ️ Portable: обновление вручную';
+        badge.style.color = '#94a3b8';
+        showToast(data.message || 'Портативная версия: скачайте новую версию вручную', false);
+        return;
+      }
+
       if (data.hasUpdate) {
         badge.textContent = `🔄 ${data.message.substring(0, 20)}...`;
         badge.style.color = '#4ade80';
@@ -2465,6 +2540,14 @@
             if (container) container.insertBefore(restartBtn, container.firstChild);
           }
         }
+      } else if (data.portable || data.disabled) {
+        showToast(data.message || 'Портативная версия: скачайте новую версию вручную', false);
+        const badge = document.getElementById('st-update');
+        if (badge) {
+          badge.textContent = 'ℹ️ Portable: обновление вручную';
+          badge.style.color = '#94a3b8';
+        }
+        if (btn) btn.remove();
       } else {
         showToast('Ошибка: ' + data.message, true);
         if (btn) {
@@ -2498,7 +2581,8 @@
     const hasToken = cfg.TWITCH_OAUTH && cfg.TWITCH_OAUTH.length > 10;
     
     if (hasToken) {
-      statusEl.textContent = '✅ Авторизован';
+      statusEl.textContent = '✅';
+      statusEl.title = 'Авторизован';
       statusEl.style.color = '#4ade80';
       
       // Скрываем кнопку авторизации
@@ -2516,12 +2600,18 @@
         // Логин не сохранён — определяем автоматически
         resolveTwitchChannel();
       }
+
+      // Сначала показываем сохранённый аватар (если есть)
+      if (avatarEl && cfg.TWITCH_CHANNEL_AVATAR) {
+        avatarEl.src = cfg.TWITCH_CHANNEL_AVATAR;
+        avatarEl.style.display = 'block';
+      }
       
       // Загружаем аватарку и канал всегда когда есть токен
       fetch('/api/twitch/channel-avatar')
         .then(r => r.json())
         .then(data => {
-          if (data.ok && avatarEl) {
+          if (data.ok && avatarEl && data.avatarUrl) {
             avatarEl.src = data.avatarUrl;
             avatarEl.style.display = 'block';
           }
@@ -2536,6 +2626,7 @@
         .catch(e => console.error('Ошибка загрузки аватарки Twitch:', e));
     } else {
       statusEl.textContent = 'Не авторизован';
+      statusEl.title = '';
       statusEl.style.color = '#555';
       
       // Показываем кнопку авторизации
@@ -2634,6 +2725,7 @@
       // Сбрасываем статус
       const statusEl = document.getElementById('status-twitch');
       statusEl.textContent = 'Не авторизован';
+      statusEl.title = '';
       statusEl.style.color = '#555';
       document.getElementById('btn-revoke-twitch').style.display = 'none';
       document.getElementById('btn-start-twitch-oauth').style.display = '';
@@ -2705,7 +2797,8 @@
     const hasToken = cfg.VKPLAY_ACCESS_TOKEN && cfg.VKPLAY_ACCESS_TOKEN.length > 10;
     
     if (hasToken) {
-      statusEl.textContent = '✅ Авторизован';
+      statusEl.textContent = '✅';
+      statusEl.title = 'Авторизован';
       statusEl.style.color = '#4ade80';
       
       // Скрываем кнопку авторизации
@@ -2720,12 +2813,18 @@
           nameEl.style.display = '';
         }
       }
+
+      // Сначала показываем сохранённую аватарку (если есть)
+      if (avatarEl && cfg.VKPLAY_CHANNEL_AVATAR) {
+        avatarEl.src = cfg.VKPLAY_CHANNEL_AVATAR;
+        avatarEl.style.display = 'block';
+      }
       
       // Загружаем аватарку всегда когда есть токен
       fetch('/api/vkplay/channel-avatar')
         .then(r => r.json())
         .then(data => {
-          if (data.ok && avatarEl) {
+          if (data.ok && avatarEl && data.avatarUrl) {
             avatarEl.src = data.avatarUrl;
             avatarEl.style.display = 'block';
           }
@@ -2740,6 +2839,7 @@
         .catch(e => console.error('Ошибка загрузки аватарки VK Play:', e));
     } else {
       statusEl.textContent = 'Не подключён';
+      statusEl.title = '';
       statusEl.style.color = '#555';
       
       // Показываем кнопку авторизации
@@ -2766,6 +2866,7 @@
       // Сбрасываем статус
       const statusEl = document.getElementById('status-vkplay');
       statusEl.textContent = 'Не подключён';
+      statusEl.title = '';
       statusEl.style.color = '#555';
       document.getElementById('btn-revoke-vkplay').style.display = 'none';
       document.getElementById('btn-start-vkplay-oauth').style.display = '';

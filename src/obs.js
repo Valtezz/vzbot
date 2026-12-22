@@ -1,8 +1,8 @@
 const { addLog, broadcastAdmin, broadcastSoundQueue, getStatusSnapshot } = require('./utils.js');
 const { state } = require('./state.js');
 const { saveDb } = require('./storage.js');
+const { getSoundPath } = require('./paths.js');
 const WebSocket = require('ws');
-const path = require('path');
 
 let obs = null;
 let obsConnectAttempts = 0;
@@ -95,7 +95,7 @@ async function playOneSound(filePath, label, nick = 'Бот') {
 
   try {
     const cleanPath = filePath.replace(/^sounds\//, '');
-    const fullPath = path.join(process.cwd(), 'src', 'sounds', cleanPath);
+    const fullPath = getSoundPath(cleanPath);
 
     addLog(`▶ Звук в OBS: ${label || filePath} → ${fullPath}`, 'info');
 

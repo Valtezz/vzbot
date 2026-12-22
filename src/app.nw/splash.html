@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<title>VzBot — Запуск...</title>
+<style>
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: #0b0d12;
+    color: #e2e8f0;
+    font-family: 'Segoe UI', Arial, sans-serif;
+    overflow: hidden;
+  }
+  .box {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    text-align: center;
+    padding: 24px;
+    box-sizing: border-box;
+  }
+  h1 {
+    margin: 0;
+    font-size: 26px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+  }
+  p {
+    margin: 0;
+    max-width: 520px;
+    color: #94a3b8;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  .spinner {
+    width: 34px;
+    height: 34px;
+    border: 3px solid rgba(79, 110, 247, 0.25);
+    border-top-color: #4f6ef7;
+    border-radius: 50%;
+    animation: spin 0.9s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  button {
+    display: none;
+    margin-top: 6px;
+    padding: 8px 18px;
+    border: none;
+    border-radius: 8px;
+    background: #4f6ef7;
+    color: #fff;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  button:hover { background: #3f5ce0; }
+</style>
+</head>
+<body>
+<div class="box">
+  <div class="spinner" id="spinner"></div>
+  <h1>VzBot</h1>
+  <p id="status">Запуск локального сервера...</p>
+  <button id="retry" onclick="startSplash()">Повторить</button>
+</div>
+<script>
+(function () {
+  var SERVER_ORIGIN = 'http://localhost:3456';
+  var ADMIN_URL = SERVER_ORIGIN + '/admin';
+  var statusEl = document.getElementById('status');
+  var retryEl = document.getElementById('retry');
+  var spinnerEl = document.getElementById('spinner');
+
+  // Если страница уже открыта с HTTP-сервера — сразу переходим в админку
+  if (location.protocol === 'http:' || location.protocol === 'https:') {
+    if (location.pathname !== '/admin') location.replace(ADMIN_URL);
+    return;
+  }
+
+  window.startSplash = function startSplash() {
+    retryEl.style.display = 'none';
+    spinnerEl.style.display = 'block';
+    statusEl.textContent = 'Запуск локального сервера...';
+    var startedAt = Date.now();
+
+    (function ping() {
+      fetch(SERVER_ORIGIN + '/api/ping', { cache: 'no-store' })
+        .then(function (res) {
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          location.replace(ADMIN_URL);
+        })
+        .catch(function () {
+          if (Date.now() - startedAt > 60000) {
+            spinnerEl.style.display = 'none';
+            statusEl.textContent = 'Не удалось подключиться к серверу ' + SERVER_ORIGIN +
+              '. Проверьте, что приложение запущено, и посмотрите лог %APPDATA%\\VzBot\\logs\\bg-script.log.';
+            retryEl.style.display = 'inline-block';
+            return;
+          }
+          setTimeout(ping, 400);
+        });
+    })();
+  };
+
+  window.startSplash();
+})();
+</script>
+</body>
+</html>

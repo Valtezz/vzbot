@@ -3,15 +3,12 @@ const fs = require('fs');
 const path = require('path');
 
 const os = require('os');
-const { getDataDir } = require('./paths.js');
+const { getKeyPath } = require('./paths.js');
 
 // __filename and __dirname are available in CommonJS
 
-const DATA_DIR = getDataDir();
-
 // === Конфигурация шифрования ===
 const ALGORITHM = 'aes-256-gcm';
-const KEY_FILE = path.join(DATA_DIR, 'encryption.key');
 const IV_LENGTH = 16; // 128 bits для GCM
 const AUTH_TAG_LENGTH = 16; // 128 bits для GCM
 const SALT_LENGTH = 32;
@@ -24,13 +21,15 @@ const SECRET_FIELDS = [
   'BOT_REFRESH_TOKEN',
   'CLIENT_SECRET',
   'TWITCH_OAUTH',
+  'TWITCH_CLIENT_SECRET',
   'VKPLAY_ACCESS_TOKEN',
   'VKPLAY_REFRESH_TOKEN',
   'VKPLAY_CLIENT_SECRET'
 ];
 
-// === Кэш ключа ===
+// === Кэш ключа (с привязкой к пути, чтобы смена dataDir не использовала старый ключ) ===
 let _cachedKey = null;
+let _cachedKeyPath = null;
 
 /**
  * Получить machine ID для привязки ключа к компьютеру
@@ -48,14 +47,14 @@ function getMachineId() {
 /**
  * Загрузить или создать мастер-ключ
  */
-function loadOrCreateKey() {
+function loadOrCreateKey(keyFilePath) {
   let keyHex = null;
   let saltHex = null;
   let machineId = null;
 
   try {
-    if (fs.existsSync(KEY_FILE)) {
-      const keyData = JSON.parse(fs.readFileSync(KEY_FILE, 'utf8'));
+    if (fs.existsSync(keyFilePath)) {
+      const keyData = JSON.parse(fs.readFileSync(keyFilePath, 'utf8'));
       keyHex = keyData.key;
       saltHex = keyData.salt;
       machineId = keyData.machineId;
@@ -86,7 +85,11 @@ function loadOrCreateKey() {
 
   // Сохраняем ключ
   try {
-    fs.writeFileSync(KEY_FILE, JSON.stringify({
+    const keyDir = path.dirname(keyFilePath);
+    if (!fs.existsSync(keyDir)) {
+      fs.mkdirSync(keyDir, { recursive: true });
+    }
+    fs.writeFileSync(keyFilePath, JSON.stringify({
       key: key.toString('hex'),
       salt: saltHex,
       machineId: currentMachineId,
@@ -104,8 +107,10 @@ function loadOrCreateKey() {
  * Получить мастер-ключ (с кэшированием)
  */
 function getKey() {
-  if (!_cachedKey) {
-    _cachedKey = loadOrCreateKey();
+  const keyFilePath = getKeyPath();
+  if (!_cachedKey || _cachedKeyPath !== keyFilePath) {
+    _cachedKey = loadOrCreateKey(keyFilePath);
+    _cachedKeyPath = keyFilePath;
   }
   return _cachedKey;
 }
@@ -210,3 +215,12 @@ function initCrypto() {
     return false;
   }
 }
+
+module.exports = {
+  encrypt,
+  decrypt,
+  isEncrypted,
+  encryptSecretFields,
+  decryptSecretFields,
+  initCrypto
+};

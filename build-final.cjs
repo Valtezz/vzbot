@@ -2,454 +2,519 @@
 
 const fs = require('fs');
 const path = require('path');
-const { execSync } = require('child_process');
+const crypto = require('crypto');
+const { spawnSync } = require('child_process');
+const { ZipArchive } = require('archiver');
 
-console.log('🚀 Building VzBot (final version with dependencies)...');
+const { createDbTemplateFile, assertNoEncryptedSecrets } = require('./scripts/create-db-template.cjs');
+const { BUILTIN_SOUND_FILES } = require('./src/builtin-sounds.js');
 
-const distDir = path.join(__dirname, 'dist');
+const ROOT_DIR = __dirname;
+const distDir = path.join(ROOT_DIR, 'dist');
 const buildDir = path.join(distDir, 'VzBot');
-const nwSdkDir = path.join(__dirname, 'nwjs-sdk-v0.121.0-win-x64');
-const srcAppDir = path.join(__dirname, 'src/app.nw');
+const nwSdkDir = path.join(ROOT_DIR, 'nwjs-sdk-v0.121.0-win-x64');
+const srcAppDir = path.join(ROOT_DIR, 'src', 'app.nw');
+const srcDir = path.join(ROOT_DIR, 'src');
+const launcherSourcePath = path.join(ROOT_DIR, 'tools', 'portable', 'VzBotPortable.cs');
+const portableExePath = path.join(distDir, 'VzBot-Portable.exe');
+const FOOTER_MAGIC = 'VZBOTSFX';
 
-// Очистка и создание директорий
-console.log('📁 Preparing directories...');
-if (fs.existsSync(distDir)) {
-  fs.rmSync(distDir, { recursive: true, force: true });
-}
-fs.mkdirSync(buildDir, { recursive: true });
+const pkg = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8'));
+const appVersion = pkg.version || '0.0.0';
+const buildDate = new Date().toISOString();
+const buildId = `${buildDate.replace(/[-:.TZ]/g, '').slice(0, 14)}-${crypto
+  .createHash('sha1')
+  .update(`${appVersion}:${buildDate}`)
+  .digest('hex')
+  .slice(0, 8)}`;
 
-// Проверка наличия NW.js SDK
-if (!fs.existsSync(nwSdkDir)) {
-  console.error('❌ NW.js SDK not found. Please download it to nwjs-sdk-v0.121.0-win-x64/');
-  console.log('📥 Download from: https://dl.nwjs.io/v0.121.0/nwjs-sdk-v0.121.0-win-x64.zip');
-  process.exit(1);
-}
+async function main() {
+  console.log('🚀 Building VzBot (portable release)...');
 
-// ========== 1. Копируем NW.js SDK (упрощённая версия) ==========
-console.log('📦 Copying NW.js SDK (essential files only)...');
-
-const essentialFiles = [
-  'nw.exe',
-  'nw.dll',
-  'nw_elf.dll',
-  'node.dll',
-  'libEGL.dll',
-  'libGLESv2.dll',
-  'ffmpeg.dll',
-  'd3dcompiler_47.dll',
-  'dxcompiler.dll',
-  'dxil.dll',
-  'vulkan-1.dll',
-  'vk_swiftshader.dll',
-  'vk_swiftshader_icd.json',
-  'icudtl.dat',
-  'nw_100_percent.pak',
-  'nw_200_percent.pak',
-  'resources.pak',
-  'v8_context_snapshot.bin'
-];
-
-for (const file of essentialFiles) {
-  const srcPath = path.join(nwSdkDir, file);
-  if (fs.existsSync(srcPath)) {
-    fs.copyFileSync(srcPath, path.join(buildDir, file));
-    console.log(`   Copied: ${file}`);
-  } else {
-    console.log(`   Skipped (not found): ${file}`);
+  if (!fs.existsSync(nwSdkDir)) {
+    throw new Error('NW.js SDK not found. Please download nwjs-sdk-v0.121.0-win-x64 into the project root.');
   }
-}
-
-// ========== 2. Копируем папки локалей и swiftshader ==========
-console.log('📂 Copying locales and swiftshader directories...');
-const sdkDirs = ['locales', 'swiftshader'];
-for (const dir of sdkDirs) {
-  const srcDir = path.join(nwSdkDir, dir);
-  const destDir = path.join(buildDir, dir);
-  if (fs.existsSync(srcDir)) {
-    copyDir(srcDir, destDir);
-    console.log(`   Copied: ${dir}/`);
-  } else {
-    console.log(`   Skipped (not found): ${dir}/`);
+  if (!fs.existsSync(launcherSourcePath)) {
+    throw new Error(`SFX launcher source not found: ${launcherSourcePath}`);
   }
-}
 
-// ========== 3. Копируем основное приложение ==========
-console.log('📦 Copying application to root...');
-copyDir(srcAppDir, buildDir);
-
-// ========== 4. Копируем серверные файлы из src/ ==========
-console.log('📦 Copying server files from src/...');
-const srcDir = path.join(__dirname, 'src');
-const srcFilesToCopy = [
-  'centrifugo.js',
-  'chat-processor.js',
-  'commands.js',
-  'crypto.js',
-  'db.json',
-  'git-updater.js',
-  'holidayIcon.js',
-  'obs.js',
-  'paths.js',
-  'routes.js',
-  'server.js',
-  'state.js',
-  'storage.js',
-  'twitch.js', 
-  'utils.js',
-  'vkplay-api.js',
-  'vkplay.js',
-  'youtube.js'
-];
-
-for (const file of srcFilesToCopy) {
-  const srcPath = path.join(srcDir, file);
-  const destPath = path.join(buildDir, file);
-  if (fs.existsSync(srcPath)) {
-    fs.copyFileSync(srcPath, destPath);
-    console.log(`   Copied: ${file}`);
-  } else {
-    console.log(`   Skipped (not found): ${file}`);
+  // 0. Очистка dist
+  console.log('📁 Preparing directories...');
+  if (fs.existsSync(distDir)) {
+    fs.rmSync(distDir, { recursive: true, force: true });
   }
-}
+  fs.mkdirSync(buildDir, { recursive: true });
 
-// ========== 5. Копируем bg-script.js ==========
-console.log('📦 Copying bg-script.js...');
-const bgScriptPath = path.join(__dirname, 'bg-script.js');
-const bgScriptDest = path.join(buildDir, 'bg-script.js');
-if (fs.existsSync(bgScriptPath)) {
-  fs.copyFileSync(bgScriptPath, bgScriptDest);
-  console.log('   Copied: bg-script.js');
-} else {
-  console.error('❌ bg-script.js not found!');
-}
-
-// ========== 6. Копируем необходимые node_modules ==========
-console.log('📦 Copying required node_modules...');
-const requiredModules = [
-  'express',
-  'googleapis', 
-  'obs-websocket-js',
-  'open',
-  'play-sound',
-  'tmi.js',
-  'youtube-chat',
-  'ws',
-  'tslib',
-  'extract-zip'
-];
-
-const nodeModulesSrc = path.join(__dirname, 'node_modules');
-const nodeModulesDest = path.join(buildDir, 'node_modules');
-
-if (fs.existsSync(nodeModulesSrc)) {
-  fs.mkdirSync(nodeModulesDest, { recursive: true });
-  
-  let copiedCount = 0;
-  let skippedCount = 0;
-  
-  for (const module of requiredModules) {
-    const srcPath = path.join(nodeModulesSrc, module);
-    const destPath = path.join(nodeModulesDest, module);
-    
+  // 1. NW.js runtime
+  console.log('📦 Copying NW.js runtime...');
+  const essentialFiles = [
+    'nw.exe',
+    'nw.dll',
+    'nw_elf.dll',
+    'node.dll',
+    'libEGL.dll',
+    'libGLESv2.dll',
+    'ffmpeg.dll',
+    'd3dcompiler_47.dll',
+    'dxcompiler.dll',
+    'dxil.dll',
+    'vulkan-1.dll',
+    'vk_swiftshader.dll',
+    'vk_swiftshader_icd.json',
+    'icudtl.dat',
+    'nw_100_percent.pak',
+    'nw_200_percent.pak',
+    'resources.pak',
+    'v8_context_snapshot.bin'
+  ];
+  for (const file of essentialFiles) {
+    const srcPath = path.join(nwSdkDir, file);
     if (fs.existsSync(srcPath)) {
-      // Для модулей с нативными зависимостями нужно быть осторожным
-      if (module === 'play-sound') {
-        // play-sound требует дополнительной проверки
-        copyDir(srcPath, destPath);
-        
-        // Убедимся, что есть аудиоплеер
-        const playerPath = path.join(destPath, 'vendor');
-        if (!fs.existsSync(playerPath)) {
-          fs.mkdirSync(playerPath, { recursive: true });
-          console.log(`   Note: ${module} vendor folder created`);
-        }
-      } else {
-        copyDir(srcPath, destPath);
-      }
-      console.log(`   Copied: ${module}`);
-      copiedCount++;
+      fs.copyFileSync(srcPath, path.join(buildDir, file));
     } else {
-      console.warn(`   Warning: ${module} not found in node_modules`);
-      skippedCount++;
+      console.warn(`   Warning: NW.js file not found: ${file}`);
     }
   }
-  
-  console.log(`   Result: ${copiedCount} modules copied, ${skippedCount} not found`);
-  
-  // Копируем package-lock.json если есть
-  const packageLockSrc = path.join(__dirname, 'package-lock.json');
-  const packageLockDest = path.join(nodeModulesDest, '..', 'package-lock.json');
-  if (fs.existsSync(packageLockSrc)) {
-    fs.copyFileSync(packageLockSrc, packageLockDest);
+
+  // Локали: оставляем только русскую и английскую (остальные ~130 МБ не нужны)
+  const localesSrc = path.join(nwSdkDir, 'locales');
+  if (fs.existsSync(localesSrc)) {
+    const localesDest = path.join(buildDir, 'locales');
+    fs.mkdirSync(localesDest, { recursive: true });
+    for (const entry of fs.readdirSync(localesSrc, { withFileTypes: true })) {
+      if (!entry.isFile()) continue;
+      if (/^(ru|en-US)\./.test(entry.name)) {
+        fs.copyFileSync(path.join(localesSrc, entry.name), path.join(localesDest, entry.name));
+      }
+    }
+    console.log('   Copied locales: ru, en-US');
   }
-} else {
-  console.error('❌ node_modules directory not found! Run npm install first.');
+
+  const swiftshaderSrc = path.join(nwSdkDir, 'swiftshader');
+  if (fs.existsSync(swiftshaderSrc) && fs.readdirSync(swiftshaderSrc).length > 0) {
+    fs.cpSync(swiftshaderSrc, path.join(buildDir, 'swiftshader'), { recursive: true });
+    console.log('   Copied: swiftshader/');
+  }
+
+  // 2. UI-приложение (src/app.nw) без логов/отладочных скриптов
+  console.log('📦 Copying application UI...');
+  const skipAppFiles = new Set(['bg-script.log', 'start-nw.vbs', 'package.temp.json']);
+  fs.cpSync(srcAppDir, buildDir, {
+    recursive: true,
+    filter: (sourcePath) => {
+      const base = path.basename(sourcePath);
+      if (skipAppFiles.has(base)) return false;
+      if (base.endsWith('.log')) return false;
+      return true;
+    }
+  });
+
+  // Праздничные PNG-иконки (src/icons) добавляем в icons/ рядом с ICO для portable-сборки
+  const srcIconsDir = path.join(srcDir, 'icons');
+  if (fs.existsSync(srcIconsDir)) {
+    const destIconsDir = path.join(buildDir, 'icons');
+    fs.mkdirSync(destIconsDir, { recursive: true });
+    for (const entry of fs.readdirSync(srcIconsDir, { withFileTypes: true })) {
+      if (!entry.isFile() || !entry.name.toLowerCase().endsWith('.png')) continue;
+      fs.copyFileSync(path.join(srcIconsDir, entry.name), path.join(destIconsDir, entry.name));
+    }
+  }
+
+  // 3. Серверные файлы (без живых db.json/encryption.key/пользовательских звуков)
+  console.log('📦 Copying server files...');
+  for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    if (!entry.name.endsWith('.js')) continue;
+    if (entry.name === 'db-template.js') continue; // нужен только на этапе сборки/тестов
+    fs.copyFileSync(path.join(srcDir, entry.name), path.join(buildDir, entry.name));
+  }
+
+  const bgScriptPath = path.join(ROOT_DIR, 'bg-script.js');
+  if (!fs.existsSync(bgScriptPath)) throw new Error('bg-script.js not found');
+  fs.copyFileSync(bgScriptPath, path.join(buildDir, 'bg-script.js'));
+
+  // 4. Встроенные звуки (только whitelist; пользовательские загрузки не попадают)
+  console.log('📦 Copying built-in sounds...');
+  const builtinSoundsDest = path.join(buildDir, 'sounds');
+  fs.mkdirSync(builtinSoundsDest, { recursive: true });
+  for (const soundName of BUILTIN_SOUND_FILES) {
+    const soundSrc = path.join(srcDir, 'sounds', soundName);
+    if (!fs.existsSync(soundSrc)) {
+      console.warn(`   Warning: built-in sound not found: ${soundName}`);
+      continue;
+    }
+    fs.copyFileSync(soundSrc, path.join(builtinSoundsDest, soundName));
+  }
+
+  // 5. Production node_modules (все транзитивные зависимости)
+  console.log('📦 Copying production node_modules...');
+  const prodModules = getProdTopLevelModules();
+  let copiedModules = 0;
+  for (const name of prodModules) {
+    const srcPath = path.join(ROOT_DIR, 'node_modules', name);
+    if (!fs.existsSync(srcPath)) continue;
+    const destPath = path.join(buildDir, 'node_modules', name);
+    fs.mkdirSync(path.dirname(destPath), { recursive: true });
+    fs.cpSync(srcPath, destPath, { recursive: true });
+    copiedModules++;
+  }
+  console.log(`   Copied ${copiedModules} modules`);
+
+  // 6. Шаблон чистой БД (API-ключи из whitelist + DEFAULTS)
+  console.log('📐 Creating clean db.default.json template...');
+  const templatePath = path.join(buildDir, 'db.default.json');
+  const { template, sourceFound } = createDbTemplateFile({ outPath: templatePath });
+  if (!sourceFound) {
+    console.warn('   Warning: src/db.json not found — template contains empty API keys');
+  }
+  assertNoEncryptedSecrets(template);
+  assertTemplateIsSafe(template);
+
+  // 7. package.json для NW.js
+  console.log('⚙️  Configuring package.json...');
+  const packageJsonPath = path.join(buildDir, 'package.json');
+  const sourcePkg = fs.existsSync(packageJsonPath)
+    ? JSON.parse(fs.readFileSync(packageJsonPath, 'utf8'))
+    : {};
+  const rootPkg = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8'));
+  const releasePkg = {
+    ...sourcePkg,
+    name: 'vzbot',
+    version: appVersion,
+    main: 'splash.html',
+    'bg-script': 'bg-script.js',
+    nodejs: true,
+    'node-remote': '<all_urls>',
+    type: 'commonjs',
+    dependencies: rootPkg.dependencies || sourcePkg.dependencies || {},
+    scripts: { start: 'node bg-script.js' }
+  };
+  delete releasePkg.devDependencies;
+  fs.writeFileSync(packageJsonPath, JSON.stringify(releasePkg, null, 2), 'utf8');
+
+  // 8. VzBot.exe (переименованный nw.exe)
+  console.log('🔨 Creating VzBot.exe...');
+  const nwExePath = path.join(buildDir, 'nw.exe');
+  const vzbotExePath = path.join(buildDir, 'VzBot.exe');
+  if (!fs.existsSync(nwExePath)) throw new Error('nw.exe not found in NW.js runtime');
+  fs.renameSync(nwExePath, vzbotExePath);
+
+  // 9. version.json
+  fs.writeFileSync(
+    path.join(buildDir, 'version.json'),
+    JSON.stringify(
+      {
+        version: appVersion,
+        buildDate,
+        buildId,
+        architecture: 'Integrated NW.js (Server + UI in one process)',
+        portable: true,
+        features: [
+          'YouTube Chat',
+          'Twitch Chat',
+          'VK Play Live',
+          'OBS Control',
+          'Portable SFX',
+          'Data in %APPDATA%\\VzBot',
+          'Resources in %LOCALAPPDATA%\\VzBot\\app'
+        ]
+      },
+      null,
+      2
+    ),
+    'utf8'
+  );
+
+  // 10. Финальная проверка безопасности содержимого сборки
+  assertBuildIsSafe();
+
+  // 11. Сборка SFX: C# лаунчер + ZIP-полезная нагрузка
+  console.log('🧰 Building portable SFX launcher...');
+  const tmpDir = path.join(distDir, '.portable-build');
+  fs.mkdirSync(tmpDir, { recursive: true });
+
+  const zipPath = path.join(tmpDir, 'payload.zip');
+  const zipSize = await createZipArchive(buildDir, zipPath);
+  console.log(`   ZIP payload: ${(zipSize / 1024 / 1024).toFixed(2)} MB`);
+
+  const stubPath = path.join(tmpDir, 'VzBotPortable.exe');
+  compileLauncher(stubPath, tmpDir);
+
+  appendZipPayload(stubPath, zipPath, portableExePath);
+
+  // Чистим временные файлы сборки SFX
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+
+  console.log('\n✅ Portable build completed successfully!');
+  console.log(`📁 App folder: ${buildDir} (${getFolderSize(buildDir)})`);
+  console.log(`📦 Portable exe: ${portableExePath} (${getFolderSize(portableExePath)})`);
+  console.log(`🏷️ Version: ${appVersion} (build ${buildId})`);
 }
 
-// ========== 7. Копируем папку sounds ==========
-console.log('📦 Copying sounds directory...');
-const soundsSrcDir = path.join(srcDir, 'sounds');
-const soundsDestDir = path.join(buildDir, 'sounds');
-if (fs.existsSync(soundsSrcDir)) {
-  copyDir(soundsSrcDir, soundsDestDir);
-  console.log('   Copied: sounds/');
-} else {
-  console.log('   Skipped (not found): sounds/');
+function getProdTopLevelModules() {
+  const lockPath = path.join(ROOT_DIR, 'package-lock.json');
+  if (fs.existsSync(lockPath)) {
+    try {
+      const lock = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
+      const packages = lock.packages || {};
+      const names = new Set();
+      for (const [key, info] of Object.entries(packages)) {
+        const match = key.match(/^node_modules\/((?:@[^/]+\/)?[^/]+)$/);
+        if (!match) continue;
+        if (info && (info.dev || info.devOptional)) continue;
+        names.add(match[1]);
+      }
+      if (names.size > 0) return [...names].sort();
+    } catch (e) {
+      console.warn(`   Warning: could not parse package-lock.json: ${e.message}`);
+    }
+  }
+
+  const rootPkg = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8'));
+  return Object.keys(rootPkg.dependencies || {}).sort();
 }
 
-// ========== 8. Настраиваем package.json ==========
-console.log('⚙️  Configuring package.json...');
-const packageJsonPath = path.join(buildDir, 'package.json');
-if (fs.existsSync(packageJsonPath)) {
+function createZipArchive(sourceDir, outFile) {
+  return new Promise((resolve, reject) => {
+    const output = fs.createWriteStream(outFile);
+    const archive = new ZipArchive({ zlib: { level: 6 } });
+
+    output.on('close', () => resolve(archive.pointer()));
+    output.on('error', reject);
+    archive.on('warning', (err) => {
+      if (err.code === 'ENOENT') console.warn(`   Archive warning: ${err.message}`);
+      else reject(err);
+    });
+    archive.on('error', reject);
+
+    archive.pipe(output);
+    archive.directory(sourceDir, false);
+    archive.finalize();
+  });
+}
+
+function findCsc() {
+  const windir = process.env.WINDIR || process.env.SystemRoot || 'C:\\Windows';
+  const candidates = [
+    process.env.CSC_PATH,
+    path.join(windir, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe'),
+    path.join(windir, 'Microsoft.NET', 'Framework', 'v4.0.30319', 'csc.exe')
+  ].filter(Boolean);
+
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  throw new Error('csc.exe (.NET Framework 4.x) not found. Set CSC_PATH environment variable.');
+}
+
+function createLauncherIcon(tmpDir) {
+  const pngSource = path.join(srcAppDir, 'icon.png');
+  if (!fs.existsSync(pngSource)) return null;
+
+  const resizedPng = path.join(tmpDir, 'icon-256.png');
+  const psScript = [
+    'Add-Type -AssemblyName System.Drawing;',
+    '$src=[System.Drawing.Image]::FromFile($env:VZBOT_ICON_SRC);',
+    '$bmp=New-Object System.Drawing.Bitmap(256,256);',
+    '$g=[System.Drawing.Graphics]::FromImage($bmp);',
+    '$g.InterpolationMode=[System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic;',
+    '$g.SmoothingMode=[System.Drawing.Drawing2D.SmoothingMode]::HighQuality;',
+    '$g.PixelOffsetMode=[System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality;',
+    '$g.DrawImage($src,0,0,256,256);',
+    '$bmp.Save($env:VZBOT_ICON_OUT,[System.Drawing.Imaging.ImageFormat]::Png);',
+    '$g.Dispose();$bmp.Dispose();$src.Dispose();'
+  ].join(' ');
+  const psResult = spawnSync(
+    'powershell.exe',
+    ['-NoProfile', '-NonInteractive', '-Command', psScript],
+    {
+      encoding: 'utf8',
+      env: { ...process.env, VZBOT_ICON_SRC: pngSource, VZBOT_ICON_OUT: resizedPng }
+    }
+  );
+  if (psResult.status !== 0 || !fs.existsSync(resizedPng)) {
+    console.warn('   Warning: could not resize icon for SFX launcher, embedding without icon');
+    return null;
+  }
+
+  const png = fs.readFileSync(resizedPng);
+  const header = Buffer.alloc(22);
+  header.writeUInt16LE(0, 0); // reserved
+  header.writeUInt16LE(1, 2); // type: icon
+  header.writeUInt16LE(1, 4); // count
+  header[6] = 0; // width 256
+  header[7] = 0; // height 256
+  header[8] = 0; // palette
+  header[9] = 0; // reserved
+  header.writeUInt16LE(1, 10); // color planes
+  header.writeUInt16LE(32, 12); // bits per pixel
+  header.writeUInt32LE(png.length, 14);
+  header.writeUInt32LE(22, 18);
+
+  const icoPath = path.join(tmpDir, 'VzBotPortable.ico');
+  fs.writeFileSync(icoPath, Buffer.concat([header, png]));
+  return icoPath;
+}
+
+function compileLauncher(stubPath, tmpDir) {
+  const cscPath = findCsc();
+  const csSource = fs
+    .readFileSync(launcherSourcePath, 'utf8')
+    .replace(/__VZBOT_VERSION__/g, appVersion.replace(/\\/g, '\\\\').replace(/"/g, '\\"'))
+    .replace(/__VZBOT_BUILD_ID__/g, buildId);
+  const csPath = path.join(tmpDir, 'VzBotPortable.cs');
+  fs.writeFileSync(csPath, csSource, 'utf8');
+
+  const iconPath = createLauncherIcon(tmpDir);
+  const args = [
+    '/nologo',
+    '/target:winexe',
+    '/optimize+',
+    '/codepage:65001',
+    `/out:${stubPath}`,
+    '/r:System.dll',
+    '/r:System.Core.dll',
+    '/r:System.IO.Compression.dll',
+    '/r:System.IO.Compression.FileSystem.dll',
+    '/r:System.Drawing.dll',
+    '/r:System.Windows.Forms.dll'
+  ];
+  if (iconPath) args.push(`/win32icon:${iconPath}`);
+  args.push(csPath);
+
+  const result = spawnSync(cscPath, args, { encoding: 'utf8' });
+  if (result.status !== 0 || !fs.existsSync(stubPath)) {
+    throw new Error(`Failed to compile SFX launcher:\n${result.stdout || ''}\n${result.stderr || ''}`);
+  }
+  console.log(`   Launcher compiled: ${(fs.statSync(stubPath).size / 1024).toFixed(1)} KB`);
+}
+
+function appendZipPayload(stubPath, zipPath, outPath) {
+  const zipSize = fs.statSync(zipPath).size;
+  fs.copyFileSync(stubPath, outPath);
+
+  const outFd = fs.openSync(outPath, 'a');
+  const inFd = fs.openSync(zipPath, 'r');
+  const buffer = Buffer.allocUnsafe(1024 * 1024);
   try {
-    const packageJson = JSON.parse(fs.readFileSync(packageJsonPath, 'utf8'));
-    
-    // Важные настройки для NW.js
-    packageJson.bgScript = "bg-script.js";
-    packageJson.main = "dashboard.html";
-    packageJson.nodejs = true;
-    packageJson["node-remote"] = "<all_urls>";
-    
-    // Обновляем type для CommonJS
-    packageJson.type = "commonjs";
-    
-    // Удаляем только devDependencies, оставляем dependencies
-    delete packageJson.devDependencies;
-    // Убедимся, что dependencies включает ws
-    if (!packageJson.dependencies) {
-      packageJson.dependencies = {};
+    let bytesRead;
+    while ((bytesRead = fs.readSync(inFd, buffer, 0, buffer.length, null)) > 0) {
+      fs.writeSync(outFd, buffer, 0, bytesRead);
     }
-    if (!packageJson.dependencies.ws) {
-      packageJson.dependencies.ws = "^8.13.0";
+    const footer = Buffer.alloc(16);
+    footer.writeBigInt64LE(BigInt(zipSize), 0);
+    footer.write(FOOTER_MAGIC, 8, 'ascii');
+    fs.writeSync(outFd, footer);
+  } finally {
+    fs.closeSync(inFd);
+    fs.closeSync(outFd);
+  }
+}
+
+function assertTemplateIsSafe(template) {
+  const mustBeEmpty = [
+    'OBS_PASSWORD',
+    'STREAMER_REFRESH_TOKEN',
+    'BOT_REFRESH_TOKEN',
+    'TWITCH_OAUTH',
+    'TWITCH_CHANNEL',
+    'TWITCH_CHANNEL_AVATAR',
+    'STREAMER_CHANNEL_ID',
+    'STREAMER_NAME',
+    'STREAMER_AVATAR',
+    'BOT_CHANNEL_ID',
+    'BOT_NAME',
+    'BOT_AVATAR',
+    'MANUAL_VIDEO_ID',
+    'VKPLAY_STREAM_KEY',
+    'VKPLAY_ACCESS_TOKEN',
+    'VKPLAY_REFRESH_TOKEN',
+    'VKPLAY_CHANNEL_SLUG',
+    'VKPLAY_CHANNEL_AVATAR',
+    'LIKE_SOUND_FILE',
+    'GIVEAWAY_SOUND_FILE',
+    'GIVEAWAY_END_SOUND_FILE'
+  ];
+  for (const key of mustBeEmpty) {
+    if (typeof template[key] === 'string' && template[key] !== '') {
+      throw new Error(`В шаблоне БД обнаружено пользовательское значение ${key}`);
     }
-    
-    // Также добавляем bg-script в scripts для удобства
-    if (!packageJson.scripts) {
-      packageJson.scripts = {};
+  }
+  const mustBeEmptyObjects = [
+    'SOUND_COMMANDS',
+    'MOD_SOUND_COMMANDS',
+    'VIP_SOUND_COMMANDS',
+    'TEXT_COMMANDS',
+    'OBS_SOURCES'
+  ];
+  for (const key of mustBeEmptyObjects) {
+    const value = template[key];
+    if (value && typeof value === 'object' && Object.keys(value).length > 0) {
+      throw new Error(`В шаблоне БД обнаружены пользовательские данные ${key}`);
     }
-    packageJson.scripts.start = "node bg-script.js";
-    
-    fs.writeFileSync(packageJsonPath, JSON.stringify(packageJson, null, 2));
-    console.log('✅ package.json configured for integrated server');
+  }
+  for (const key of ['LINKS', 'OBS_SCENES']) {
+    if (Array.isArray(template[key]) && template[key].length > 0) {
+      throw new Error(`В шаблоне БД обнаружены пользовательские данные ${key}`);
+    }
+  }
+  if ('users' in template || 'likes' in template || 'obsSources' in template) {
+    throw new Error('В шаблоне БД обнаружены пользовательские поля (users/likes/obsSources)');
+  }
+}
+
+function assertBuildIsSafe() {
+  const forbiddenPaths = [
+    path.join(buildDir, 'db.json'),
+    path.join(buildDir, 'encryption.key'),
+    path.join(buildDir, 'bg-script.log'),
+    path.join(buildDir, 'src', 'db.json')
+  ];
+  for (const forbidden of forbiddenPaths) {
+    if (fs.existsSync(forbidden)) {
+      throw new Error(`В сборку попал запрещённый файл: ${forbidden}`);
+    }
+  }
+  if (!fs.existsSync(path.join(buildDir, 'db.default.json'))) {
+    throw new Error('В сборке отсутствует db.default.json');
+  }
+  if (!fs.existsSync(path.join(buildDir, 'sounds'))) {
+    throw new Error('В сборке отсутствует папка sounds/');
+  }
+}
+
+function getFolderSize(targetPath) {
+  try {
+    const stat = fs.statSync(targetPath);
+    if (stat.isFile()) return `${(stat.size / (1024 * 1024)).toFixed(2)} MB`;
   } catch (e) {
-    console.warn('⚠️ Could not parse package.json:', e.message);
+    return '0.00 MB';
   }
-}
 
-// ========== 9. Создаём VzBot.exe ==========
-console.log('🔨 Creating VzBot.exe...');
-const nwExePath = path.join(buildDir, 'nw.exe');
-const vzbotExePath = path.join(buildDir, 'VzBot.exe');
-
-if (fs.existsSync(nwExePath)) {
-  // Копируем и переименовываем
-  fs.copyFileSync(nwExePath, vzbotExePath);
-  const sizeMB = (fs.statSync(vzbotExePath).size / (1024 * 1024)).toFixed(2);
-  console.log(`✅ Created VzBot.exe (${sizeMB} MB)`);
-  
-  // Удаляем исходный nw.exe
-  try { fs.unlinkSync(nwExePath); } catch (e) {}
-} else if (fs.existsSync(vzbotExePath)) {
-  console.log('✅ VzBot.exe already exists');
-} else {
-  console.error('❌ Cannot create VzBot.exe - nw.exe not found!');
-}
-
-// ========== 10. Создаём вспомогательные файлы ==========
-console.log('📄 Creating support files...');
-
-// Launch script for debugging
-const launchBat = `@echo off
-echo VzBot Launcher
-echo ================
-echo.
-echo Starting VzBot Integrated Edition...
-echo Using: %~nx0
-echo Directory: %~dp0
-echo.
-echo This version runs the server and UI in the same process.
-echo.
-echo Press any key to start...
-pause >nul
-
-REM Set data directory to application folder
-set YTBOT_DATA_DIR=%~dp0
-set NWJS_PARENT=1
-
-REM Launch the application
-"%~dp0VzBot.exe"
-echo.
-echo VzBot has exited.
-pause
-`;
-
-fs.writeFileSync(path.join(buildDir, 'Launch.bat'), launchBat);
-
-// README для пользователей
-const readme = `# VzBot - Streaming Bot Application (Integrated Edition)
-
-## What's New
-This version integrates the server directly into the NW.js process for better performance and reliability.
-
-## Quick Start
-1. Run "Launch.bat" (recommended for first time)
-2. Or double-click "VzBot.exe"
-
-## Data Location
-- Configuration: %APPDATA%\\VzBot\\db.json
-- Application data: Same folder as VzBot.exe (portable mode)
-
-## Features
-- Integrated server runs in same process as UI
-- YouTube, Twitch, VK Play Live chat integration
-- OBS Studio control and widgets
-- Custom sound commands system
-- Giveaway and loyalty system
-
-## Troubleshooting
-1. First startup may take 30 seconds
-2. Press F12 to open developer tools
-3. Check logs in %TEMP%\\vzbot_logs\\
-4. Ensure Visual C++ Redistributable is installed
-
-## Portable Mode
-All data is stored in the application folder by default.
-To reset settings, delete "db.json" in the app folder.
-
-GitHub: https://github.com/Valtezz/vzbot
-`;
-
-fs.writeFileSync(path.join(buildDir, 'README.md'), readme);
-
-// Version info file
-const versionInfo = {
-  version: "2.2.0",
-  buildDate: new Date().toISOString(),
-  architecture: "Integrated (Server + UI in one process)",
-  features: ["YouTube Chat", "Twitch Chat", "VK Play Live", "OBS Control", "Portable Mode"]
-};
-
-fs.writeFileSync(
-  path.join(buildDir, 'version.json'), 
-  JSON.stringify(versionInfo, null, 2)
-);
-
-console.log('\n✅ Build completed successfully!');
-console.log(`📁 Output: ${buildDir}`);
-console.log(`📁 Executable: ${path.join(buildDir, 'VzBot.exe')}`);
-console.log(`🗂️ Total size: ${getFolderSize(buildDir)}`);
-
-console.log('\n📦 Application structure:');
-printDirTree(buildDir, '', 2);
-
-console.log('\n🚀 Next steps:');
-console.log('1. Run "Launch.bat" to test the application');
-console.log('2. Application runs in portable mode by default');
-console.log('3. Press F12 to open developer console');
-
-// ========== Вспомогательные функции ==========
-
-function copyDir(src, dest) {
-  if (!fs.existsSync(dest)) {
-    fs.mkdirSync(dest, { recursive: true });
-  }
-  
-  const entries = fs.readdirSync(src, { withFileTypes: true });
-  
-  for (const entry of entries) {
-    const srcPath = path.join(src, entry.name);
-    const destPath = path.join(dest, entry.name);
-    
-    if (entry.isDirectory()) {
-      // Пропускаем ненужные директории
-      if (entry.name !== 'node_modules' && entry.name !== '.git' && 
-          entry.name !== '__pycache__' && entry.name !== '.github' &&
-          entry.name !== 'test' && entry.name !== 'tests') {
-        copyDir(srcPath, destPath);
-      }
-    } else {
-      // Пропускаем ненужные файлы
-      if (!entry.name.includes('.log') && 
-          entry.name !== 'start-nw.vbs' &&
-          entry.name !== 'package.temp.json' &&
-          !entry.name.startsWith('.') &&
-          !entry.name.endsWith('.test.js') &&
-          !entry.name.endsWith('.spec.js')) {
-        fs.copyFileSync(srcPath, destPath);
-      }
-    }
-  }
-}
-
-function getFolderSize(dir) {
   let size = 0;
-  
   function traverse(currentDir) {
-    const entries = fs.readdirSync(currentDir, { withFileTypes: true });
-    
-    for (const entry of entries) {
+    for (const entry of fs.readdirSync(currentDir, { withFileTypes: true })) {
       const fullPath = path.join(currentDir, entry.name);
-      
-      if (entry.isDirectory()) {
-        traverse(fullPath);
-      } else {
+      if (entry.isDirectory()) traverse(fullPath);
+      else {
         try {
-          const stat = fs.statSync(fullPath);
-          size += stat.size;
+          size += fs.statSync(fullPath).size;
         } catch (e) {
           // ignore
         }
       }
     }
   }
-  
   try {
-    traverse(dir);
-  } catch (e) {
-    // fallback
-  }
-  
-  const sizeMB = size / (1024 * 1024);
-  return `${sizeMB.toFixed(2)} MB`;
-}
-
-function printDirTree(dir, prefix = '', maxDepth = 3) {
-  if (maxDepth <= 0) return;
-  
-  try {
-    const entries = fs.readdirSync(dir, { withFileTypes: true });
-    const files = entries.filter(e => !e.isDirectory()).map(e => e.name);
-    const dirs = entries.filter(e => e.isDirectory()).map(e => e.name);
-    
-    // Фильтруем скрытые и системные файлы/папки
-    const visibleFiles = files.filter(f => !f.startsWith('.') && !f.endsWith('.log'));
-    const visibleDirs = dirs.filter(d => !d.startsWith('.') && d !== 'node_modules');
-    
-    // Выводим файлы
-    visibleFiles.forEach((file, index) => {
-      const isLast = index === visibleFiles.length - 1 && visibleDirs.length === 0;
-      const connector = isLast ? '└── ' : '├── ';
-      const filePath = path.join(dir, file);
-      
-      try {
-        const stat = fs.statSync(filePath);
-        const sizeKB = Math.round(stat.size / 1024);
-        console.log(`${prefix}${connector}${file} (${sizeKB} KB)`);
-      } catch (e) {
-        console.log(`${prefix}${connector}${file}`);
-      }
-    });
-    
-    // Выводим директории
-    visibleDirs.forEach((dirName, index) => {
-      const isLast = index === visibleDirs.length - 1;
-      const connector = isLast ? '└── ' : '├── ';
-      const newPrefix = prefix + (isLast ? '    ' : '│   ');
-      
-      console.log(`${prefix}${connector}${dirName}/`);
-      printDirTree(path.join(dir, dirName), newPrefix, maxDepth - 1);
-    });
+    traverse(targetPath);
   } catch (e) {
     // ignore
   }
+  return `${(size / (1024 * 1024)).toFixed(2)} MB`;
 }
+
+main().catch((error) => {
+  console.error('\n❌ Build failed:', error.message);
+  if (error.stack) console.error(error.stack);
+  process.exit(1);
+});

@@ -675,7 +675,7 @@ tr:hover td { background: rgba(79, 110, 247, 0.08); }
 /* ===== OAUTH ===== */
 .oauth-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 9px;
 }
 @media (max-width: 900px) {
@@ -715,6 +715,13 @@ tr:hover td { background: rgba(79, 110, 247, 0.08); }
   display: flex;
   align-items: center;
   gap: 6px;
+}
+.oauth-profile span {
+  font-size: 13px;
+  font-weight: 600;
+  color: #e2e8f0;
+}
+.oauth-item > .btn {
   margin-left: auto;
 }
 

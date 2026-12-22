@@ -1,16 +1,27 @@
 const path = require('path');
 const fs = require('fs');
+const { getDataDir, getUiDir, getResourceDir } = require('./paths.js');
 
 // __filename and __dirname are available in CommonJS
 
-// PNG иконки в src/icons/ (используются для NW.js окна)
-const ICONS_DIR_PNG = path.join(__dirname, 'icons');
-// ICO иконки в src/app.nw/icons/ (используются для favicon и header дашборда)
-const ICONS_DIR_ICO = path.join(__dirname, 'app.nw', 'icons');
-// Иконка для дашборда (favicon + header)
-const ICON_DEST_APP = path.join(__dirname, 'app.nw', 'icon.ico');
-// Иконка для NW.js окна (PNG) — та же папка app.nw
-const ICON_DEST_NW = path.join(__dirname, 'app.nw', 'icon.png');
+const APP_NW_DIR = getUiDir();
+const DATA_ICONS_DIR = path.join(getDataDir(), 'icons');
+const DATA_ICON_ICO = path.join(DATA_ICONS_DIR, 'icon.ico');
+const DATA_ICON_PNG = path.join(DATA_ICONS_DIR, 'icon.png');
+
+/** Найти файл иконки в ресурсах (dev: src/icons + src/app.nw/icons, dist: icons/) */
+function findIconFile(filename) {
+  const candidates = [
+    path.join(getResourceDir(), 'icons'),
+    path.join(APP_NW_DIR, 'icons'),
+    APP_NW_DIR
+  ];
+  for (const dir of candidates) {
+    const filePath = path.join(dir, filename);
+    if (fs.existsSync(filePath)) return filePath;
+  }
+  return null;
+}
 
 /**
  * Определить праздничную иконку по дате
@@ -71,22 +82,56 @@ function getHolidayIcon(date = new Date()) {
  */
 function setupHolidayIcon(date = new Date()) {
   const holiday = getHolidayIcon(date);
-  
-  // Копируем PNG иконку для NW.js окна
-  const iconSrcPng = path.join(ICONS_DIR_PNG, holiday.icon + '.png');
-  if (fs.existsSync(iconSrcPng)) {
-    fs.copyFileSync(iconSrcPng, ICON_DEST_NW);
-    console.log(`🎨 Праздничная иконка: ${holiday.label} → icon.png (NW.js)`);
-  } else {
-    console.warn(`⚠ PNG иконка не найдена: ${iconSrcPng}`);
+  const iconName = holiday.icon;
+
+  try {
+    if (!fs.existsSync(DATA_ICONS_DIR)) {
+      fs.mkdirSync(DATA_ICONS_DIR, { recursive: true });
+    }
+  } catch (e) {
+    console.warn(`⚠ Не удалось создать каталог иконок: ${DATA_ICONS_DIR}: ${e.message}`);
   }
-  
-  // Копируем ICO иконку для favicon и header дашборда
-  const iconSrcIco = path.join(ICONS_DIR_ICO, holiday.icon + '.ico');
-  if (fs.existsSync(iconSrcIco)) {
-    fs.copyFileSync(iconSrcIco, ICON_DEST_APP);
+
+  // Копируем PNG иконку в пользовательский каталог (для routes и как запасной вариант)
+  const iconSrcPng = findIconFile(iconName + '.png');
+  if (iconSrcPng) {
+    try {
+      fs.copyFileSync(iconSrcPng, DATA_ICON_PNG);
+    } catch (e) {
+      console.warn(`⚠ Не удалось сохранить PNG иконку в dataDir: ${e.message}`);
+    }
+    // Best-effort: обновляем иконку NW.js окна в папке UI, если она доступна для записи
+    try {
+      const destPng = path.join(APP_NW_DIR, 'icon.png');
+      if (path.resolve(iconSrcPng) !== path.resolve(destPng)) {
+        fs.copyFileSync(iconSrcPng, destPng);
+      }
+    } catch (e) {
+      // Ресурсная папка может быть read-only — это не критично
+    }
+    console.log(`🎨 Праздничная иконка: ${holiday.label} → icon.png`);
   } else {
-    console.warn(`⚠ ICO иконка не найдена: ${iconSrcIco}`);
+    console.warn(`⚠ PNG иконка не найдена: ${iconName}.png`);
+  }
+
+  // Копируем ICO иконку для favicon и header дашборда
+  const iconSrcIco = findIconFile(iconName + '.ico');
+  if (iconSrcIco) {
+    try {
+      fs.copyFileSync(iconSrcIco, DATA_ICON_ICO);
+    } catch (e) {
+      console.warn(`⚠ Не удалось сохранить ICO иконку в dataDir: ${e.message}`);
+    }
+    try {
+      const destIco = path.join(APP_NW_DIR, 'icon.ico');
+      if (path.resolve(iconSrcIco) !== path.resolve(destIco)) {
+        fs.copyFileSync(iconSrcIco, destIco);
+      }
+    } catch (e) {
+      // Ресурсная папка может быть read-only
+    }
+  } else {
+    console.warn(`⚠ ICO иконка не найдена: ${iconName}.ico`);
   }
   
   return { icon: holiday.icon, label: holiday.label };

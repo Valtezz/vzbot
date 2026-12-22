@@ -507,4 +507,4 @@ async function stopYouTube() {
   await stopChat();
 }
 
-module.exports = { setYoutubeConfig, initYouTube, stopYouTube };
+module.exports = { setYoutubeConfig, initYouTube, stopYouTube, sendChatMessage };

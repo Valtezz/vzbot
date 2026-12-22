@@ -4,11 +4,10 @@ const path = require('path');
 
 const { state } = require('./state.js');
 const { encryptSecretFields, decryptSecretFields, isEncrypted } = require('./crypto.js');
-const { getDataDir, getDbPath } = require('./paths.js');
+const { getDbPath, getTemplateDbPath } = require('./paths.js');
 
 // __filename and __dirname are available in CommonJS
 
-const DB_PATH = getDbPath();
 // Изоляция тестов: `node --test` выставляет NODE_TEST_CONTEXT в дочерних процессах.
 // Дополнительно путь можно переопределить через YTBOT_DB_PATH (например, для тестового сервера).
 const TEST_DB_PATH = path.join(os.tmpdir(), `ytbot-test-db-${process.pid}.json`);
@@ -20,7 +19,7 @@ if (process.env.NODE_TEST_CONTEXT) {
 }
 
 function resolveDbPath() {
-  return process.env.YTBOT_DB_PATH || (process.env.NODE_TEST_CONTEXT ? TEST_DB_PATH : DB_PATH);
+  return process.env.YTBOT_DB_PATH || (process.env.NODE_TEST_CONTEXT ? TEST_DB_PATH : getDbPath());
 }
 
 // === Значения по умолчанию ===
@@ -32,8 +31,17 @@ const DEFAULTS = {
   OBS_PASSWORD: '',
   MANUAL_VIDEO_ID: '',
   STREAMER_CHANNEL_ID: '',
+  STREAMER_NAME: '',
+  STREAMER_AVATAR: '',
+  BOT_CHANNEL_ID: '',
+  BOT_NAME: '',
+  BOT_AVATAR: '',
   TWITCH_CHANNEL: '',
+  TWITCH_CHANNEL_AVATAR: '',
   TWITCH_OAUTH: '',
+  TWITCH_CLIENT_ID: '',
+  TWITCH_CLIENT_SECRET: '',
+  TWITCH_REDIRECT_URI: 'http://localhost:3456/api/twitch/callback',
   VKPLAY_STREAM_KEY: '',
   VKPLAY_CLIENT_ID: '',
   VKPLAY_CLIENT_SECRET: '',
@@ -42,6 +50,7 @@ const DEFAULTS = {
   VKPLAY_REFRESH_TOKEN: '',
   VKPLAY_EXPIRES_AT: 0,
   VKPLAY_CHANNEL_SLUG: '',
+  VKPLAY_CHANNEL_AVATAR: '',
   CHAT_MESSAGE_HIDE_MS: 15000,
   CLIENT_ID: '',
   CLIENT_SECRET: '',
@@ -92,6 +101,65 @@ function deepMerge(target, source) {
   return result;
 }
 
+function cloneValue(value) {
+  if (value === null || typeof value !== 'object') return value;
+  return JSON.parse(JSON.stringify(value));
+}
+
+function createCleanDataFields(data = {}) {
+  return {
+    users: data.users && typeof data.users === 'object' ? data.users : {},
+    likes: data.likes || 0,
+    lastSoundLikeMilestone: data.lastSoundLikeMilestone || 0,
+    lastGiveawayLikeMilestone: data.lastGiveawayLikeMilestone || 0,
+    widgetStyle: data.widgetStyle || '',
+    obsSources: data.obsSources && typeof data.obsSources === 'object' ? data.obsSources : {}
+  };
+}
+
+/**
+ * Оставить только известные настройки из DEFAULTS (без пользовательских данных)
+ */
+function normalizeConfig(source) {
+  const merged = deepMerge(DEFAULTS, source || {});
+  const config = {};
+  for (const key of Object.keys(DEFAULTS)) {
+    config[key] = merged[key] !== undefined ? merged[key] : cloneValue(DEFAULTS[key]);
+  }
+  return config;
+}
+
+/**
+ * Синхронизировать state.db со значениями config + чистыми полями данных
+ */
+function applyConfigToState(config, data = {}) {
+  const db = createCleanDataFields(data);
+  for (const key of Object.keys(DEFAULTS)) {
+    if (config[key] !== undefined) {
+      db[key] = config[key];
+    }
+  }
+  state.db = db;
+}
+
+/**
+ * Загрузить шаблон чистой БД (db.default.json) из ресурсов приложения
+ */
+function loadTemplateConfig() {
+  const templatePath = getTemplateDbPath();
+  let template = {};
+  if (templatePath && fs.existsSync(templatePath)) {
+    try {
+      const raw = fs.readFileSync(templatePath, 'utf8');
+      const parsed = JSON.parse(raw);
+      template = decryptSecretFields(parsed || {});
+    } catch (e) {
+      console.error('Ошибка чтения шаблона db.default.json:', e.message);
+    }
+  }
+  return normalizeConfig(template);
+}
+
 // === Загрузка CONFIG из db.json ===
 function loadDb(cfg) {
   const dbPath = cfg?.DB_PATH || resolveDbPath();
@@ -110,81 +178,20 @@ function loadDb(cfg) {
       const decrypted = decryptSecretFields(parsed);
 
       // Собираем CONFIG: дефолты + данные из db.json (decrypted переопределяет DEFAULTS)
-      const config = deepMerge(DEFAULTS, decrypted);
+      const config = normalizeConfig(decrypted);
 
       // Заполняем state.db из merged config (не из raw parsed)
-      state.db = {
-        users: decrypted.users || {},
-        likes: decrypted.likes || 0,
-        lastSoundLikeMilestone: decrypted.lastSoundLikeMilestone || 0,
-        lastGiveawayLikeMilestone: decrypted.lastGiveawayLikeMilestone || 0,
-        widgetStyle: decrypted.widgetStyle || '',
-        obsSources: decrypted.obsSources || {},
-        // Загружаем все ключи из merged config (дефолты + данные из файла)
-        TEST_MODE: config.TEST_MODE,
-        AUTO_OPEN_ADMIN: config.AUTO_OPEN_ADMIN,
-        WEB_PORT: config.WEB_PORT,
-        OBS_URL: config.OBS_URL,
-        OBS_PASSWORD: config.OBS_PASSWORD,
-        MANUAL_VIDEO_ID: config.MANUAL_VIDEO_ID,
-        STREAMER_CHANNEL_ID: config.STREAMER_CHANNEL_ID,
-        TWITCH_CHANNEL: config.TWITCH_CHANNEL,
-        TWITCH_OAUTH: config.TWITCH_OAUTH,
-        VKPLAY_STREAM_KEY: config.VKPLAY_STREAM_KEY,
-        VKPLAY_CLIENT_ID: config.VKPLAY_CLIENT_ID,
-        VKPLAY_CLIENT_SECRET: config.VKPLAY_CLIENT_SECRET,
-        VKPLAY_REDIRECT_URI: config.VKPLAY_REDIRECT_URI,
-        VKPLAY_ACCESS_TOKEN: config.VKPLAY_ACCESS_TOKEN,
-        VKPLAY_REFRESH_TOKEN: config.VKPLAY_REFRESH_TOKEN,
-        VKPLAY_EXPIRES_AT: config.VKPLAY_EXPIRES_AT,
-        VKPLAY_CHANNEL_SLUG: config.VKPLAY_CHANNEL_SLUG,
-        CHAT_MESSAGE_HIDE_MS: config.CHAT_MESSAGE_HIDE_MS,
-        CLIENT_ID: config.CLIENT_ID,
-        CLIENT_SECRET: config.CLIENT_SECRET,
-        REDIRECT_URI: config.REDIRECT_URI,
-        STREAMER_REFRESH_TOKEN: config.STREAMER_REFRESH_TOKEN,
-        BOT_REFRESH_TOKEN: config.BOT_REFRESH_TOKEN,
-        CURRENCY_NAME: config.CURRENCY_NAME,
-        COINS_PER_MESSAGE: config.COINS_PER_MESSAGE,
-        SOUND_PRICE: config.SOUND_PRICE,
-        VIP_SOUND_PRICE: config.VIP_SOUND_PRICE,
-        MOD_SOUND_PRICE: config.MOD_SOUND_PRICE,
-        SOUND_COMMANDS: config.SOUND_COMMANDS || {},
-        MOD_SOUND_COMMANDS: config.MOD_SOUND_COMMANDS || {},
-        VIP_SOUND_COMMANDS: config.VIP_SOUND_COMMANDS || {},
-        LIKE_SOUND_STEP: config.LIKE_SOUND_STEP,
-        LIKE_SOUND_FILE: config.LIKE_SOUND_FILE,
-        LIKE_MILESTONE_STEP: config.LIKE_MILESTONE_STEP,
-        GIVEAWAY_TRIGGER: config.GIVEAWAY_TRIGGER,
-        GIVEAWAY_SOUND_FILE: config.GIVEAWAY_SOUND_FILE,
-        GIVEAWAY_END_SOUND_FILE: config.GIVEAWAY_END_SOUND_FILE,
-        LIKE_MULTIPLIER: config.LIKE_MULTIPLIER,
-        GIVEAWAY_DURATION_MS: config.GIVEAWAY_DURATION_MS,
-        LIKE_CHECK_INTERVAL_MS: config.LIKE_CHECK_INTERVAL_MS,
-        POST_INTERVAL_MS: config.POST_INTERVAL_MS,
-        INACTIVITY_LIMIT_MS: config.INACTIVITY_LIMIT_MS,
-        COMMAND_COOLDOWN_MS: config.COMMAND_COOLDOWN_MS,
-        TEXT_COMMANDS: config.TEXT_COMMANDS || {},
-        LINKS: config.LINKS || [],
-        OBS_SOURCES: config.OBS_SOURCES || {},
-        OBS_AUTO_ADD_SOURCES: config.OBS_AUTO_ADD_SOURCES,
-        OBS_SCENES: config.OBS_SCENES || []
-      };
+      applyConfigToState(config, decrypted);
+      state.config = config;
 
       return config;
     } else {
+      // Первый запуск: создаём чистую БД из шаблона (только API-ключи и настройки по умолчанию)
+      const config = loadTemplateConfig();
+      applyConfigToState(config, {});
+      state.config = config;
       saveDbSync(dbPath);
-      state.config = { ...DEFAULTS };
-      state.db = {
-        users: {},
-        likes: 0,
-        lastSoundLikeMilestone: 0,
-        lastGiveawayLikeMilestone: 0,
-        widgetStyle: '',
-        obsSources: {},
-        ...DEFAULTS
-      };
-      return state.config;
+      return config;
     }
   } catch (e) {
     console.error('Ошибка чтения db.json:', e.message);
@@ -239,23 +246,8 @@ function _saveDbImpl(pathToUse) {
       obsSources: state.db.obsSources || existingDb.obsSources || {}
     };
     
-    // Добавляем только те поля, которые есть в state.db
-    const keys = ['TEST_MODE', 'AUTO_OPEN_ADMIN', 'WEB_PORT', 'OBS_URL', 'OBS_PASSWORD',
-      'MANUAL_VIDEO_ID', 'STREAMER_CHANNEL_ID', 'TWITCH_CHANNEL', 'TWITCH_OAUTH',
-      'VKPLAY_STREAM_KEY',
-      'VKPLAY_CLIENT_ID', 'VKPLAY_CLIENT_SECRET', 'VKPLAY_REDIRECT_URI',
-      'VKPLAY_ACCESS_TOKEN', 'VKPLAY_REFRESH_TOKEN', 'VKPLAY_EXPIRES_AT', 'VKPLAY_CHANNEL_SLUG',
-      'CHAT_MESSAGE_HIDE_MS', 'CLIENT_ID', 'CLIENT_SECRET',
-      'REDIRECT_URI', 'STREAMER_REFRESH_TOKEN', 'BOT_REFRESH_TOKEN', 'CURRENCY_NAME',
-      'COINS_PER_MESSAGE', 'SOUND_PRICE', 'VIP_SOUND_PRICE', 'MOD_SOUND_PRICE',
-      'SOUND_COMMANDS', 'MOD_SOUND_COMMANDS', 'VIP_SOUND_COMMANDS', 'LIKE_SOUND_STEP',
-      'LIKE_SOUND_FILE', 'LIKE_MILESTONE_STEP', 'GIVEAWAY_TRIGGER', 'GIVEAWAY_SOUND_FILE',
-      'GIVEAWAY_END_SOUND_FILE', 'LIKE_MULTIPLIER', 'GIVEAWAY_DURATION_MS',
-      'LIKE_CHECK_INTERVAL_MS', 'POST_INTERVAL_MS', 'INACTIVITY_LIMIT_MS',
-      'COMMAND_COOLDOWN_MS', 'TEXT_COMMANDS', 'LINKS', 'OBS_SOURCES',
-      'OBS_AUTO_ADD_SOURCES', 'OBS_SCENES',
-      'WELCOME_ENABLED', 'WELCOME_MESSAGE'
-    ];
+    // Добавляем все ключи настроек из DEFAULTS
+    const keys = Object.keys(DEFAULTS);
     
     for (let i = 0; i < keys.length; i++) {
       const k = keys[i];
@@ -340,4 +332,4 @@ function getOrCreateUser(userId, displayName, roles = {}) {
   return state.db.users[userId];
 }
 
-module.exports = { loadDb, saveDb, _resetSaveDbTimer, saveDbSync, updateConfig, getOrCreateUser };
+module.exports = { loadDb, saveDb, _resetSaveDbTimer, saveDbSync, updateConfig, getOrCreateUser, DEFAULTS };
