@@ -209,10 +209,14 @@ async function initSingleYouTubeChannel(fallbackConfig) {
   let liveChatId = null;
   let channelId = null;
   
+  addLog(`[YouTube] Поиск активной трансляции для videoId: ${videoId}`, 'info');
+  
   // Пробуем получить liveChatId и channelId, используя доступные токены
   const tokens = [];
   if (config.BOT_REFRESH_TOKEN) tokens.push({ type: 'BOT', token: config.BOT_REFRESH_TOKEN });
   if (config.STREAMER_REFRESH_TOKEN) tokens.push({ type: 'STREAMER', token: config.STREAMER_REFRESH_TOKEN });
+  
+  addLog(`[YouTube] Доступные токены: ${tokens.map(t => t.type).join(', ') || 'нет'}`, 'info');
   
   for (const { type, token } of tokens) {
     try {
@@ -227,27 +231,36 @@ async function initSingleYouTubeChannel(fallbackConfig) {
       const yt = google.youtube({ version: 'v3', auth: oauth2 });
 
       const { data } = await yt.videos.list({
-        part: ['liveStreamingDetails', 'snippet'],
+        part: ['liveStreamingDetails', 'snippet', 'status'],
         id: [videoId]
       });
 
       if (data.items && data.items.length > 0) {
-        channelId = data.items[0].snippet?.channelId;
-        if (data.items[0].liveStreamingDetails?.activeLiveChatId) {
-          liveChatId = data.items[0].liveStreamingDetails.activeLiveChatId;
+        const video = data.items[0];
+        const videoStatus = video.status?.uploadStatus || video.snippet?.liveBroadcastContent || 'unknown';
+        addLog(`[YouTube] Статус видео ${videoId}: ${videoStatus}`, 'info');
+        
+        channelId = video.snippet?.channelId;
+        if (video.liveStreamingDetails?.activeLiveChatId) {
+          liveChatId = video.liveStreamingDetails.activeLiveChatId;
           addLog(`[YouTube] liveChatId: ${liveChatId} (получен через ${type})`, 'success');
           break; // Успешно получили liveChatId
         } else {
-          addLog(`[YouTube] liveChatId не найден — чат отключён на стриме`, 'warn');
+          addLog(`[YouTube] liveChatId не найден — чат отключён или видео не live (статус: ${videoStatus})`, 'warn');
         }
         addLog(`[YouTube] channelId: ${channelId}`, 'info');
         // Если liveChatId не найден, но channelId получен, продолжаем
         break;
       } else {
-        addLog(`[YouTube] Видео не найдено через токен ${type}`, 'warn');
+        addLog(`[YouTube] Видео ${videoId} не найдено через токен ${type}`, 'warn');
       }
     } catch (err) {
-      addLog(`[YouTube] Ошибка получения данных через токен ${type}: ${err.message}`, 'warn');
+      const errorMsg = err.message || 'Неизвестная ошибка';
+      if (errorMsg.includes('auth') || errorMsg.includes('token') || errorMsg.includes('permission')) {
+        addLog(`[YouTube] Токен ${type} не имеет доступа к видео ${videoId}: ${errorMsg}`, 'warn');
+      } else {
+        addLog(`[YouTube] Ошибка получения данных через токен ${type}: ${errorMsg}`, 'warn');
+      }
       // Пробуем следующий токен
     }
   }
@@ -260,19 +273,26 @@ async function initSingleYouTubeChannel(fallbackConfig) {
   
   if (!channelId) {
     addLog(`[YouTube] Не удалось получить channelId. Проверьте токены и STREAMER_CHANNEL_ID.`, 'error');
+    addLog(`[YouTube] Убедитесь, что для videoId ${videoId} есть активная трансляция с включённым чатом`, 'error');
     return;
   }
   
   // Сохраняем liveChatId в state для отправки сообщений
   if (liveChatId) {
     state.liveChatId = liveChatId;
+    addLog(`[YouTube] liveChatId сохранён в state для отправки сообщений`, 'success');
+  } else {
+    addLog(`[YouTube] liveChatId не найден — возможно, чат отключён на трансляции или видео не live`, 'warn');
+    addLog(`[YouTube] Подключение через channelId ${channelId} (отправка сообщений будет недоступна)`, 'info');
   }
+
+  try {
 
     // Подключаемся через youtube-chat (новый API: LiveChat.start())
     const { LiveChat } = require('youtube-chat');
-    addLog(`[YouTube] Подключение к чату (channelId: ${channelId})`, 'info');
+    addLog(`[YouTube] Подключение к чату (liveId: ${videoId})`, 'info');
     
-    const chatInstance = new LiveChat({ channelId });
+    const chatInstance = new LiveChat({ liveId: videoId });
 
     // Слушаем события
     chatInstance.on('connected', () => {
@@ -284,21 +304,26 @@ async function initSingleYouTubeChannel(fallbackConfig) {
     chatInstance.on('chat', (chatItem) => {
       const author = chatItem.authorName || chatItem.author?.name || chatItem.author?.displayName || chatItem.author?.nickname || chatItem.author?.channelId || 'Unknown';
       const userId = chatItem.author?.channelId || chatItem.channelId;
-      const text = (chatItem.message || []).map(m => m.text || '').join(' ').trim();
+      const rawMessages = chatItem.message || [];
+      const text = rawMessages.map(m => m.text || '').join(' ').trim();
 
-      if (!text) return;
+      if (!text) {
+        addLog(`[YouTube] Пустое сообщение от ${author}, пропускаем`, 'debug');
+        return;
+      }
 
-      // Debug: логирование raw полей авторства
-      if (!chatItem.authorName && !chatItem.author?.name) {
-        addLog(`[YouTube] Raw author fields: ${JSON.stringify({ authorId: chatItem.authorId, authorName: chatItem.authorName, authorKeys: Object.keys(chatItem.author || {}) }).substring(0, 200)}`, 'warn');
+      addLog(`[YouTube] Получено сообщение от ${author} (${userId}): ${text.substring(0, 100)}`, 'info');
+      
+      // Отладочная информация
+      if (rawMessages.length > 0) {
+        addLog(`[YouTube] Частей сообщения: ${rawMessages.length}`, 'debug');
       }
 
       const isOwner = chatItem.authorBadges?.some(b => b.name === 'Owner') || false;
       const isMod = chatItem.authorBadges?.some(b => b.name === 'Moderator') || false;
       const isVip = state.db.users[userId]?.isVip || false;
 
-      addLog(`[YouTube] Чат: ${author}: ${text}`, 'info');
-
+      // Обрабатываем команду
       processCommand(userId, author, text, isOwner, isMod, isVip, `youtube:${config.MANUAL_VIDEO_ID || state.currentStreamId}`);
     });
 
@@ -363,15 +388,25 @@ async function processCommand(userId, author, text, isOwner, isMod, isVip, strea
   }
   saveDb();
 
+  addLog(`[YouTube] Обработка команды от ${user.name} (${userId}): ${text.substring(0, 50)}`, 'info');
+
   // Отправка приветствия новому пользователю
   sendWelcomeMessage(userId, user.name, streamId);
 
+  // Проверяем, должно ли сообщение отображаться в виджете чата
+  const shouldShow = shouldShowInChatWidget(text);
+  addLog(`[YouTube] shouldShowInChatWidget("${text.substring(0, 30)}...") = ${shouldShow}`, 'debug');
+  
   // Вывод в прозрачный виджет чата OBS (исключая команды и триггер раздачи)
-  if (shouldShowInChatWidget(text)) {
+  if (shouldShow) {
     // Используем displayName как fallback если user.name пустой
     const displayName = user.name || author || userId;
+    const messageId = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    
+    addLog(`[YouTube] Отправка в OBS виджет чата: ${displayName}: ${text.substring(0, 40)}...`, 'info');
+    
     broadcastChat('message', {
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      id: messageId,
       author: displayName,
       text,
       isOwner: user.isOwner,
@@ -380,6 +415,8 @@ async function processCommand(userId, author, text, isOwner, isMod, isVip, strea
       hideMs: Number(state.config.CHAT_MESSAGE_HIDE_MS ?? 15000),
       platform: 'youtube'
     });
+  } else {
+    addLog(`[YouTube] Сообщение не будет показано в OBS виджете (команда/триггер)`, 'debug');
   }
 
   // В тестовом режиме не обрабатываем команды — только читаем чат
@@ -397,21 +434,21 @@ async function processCommand(userId, author, text, isOwner, isMod, isVip, strea
 
   // Встроенные команды
   if (cmd === '!баланс' || cmd === '!коины') {
-    await sendChatMessage(`@${user.name}, у вас ${user.coins} ${state.config.CURRENCY_NAME}.`, channelName);
+    await sendChatMessage(`@${user.name}, у вас ${user.coins} ${state.config.CURRENCY_NAME}.`);
     return;
   }
 
   if (cmd === '!команды' || cmd === '!звуки') {
     const sounds = Object.keys(state.config.SOUND_COMMANDS || {}).join(', ');
     const texts = Object.keys(state.config.TEXT_COMMANDS || {}).join(', ');
-    await sendChatMessage(`Звуки (${state.config.SOUND_PRICE} ${state.config.CURRENCY_NAME}): ${sounds || 'нет'} | Инфо: ${texts || 'нет'}`, channelName);
+    await sendChatMessage(`Звуки (${state.config.SOUND_PRICE} ${state.config.CURRENCY_NAME}): ${sounds || 'нет'} | Инфо: ${texts || 'нет'}`);
     return;
   }
 
   // Текстовые команды
   if (state.config.TEXT_COMMANDS && state.config.TEXT_COMMANDS[cmd]) {
     if (await checkCooldown(userId, cmd, user)) return;
-    await sendChatMessage(state.config.TEXT_COMMANDS[cmd], channelName);
+    await sendChatMessage(state.config.TEXT_COMMANDS[cmd]);
     return;
   }
 
@@ -421,7 +458,7 @@ async function processCommand(userId, author, text, isOwner, isMod, isVip, strea
     const vipCmd = Object.keys(state.config.VIP_SOUND_COMMANDS).find(k => k === userId || state.config.VIP_SOUND_COMMANDS[k] === vipSounds);
     if (cmd === `!${vipCmd}`) {
       playSoundInOBS(vipSounds, user.name);
-      await sendChatMessage(`🔊 ${user.name}, ваш персональный звук!`, channelName);
+      await sendChatMessage(`🔊 ${user.name}, ваш персональный звук!`);
       return;
     }
   }
@@ -434,9 +471,9 @@ async function processCommand(userId, author, text, isOwner, isMod, isVip, strea
       user.coins -= state.config.SOUND_PRICE;
       saveDb();
       playSoundInOBS(soundCmd, user.name);
-      await sendChatMessage(`🔊 ${user.name} активировал "${cmd}" (-${state.config.SOUND_PRICE} ${state.config.CURRENCY_NAME})`, channelName);
+      await sendChatMessage(`🔊 ${user.name} активировал "${cmd}" (-${state.config.SOUND_PRICE} ${state.config.CURRENCY_NAME})`);
     } else {
-      await sendChatMessage(`@${user.name}, нужно ${state.config.SOUND_PRICE} ${state.config.CURRENCY_NAME} для "${cmd}". У вас: ${user.coins}`, channelName);
+      await sendChatMessage(`@${user.name}, нужно ${state.config.SOUND_PRICE} ${state.config.CURRENCY_NAME} для "${cmd}". У вас: ${user.coins}`);
     }
     return;
   }
@@ -445,7 +482,7 @@ async function processCommand(userId, author, text, isOwner, isMod, isVip, strea
   const modCmd = state.config.MOD_SOUND_COMMANDS?.[cmd];
   if (modCmd && (isOwner || isMod)) {
     playSoundInOBS(modCmd, user.name);
-    await sendChatMessage(`🔊 ${user.name} активировал "${cmd}" (модератор)`, channelName);
+    await sendChatMessage(`🔊 ${user.name} активировал "${cmd}" (модератор)`);
     return;
   }
 }
@@ -455,41 +492,82 @@ async function processCommand(userId, author, text, isOwner, isMod, isVip, strea
  * Использует googleapis с BOT_REFRESH_TOKEN для отправки сообщений
  */
 async function sendChatMessage(text, channelName) {
-  try {
-    const { google } = require('googleapis');
-    const oauth2 = new google.auth.OAuth2(
-      state.config.CLIENT_ID,
-      state.config.CLIENT_SECRET,
-      state.config.REDIRECT_URI
-    );
-    oauth2.setCredentials({ refresh_token: state.config.BOT_REFRESH_TOKEN });
-    const yt = google.youtube({ version: 'v3', auth: oauth2 });
+  // Получаем liveChatId из state
+  const liveChatId = state.liveChatId;
+  if (!liveChatId) {
+    addLog('[YouTube] liveChatId не найден — сообщение не отправлено', 'warn');
+    addLog('[YouTube] Проверьте, что трансляция активна и чат включён', 'warn');
+    return;
+  }
 
-    // Получаем liveChatId из state
-    const liveChatId = state.liveChatId;
-    if (!liveChatId) {
-      addLog('[YouTube] liveChatId не найден — сообщение не отправлено', 'warn');
-      return;
-    }
+  // Пробуем отправить сообщение, используя доступные токены
+  const tokens = [];
+  if (state.config.BOT_REFRESH_TOKEN) tokens.push({ type: 'BOT', token: state.config.BOT_REFRESH_TOKEN });
+  if (state.config.STREAMER_REFRESH_TOKEN) tokens.push({ type: 'STREAMER', token: state.config.STREAMER_REFRESH_TOKEN });
+  
+  if (tokens.length === 0) {
+    addLog('[YouTube] Нет доступных токенов для отправки сообщений', 'error');
+    return;
+  }
+  
+  addLog(`[YouTube] Попытка отправить сообщение (${text.substring(0, 50)}${text.length > 50 ? '...' : ''}) в liveChatId: ${liveChatId}`, 'info');
+  
+  for (const { type, token } of tokens) {
+    try {
+      addLog(`[YouTube] Используем токен ${type} для отправки`, 'info');
+      const { google } = require('googleapis');
+      const oauth2 = new google.auth.OAuth2(
+        state.config.CLIENT_ID,
+        state.config.CLIENT_SECRET,
+        state.config.REDIRECT_URI
+      );
+      oauth2.setCredentials({ refresh_token: token });
+      const yt = google.youtube({ version: 'v3', auth: oauth2 });
 
-    // Отправляем через liveChatMessages.insert
-    await yt.liveChatMessages.insert({
-      part: ['snippet'],
-      liveChatId: liveChatId,
-      requestBody: {
-        snippet: {
-          type: 'textMessageEvent',
-          textMessageDetails: {
-            messageText: text
+      // Отправляем через liveChatMessages.insert
+      const result = await yt.liveChatMessages.insert({
+        part: ['snippet'],
+        liveChatId: liveChatId,
+        requestBody: {
+          snippet: {
+            liveChatId: liveChatId,
+            type: 'textMessageEvent',
+            textMessageDetails: {
+              messageText: text
+            }
           }
         }
-      }
-    });
+      });
 
-    addLog(`[YouTube] Сообщение отправлено: ${text}`, 'success');
-  } catch (err) {
-    addLog(`[YouTube] Ошибка отправки сообщения: ${err.message}`, 'error');
+      addLog(`[YouTube] Сообщение успешно отправлено через ${type}`, 'success');
+      addLog(`[YouTube] ID сообщения: ${result.data.id}`, 'info');
+      return; // Успешно отправлено
+    } catch (err) {
+      const errorMsg = err.message || 'Неизвестная ошибка';
+      addLog(`[YouTube] Ошибка отправки через ${type}: ${errorMsg}`, 'error');
+      
+      // Логируем дополнительные детали ошибки
+      if (err.response?.data?.error) {
+        const errorDetails = JSON.stringify(err.response.data.error);
+        addLog(`[YouTube] Детали ошибки ${type}: ${errorDetails.substring(0, 200)}`, 'error');
+      }
+      
+      // Если ошибка авторизации или доступа, пробуем следующий токен
+      if (errorMsg.includes('auth') || errorMsg.includes('token') || errorMsg.includes('permission') || 
+          errorMsg.includes('access') || errorMsg.includes('forbidden') || errorMsg.includes('invalid') ||
+          errorMsg.includes('MISSING_REQUIRED_FIELD')) {
+        addLog(`[YouTube] Токен ${type} не имеет доступа к чату или ошибка поля, пробуем следующий...`, 'warn');
+        continue;
+      }
+      
+      // Другие ошибки (нет сети, чат недоступен) — прерываем попытки
+      addLog(`[YouTube] Прерываем отправку через ${type} из-за ошибки: ${errorMsg}`, 'error');
+      return;
+    }
   }
+  
+  addLog(`[YouTube] Не удалось отправить сообщение ни через один токен. Проверьте права доступа токенов к чату трансляции.`, 'error');
+  addLog(`[YouTube] Убедитесь, что аккаунт, соответствующий токену, имеет доступ к чату трансляции ${liveChatId}`, 'error');
 }
 
 /**
