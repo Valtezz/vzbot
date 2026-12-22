@@ -108,8 +108,8 @@ async function playOneSound(filePath, label, nick = 'Бот') {
     const defaultPath = getSoundPath(cleanPath);
     addLog(`[playOneSound] Default path: ${defaultPath}`, 'info');
     
-    // 2. Путь в папке проекта (для dev режима)
-    const projectPath = path.join(__dirname, '..', 'sounds', cleanPath);
+    // 2. Путь в папке проекта (звуки рядом с obs.js)
+    const projectPath = path.join(__dirname, 'sounds', cleanPath);
     addLog(`[playOneSound] Project path: ${projectPath}`, 'info');
     
     // 3. Путь относительно текущей рабочей директории
