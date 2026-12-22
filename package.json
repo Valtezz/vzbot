@@ -26,9 +26,9 @@
   "window": {
     "title": "Vz_Bot - Панель управления",
     "width": 1000,
-    "height": 850,
+    "height": 900,
     "min_width": 1000,
-    "min_height": 850,
+    "min_height": 900,
     "frame": false,
     "position": "center",
     "resizable": false,

@@ -202,6 +202,13 @@ async function main() {
     nodejs: true,
     'node-remote': '<all_urls>',
     type: 'commonjs',
+    window: {
+      ...(sourcePkg.window || {}),
+      width: 1000,
+      height: 900,
+      min_width: 1000,
+      min_height: 900
+    },
     dependencies: rootPkg.dependencies || sourcePkg.dependencies || {},
     scripts: { start: 'node bg-script.js' }
   };
