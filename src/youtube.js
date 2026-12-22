@@ -302,21 +302,27 @@ async function initSingleYouTubeChannel(fallbackConfig) {
     });
 
     chatInstance.on('chat', (chatItem) => {
+      const messageId = Date.now();
+      addLog(`[YouTube] chat event #${messageId} received`, 'debug');
+      
       const author = chatItem.authorName || chatItem.author?.name || chatItem.author?.displayName || chatItem.author?.nickname || chatItem.author?.channelId || 'Unknown';
       const userId = chatItem.author?.channelId || chatItem.channelId;
       const rawMessages = chatItem.message || [];
       const text = rawMessages.map(m => m.text || '').join(' ').trim();
 
       if (!text) {
-        addLog(`[YouTube] Пустое сообщение от ${author}, пропускаем`, 'debug');
+        addLog(`[YouTube] Пустое сообщение от ${author}, пропускаем (#${messageId})`, 'debug');
         return;
       }
 
-      addLog(`[YouTube] Получено сообщение от ${author} (${userId}): ${text.substring(0, 100)}`, 'info');
+      addLog(`[YouTube] Получено сообщение от ${author} (${userId}): ${text.substring(0, 100)} (#${messageId})`, 'info');
       
       // Отладочная информация
       if (rawMessages.length > 0) {
         addLog(`[YouTube] Частей сообщения: ${rawMessages.length}`, 'debug');
+        rawMessages.forEach((m, i) => {
+          addLog(`[YouTube]   Часть ${i}: text="${m.text}", type=${m.type || 'unknown'}`, 'debug');
+        });
       }
 
       const isOwner = chatItem.authorBadges?.some(b => b.name === 'Owner') || false;
@@ -379,6 +385,8 @@ async function stopChat() {
 }
 
 async function processCommand(userId, author, text, isOwner, isMod, isVip, streamId) {
+  addLog(`[YouTube] processCommand ENTRY: userId=${userId}, author=${author}, text="${text.substring(0, 100)}"`, 'debug');
+  
   const user = getOrCreateUser(userId, author, { isOwner, isMod, isVip });
   user.messages += 1;
   // coinsPerMessage может быть в state.config или state.db
@@ -420,11 +428,18 @@ async function processCommand(userId, author, text, isOwner, isMod, isVip, strea
   }
 
   const trimmed = text.trim();
+  addLog(`[YouTube] trimmed text="${trimmed}" (#${Date.now()})`, 'debug');
 
   // Участие в раздаче (только если раздача активна)
-  if (handleGiveawayTrigger(userId, user, trimmed)) return;
+  if (handleGiveawayTrigger(userId, user, trimmed)) {
+    addLog(`[YouTube] handleGiveawayTrigger вернул true, возвращаемся (#${Date.now()})`, 'debug');
+    return;
+  }
 
-  if (!trimmed.startsWith('!')) return;
+  if (!trimmed.startsWith('!')) {
+  addLog(`[YouTube] Сообщение не начинается с "!", возвращаемся. trimmed="${trimmed}" (#${Date.now()})`, 'debug');
+  return;
+}
 
   const parts = trimmed.split(/\s+/);
   const cmd = parts[0].toLowerCase();
