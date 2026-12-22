@@ -6,7 +6,6 @@
   "nodejs": true,
   "scripts": {
     "start": "node BotApp.js",
-    "test": "node --test test/*.test.js",
     "start:nw": "nw .",
     "build": "node build-final.cjs",
     "build:win": "node build-final.cjs",

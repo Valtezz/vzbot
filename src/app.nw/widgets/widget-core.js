@@ -558,6 +558,20 @@ const THEMES = {
     accent: "#f472b6",
     glow: "#818cf8",
     inset: "rgba(56,189,248,0.4)"
+  },
+  41: {
+    slug: "neumorphism",
+    name: "NEOMORPHISM",
+    icon: "⭕",
+    label: "ЛАЙКИ",
+    particle: "⬤",
+    font: "'Segoe UI', 'Inter', sans-serif",
+    bg: "linear-gradient(145deg, #e6e6e6, #ffffff)",
+    border: "#d1d1d1",
+    text: "#555555",
+    accent: "#ff8a00",
+    glow: "#ff8a00",
+    inset: "rgba(255, 138, 0, 0.25)"
   }
 };
 
