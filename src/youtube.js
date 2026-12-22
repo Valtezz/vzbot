@@ -431,6 +431,7 @@ async function processCommand(userId, author, text, isOwner, isMod, isVip, strea
 
   // Встроенные команды (работают даже в тестовом режиме)
   if (cmd === '!баланс' || cmd === '!коины') {
+    addLog(`[YouTube] Отправка баланса для ${user.name}: ${user.coins} ${state.config.CURRENCY_NAME}`, 'info');
     await sendChatMessage(`@${user.name}, твой баланс: ${user.coins} ${state.config.CURRENCY_NAME}`);
     return;
   }
@@ -438,6 +439,7 @@ async function processCommand(userId, author, text, isOwner, isMod, isVip, strea
   if (cmd === '!команды' || cmd === '!звуки') {
     const sounds = Object.keys(state.config.SOUND_COMMANDS || {}).join(', ');
     const texts = Object.keys(state.config.TEXT_COMMANDS || {}).join(', ');
+    addLog(`[YouTube] Отправка списка команд: звуки=${sounds}, тексты=${texts}`, 'info');
     await sendChatMessage(`Звуки (${state.config.SOUND_PRICE} ${state.config.CURRENCY_NAME}): ${sounds || 'нет'} | Инфо: ${texts || 'нет'}`);
     return;
   }
@@ -492,8 +494,10 @@ async function processCommand(userId, author, text, isOwner, isMod, isVip, strea
  * Использует googleapis с BOT_REFRESH_TOKEN для отправки сообщений
  */
 async function sendChatMessage(text, channelName) {
+  addLog(`[YouTube] sendChatMessage вызвана с текстом: "${text.substring(0, 100)}"`, 'info');
   // Получаем liveChatId из state
   const liveChatId = state.liveChatId;
+  addLog(`[YouTube] Текущий liveChatId: ${liveChatId ? liveChatId : 'NULL'}`, 'info');
   if (!liveChatId) {
     addLog('[YouTube] liveChatId не найден — сообщение не отправлено', 'warn');
     addLog('[YouTube] Проверьте, что трансляция активна и чат включён', 'warn');
