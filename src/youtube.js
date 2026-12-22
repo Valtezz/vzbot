@@ -431,7 +431,8 @@ async function processCommand(userId, author, text, isOwner, isMod, isVip, strea
   addLog(`[YouTube] trimmed text="${trimmed}" (#${Date.now()})`, 'debug');
 
   // Участие в раздаче (только если раздача активна)
-  if (handleGiveawayTrigger(userId, user, trimmed)) {
+  const giveawayResult = await handleGiveawayTrigger(userId, user, trimmed);
+  if (giveawayResult) {
     addLog(`[YouTube] handleGiveawayTrigger вернул true, возвращаемся (#${Date.now()})`, 'debug');
     return;
   }

@@ -136,7 +136,7 @@ function sendTwitchMessage(text) {
 /**
  * Обработка команд из Twitch чата
  */
-function processTwitchCommand(userId, author, text, isOwner, isMod, isVip) {
+async function processTwitchCommand(userId, author, text, isOwner, isMod, isVip) {
   const config = state.config;
   const user = getOrCreateUser(userId, author, { isOwner, isMod, isVip });
   user.messages += 1;
@@ -175,7 +175,7 @@ function processTwitchCommand(userId, author, text, isOwner, isMod, isVip) {
   const trimmed = text.trim();
   
   // Участие в раздаче
-  if (handleGiveawayTrigger(userId, user, trimmed)) return;
+  if (await handleGiveawayTrigger(userId, user, trimmed)) return;
   
   if (!trimmed.startsWith('!')) return;
   
@@ -200,7 +200,7 @@ function processTwitchCommand(userId, author, text, isOwner, isMod, isVip) {
   
   // Текстовые команды
   if (config.TEXT_COMMANDS && config.TEXT_COMMANDS[cmd]) {
-    if (checkCooldown(userId, cmd, user)) return;
+    if (await checkCooldown(userId, cmd, user)) return;
     sendTwitchMessage(config.TEXT_COMMANDS[cmd]);
     return;
   }
@@ -208,7 +208,7 @@ function processTwitchCommand(userId, author, text, isOwner, isMod, isVip) {
   // Обычные звуковые команды
   const soundCmd = config.SOUND_COMMANDS[cmd];
   if (soundCmd) {
-    if (checkCooldown(userId, cmd, user)) return;
+    if (await checkCooldown(userId, cmd, user)) return;
     if (user.coins >= config.SOUND_PRICE) {
       user.coins -= config.SOUND_PRICE;
       saveDb();
@@ -224,7 +224,7 @@ function processTwitchCommand(userId, author, text, isOwner, isMod, isVip) {
   // VIP звуковые команды
   const vipSoundCmd = config.VIP_SOUND_COMMANDS?.[cmd];
   if (vipSoundCmd && isVip) {
-    if (checkCooldown(userId, cmd, user)) return;
+    if (await checkCooldown(userId, cmd, user)) return;
     const vipPrice = config.VIP_SOUND_PRICE || 20;
     if (user.coins >= vipPrice) {
       user.coins -= vipPrice;

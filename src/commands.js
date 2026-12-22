@@ -144,7 +144,7 @@ async function handleIncomingMessage(chatItem) {
   const trimmed = text.trim();
 
   // Участие в раздаче (только если раздача активна)
-  if (handleGiveawayTrigger(userId, user, trimmed)) return;
+  if (await handleGiveawayTrigger(userId, user, trimmed)) return;
 
   if (!trimmed.startsWith('!')) return;
 
