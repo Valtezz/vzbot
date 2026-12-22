@@ -686,6 +686,7 @@
   // ==========================================
 
   let obsScenesList = [];
+  let prevObsConnected = false;
 
   function initObs(cfg, obsSources) {
     console.log('[initObs] Called with cfg:', cfg, 'obsSources:', obsSources);
@@ -1119,8 +1120,26 @@
           const obsSources = window._obsSources || (window.state?.db?.obsSources) || {};
           console.log('[loadObsScenes] Используем obsSources:', obsSources);
           
-          renderObsSourceChecks({ obsSources: obsSources }, [
-            { key: 'SOUND', label: '🔊 BotSound (звук)', always: true, sceneKey: 'SOUND_SCENES' },
+          // Конвертируем формат из базы в формат дашборда (как в initObsInternal)
+          // База: { WIDGET_LIKES: { name: ..., scenes: [...] } }
+          // Дашборд: { WIDGET_LIKES: true, WIDGET_LIKES_SCENES: [...] }
+          var sources = {};
+          if (obsSources && typeof obsSources === 'object' && Object.keys(obsSources).length > 0) {
+            var keys = Object.keys(obsSources);
+            for (var i = 0; i < keys.length; i++) {
+              var key = keys[i];
+              var val = obsSources[key];
+              if (val && val.name) {
+                sources[key] = true;
+                if (Array.isArray(val.scenes) && val.scenes.length > 0) {
+                  sources[key + '_SCENES'] = val.scenes;
+                }
+              }
+            }
+          }
+          // Если из базы ничего нет, берём из конфига (но конфиг не загружен, оставляем пустым)
+          
+          renderObsSourceChecks(sources, [
             { key: 'WIDGET_LIKES', label: '👍 BotLikesWidget (лайки)', always: false, sceneKey: 'WIDGET_LIKES_SCENES' },
             { key: 'WIDGET_CHAT', label: '💬 BotChatWidget (чат)', always: false, sceneKey: 'WIDGET_CHAT_SCENES' }
           ]);
@@ -1396,6 +1415,13 @@
     }
     document.getElementById('st-likes').textContent = `Лайки: ${currentLikes}`;
     console.log('Current likes updated to:', currentLikes);
+    
+    // Автоматически загружаем список сцен при подключении OBS
+    if (st.obsConnected && !prevObsConnected) {
+      console.log('[applyStatus] OBS подключён, загружаем сцены...');
+      loadObsScenes();
+    }
+    prevObsConnected = st.obsConnected;
   }
 
   function appendLog(l) {
