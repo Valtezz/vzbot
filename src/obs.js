@@ -93,38 +93,64 @@ async function playOneSound(filePath, label, nick = 'Бот') {
     return;
   }
 
+  addLog(`[playOneSound] Starting: filePath="${filePath}", label="${label}"`, 'info');
+  addLog(`[playOneSound] OBS connected: ${state.obsConnected}, obs instance: ${!!obs}`, 'info');
+
   try {
     const cleanPath = filePath.replace(/^sounds\//, '');
     const fullPath = getSoundPath(cleanPath);
 
+    // Проверяем существование файла
+    const fs = require('fs');
+    if (!fs.existsSync(fullPath)) {
+      addLog(`❌ Файл не найден: ${fullPath}`, 'error');
+      addLog(`❌ Проверьте наличие файла ${cleanPath} в папке sounds/`, 'error');
+      return;
+    }
+
     addLog(`▶ Звук в OBS: ${label || filePath} → ${fullPath}`, 'info');
+    addLog(`[playOneSound] File exists: ${fs.existsSync(fullPath)}, size: ${fs.statSync(fullPath).size} bytes`, 'info');
 
     // Broadcasting: обновляем очередь с текущим играющим звуком
     broadcastSoundQueue({ playing: { filePath, label, nick }, queue: [...soundQueue] });
 
     // 1. Устанавливаем новый файл в ffmpeg_source
     addLog(`[playOneSound] SetInputSettings для BotSound...`, 'info');
-    await obs.call('SetInputSettings', {
-      inputName: 'BotSound',
-      inputSettings: { local_file: fullPath }
-    });
-    addLog(`[playOneSound] SetInputSettings OK`, 'info');
+    try {
+      await obs.call('SetInputSettings', {
+        inputName: 'BotSound',
+        inputSettings: { local_file: fullPath }
+      });
+      addLog(`[playOneSound] SetInputSettings OK`, 'info');
+    } catch (setErr) {
+      addLog(`❌ Ошибка SetInputSettings: ${setErr.message}`, 'error');
+      addLog(`❌ Проверьте источник BotSound в OBS`, 'error');
+      throw setErr;
+    }
 
     // 2. Перезапускаем воспроизведение через MediaInputAction
     addLog(`[playOneSound] TriggerMediaInputAction...`, 'info');
-    await obs.call('TriggerMediaInputAction', {
-      inputName: 'BotSound',
-      mediaAction: 'OBS_WEBSOCKET_MEDIA_INPUT_ACTION_RESTART'
-    });
-    addLog(`[playOneSound] TriggerMediaInputAction OK`, 'info');
+    try {
+      await obs.call('TriggerMediaInputAction', {
+        inputName: 'BotSound',
+        mediaAction: 'OBS_WEBSOCKET_MEDIA_INPUT_ACTION_RESTART'
+      });
+      addLog(`[playOneSound] TriggerMediaInputAction OK`, 'info');
+    } catch (triggerErr) {
+      addLog(`❌ Ошибка TriggerMediaInputAction: ${triggerErr.message}`, 'error');
+      addLog(`❌ Проверьте, что BotSound является медиа-источником`, 'error');
+      throw triggerErr;
+    }
 
     // 3. Ждём окончания звука по событию (с fallback таймаутом 10.5 сек)
     await waitForSoundEnd(10500);
 
     // 4. Пауза 1 секунда между звуками
     await delay(1000);
+    
+    addLog(`[playOneSound] Sound playback completed successfully`, 'success');
   } catch (err) {
-    addLog(`Ошибка звука "${label || filePath}": ${err.message}`, 'error');
+    addLog(`❌ Ошибка звука "${label || filePath}": ${err.message}`, 'error');
     addLog(`[playOneSound] Stack: ${err.stack}`, 'error');
   }
 }
