@@ -1392,6 +1392,33 @@ function startServer(cfg) {
     }
 
     state.db.obsSources = obsSources;
+    
+    // Также обновляем OBS_SOURCES для совместимости
+    if (!state.db.OBS_SOURCES) state.db.OBS_SOURCES = {};
+    const obsSrc = state.db.OBS_SOURCES[sourceKey];
+    if (obsSrc && typeof obsSrc === 'object') {
+      if (!Array.isArray(obsSrc.scenes)) obsSrc.scenes = [];
+      if (add) {
+        if (!obsSrc.scenes.includes(sceneName)) obsSrc.scenes.push(sceneName);
+      } else {
+        obsSrc.scenes = obsSrc.scenes.filter(s => s.trim() !== sceneName.trim());
+      }
+    } else {
+      // Создаём базовую структуру, если ещё не существует
+      const defaultSource = sourceKey === 'WIDGET_LIKES' ? {
+        name: 'BotLikesWidget',
+        scenes: add ? [sceneName] : [],
+        width: 350,
+        height: 110
+      } : sourceKey === 'WIDGET_CHAT' ? {
+        name: 'BotChatWidget',
+        scenes: add ? [sceneName] : [],
+        width: 450,
+        height: 750
+      } : { scenes: add ? [sceneName] : [] };
+      state.db.OBS_SOURCES[sourceKey] = defaultSource;
+    }
+    
     // Синхронное сохранение без debounce — данные должны быть доступны сразу для refreshCurrentTab()
     saveDbSync();
     addLog(`[toggle-source] Сохранено: ${sourceKey} scenes = [${src.scenes.join(', ')}]`, 'info');
@@ -1420,69 +1447,81 @@ function startServer(cfg) {
       const obsInstance = getObsInstance();
 
       // Проверяем подключение к OBS
-      if (!state.obsConnected || !obsInstance) {
-        addLog('[toggle-source] OBS не подключён', 'warn');
-        return respond(res, { ok: false, error: 'OBS не подключён' }, 'OBS не подключён', 'warn');
-      }
+      const obsConnected = state.obsConnected && obsInstance;
 
       if (checked) {
-        // Проверяем что источник существует
-        try {
-          const list = await obsInstance.call('GetInputList');
-          const exists = (list['inputs'] || []).some(i => i.inputName === sourceName);
-          if (!exists) {
-            addLog(`[toggle-source] Источник "${sourceName}" не найден в OBS`, 'warn');
-            return respond(res, { ok: false, error: `Источник "${sourceName}" не найден в OBS` }, 'Источник не найден', 'warn');
+        if (obsConnected) {
+          // Проверяем что источник существует
+          try {
+            const list = await obsInstance.call('GetInputList');
+            const exists = (list['inputs'] || []).some(i => i.inputName === sourceName);
+            if (!exists) {
+              addLog(`[toggle-source] Источник "${sourceName}" не найден в OBS`, 'warn');
+              return respond(res, { ok: false, error: `Источник "${sourceName}" не найден в OBS` }, 'Источник не найден', 'warn');
+            }
+          } catch (err) {
+            addLog(`[toggle-source] Проверка источника: ${err.message}`, 'error');
+            return respond(res, { ok: false, error: err.message }, 'Ошибка проверки источника', 'error');
           }
-        } catch (err) {
-          addLog(`[toggle-source] Проверка источника: ${err.message}`, 'error');
-          return respond(res, { ok: false, error: err.message }, 'Ошибка проверки источника', 'error');
-        }
 
-        // Добавляем источник на сцену
-        const sceneItems = await getSceneSources(sceneName);
-        const hasSource = sceneItems.some(s => s.name === sourceName);
-        if (hasSource) {
-          addLog(`[toggle-source] "${sourceName}" уже есть на "${sceneName}"`, 'info');
-          return respond(res, { ok: true, alreadyExists: true }, 'Источник уже есть на сцене');
-        }
+          // Добавляем источник на сцену
+          const sceneItems = await getSceneSources(sceneName);
+          const hasSource = sceneItems.some(s => s.name === sourceName);
+          if (hasSource) {
+            addLog(`[toggle-source] "${sourceName}" уже есть на "${sceneName}"`, 'info');
+            saveSourceScene(sourceKey, sourceName, sceneName, true); // всё равно сохраняем в БД
+            return respond(res, { ok: true, alreadyExists: true }, 'Источник уже есть на сцене');
+          }
 
-        try {
-          await obsInstance.call('CreateSceneItem', { sceneName, sourceName });
-          addLog(`[toggle-source] ✓ "${sourceName}" добавлен на "${sceneName}"`, 'success');
-          // Сначала сохраняем в БД, потом отправляем ответ
+          try {
+            await obsInstance.call('CreateSceneItem', { sceneName, sourceName });
+            addLog(`[toggle-source] ✓ "${sourceName}" добавлен на "${sceneName}"`, 'success');
+            // Сначала сохраняем в БД, потом отправляем ответ
+            saveSourceScene(sourceKey, sourceName, sceneName, true);
+            respond(res, { ok: true, added: true }, 'Источник добавлен на сцену');
+          } catch (err) {
+            addLog(`[toggle-source] ✗ Не добавить "${sourceName}": ${err.message}`, 'error');
+            respond(res, { ok: false, error: err.message }, 'Ошибка добавления источника', 'error');
+          }
+        } else {
+          // OBS не подключён — просто сохраняем настройки в БД
           saveSourceScene(sourceKey, sourceName, sceneName, true);
-          respond(res, { ok: true, added: true }, 'Источник добавлен на сцену');
-        } catch (err) {
-          addLog(`[toggle-source] ✗ Не добавить "${sourceName}": ${err.message}`, 'error');
-          respond(res, { ok: false, error: err.message }, 'Ошибка добавления источника', 'error');
+          respond(res, { ok: true, saved: true, obsDisconnected: true }, 'Настройки сохранены (OBS не подключён)');
         }
       } else {
         // Удаляем источник со сцены
-        // Сначала проверяем, существует ли сцена в OBS
-        const allScenes = await getScenes();
-        const sceneExists = allScenes.some(s => s.trim() === sceneName.trim());
-        if (!sceneExists) {
-          addLog(`[toggle-source] Сцена "${sceneName}" не найдена в OBS, пропускаем удаление`, 'warn');
-          return respond(res, { ok: true, alreadyRemoved: true, sceneNotFound: true }, 'Сцена не найдена в OBS');
-        }
+        if (obsConnected) {
+          // Сначала проверяем, существует ли сцена в OBS
+          const allScenes = await getScenes();
+          const sceneExists = allScenes.some(s => s.trim() === sceneName.trim());
+          if (!sceneExists) {
+            addLog(`[toggle-source] Сцена "${sceneName}" не найдена в OBS, пропускаем удаление`, 'warn');
+            saveSourceScene(sourceKey, sourceName, sceneName, false); // всё равно сохраняем в БД
+            return respond(res, { ok: true, alreadyRemoved: true, sceneNotFound: true }, 'Сцена не найдена в OBS');
+          }
 
-        const sceneItems = await getSceneSources(sceneName);
-        const sourceItem = sceneItems.find(s => s.name === sourceName);
-        if (!sourceItem) {
-          addLog(`[toggle-source] "${sourceName}" нет на "${sceneName}"`, 'info');
-          return respond(res, { ok: true, alreadyRemoved: true }, 'Источника нет на сцене');
-        }
+          const sceneItems = await getSceneSources(sceneName);
+          const sourceItem = sceneItems.find(s => s.name === sourceName);
+          if (!sourceItem) {
+            addLog(`[toggle-source] "${sourceName}" нет на "${sceneName}"`, 'info');
+            saveSourceScene(sourceKey, sourceName, sceneName, false); // всё равно сохраняем в БД
+            return respond(res, { ok: true, alreadyRemoved: true }, 'Источника нет на сцене');
+          }
 
-        try {
-          await obsInstance.call('RemoveSceneItem', { sceneName, sceneItemId: sourceItem.id });
-          addLog(`[toggle-source] ✗ "${sourceName}" удалён с "${sceneName}"`, 'warn');
-          // Сначала сохраняем в БД, потом отправляем ответ
+          try {
+            await obsInstance.call('RemoveSceneItem', { sceneName, sceneItemId: sourceItem.id });
+            addLog(`[toggle-source] ✗ "${sourceName}" удалён с "${sceneName}"`, 'warn');
+            // Сначала сохраняем в БД, потом отправляем ответ
+            saveSourceScene(sourceKey, sourceName, sceneName, false);
+            respond(res, { ok: true, removed: true }, 'Источник удалён со сцены');
+          } catch (err) {
+            addLog(`[toggle-source] ✗ Не удалить "${sourceName}": ${err.message}`, 'error');
+            respond(res, { ok: false, error: err.message }, 'Ошибка удаления источника', 'error');
+          }
+        } else {
+          // OBS не подключён — просто сохраняем настройки в БД
           saveSourceScene(sourceKey, sourceName, sceneName, false);
-          respond(res, { ok: true, removed: true }, 'Источник удалён со сцены');
-        } catch (err) {
-          addLog(`[toggle-source] ✗ Не удалить "${sourceName}": ${err.message}`, 'error');
-          respond(res, { ok: false, error: err.message }, 'Ошибка удаления источника', 'error');
+          respond(res, { ok: true, saved: true, obsDisconnected: true }, 'Настройки сохранены (OBS не подключён)');
         }
       }
     } catch (err) {

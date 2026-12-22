@@ -205,19 +205,25 @@ async function initSingleYouTubeChannel(fallbackConfig) {
 
   if (!videoId) return;
 
-  try {
-    // Получаем channelId и liveChatId через YouTube API
-    let liveChatId = null;
-    let channelId = null;
+  // Получаем channelId и liveChatId через YouTube API
+  let liveChatId = null;
+  let channelId = null;
+  
+  // Пробуем получить liveChatId и channelId, используя доступные токены
+  const tokens = [];
+  if (config.BOT_REFRESH_TOKEN) tokens.push({ type: 'BOT', token: config.BOT_REFRESH_TOKEN });
+  if (config.STREAMER_REFRESH_TOKEN) tokens.push({ type: 'STREAMER', token: config.STREAMER_REFRESH_TOKEN });
+  
+  for (const { type, token } of tokens) {
     try {
-      addLog(`[YouTube] Получение данных для видео: ${videoId}`, 'info');
+      addLog(`[YouTube] Получение данных для видео ${videoId} с токеном ${type}...`, 'info');
       const { google } = require('googleapis');
       const oauth2 = new google.auth.OAuth2(
         config.CLIENT_ID,
         config.CLIENT_SECRET,
         config.REDIRECT_URI
       );
-      oauth2.setCredentials({ refresh_token: config.BOT_REFRESH_TOKEN });
+      oauth2.setCredentials({ refresh_token: token });
       const yt = google.youtube({ version: 'v3', auth: oauth2 });
 
       const { data } = await yt.videos.list({
@@ -229,19 +235,38 @@ async function initSingleYouTubeChannel(fallbackConfig) {
         channelId = data.items[0].snippet?.channelId;
         if (data.items[0].liveStreamingDetails?.activeLiveChatId) {
           liveChatId = data.items[0].liveStreamingDetails.activeLiveChatId;
-          addLog(`[YouTube] liveChatId: ${liveChatId}`, 'success');
+          addLog(`[YouTube] liveChatId: ${liveChatId} (получен через ${type})`, 'success');
+          break; // Успешно получили liveChatId
         } else {
           addLog(`[YouTube] liveChatId не найден — чат отключён на стриме`, 'warn');
         }
         addLog(`[YouTube] channelId: ${channelId}`, 'info');
+        // Если liveChatId не найден, но channelId получен, продолжаем
+        break;
       } else {
-        addLog(`[YouTube] Видео не найдено`, 'warn');
-        return;
+        addLog(`[YouTube] Видео не найдено через токен ${type}`, 'warn');
       }
     } catch (err) {
-      addLog(`[YouTube] Ошибка получения данных: ${err.message}`, 'error');
-      return;
+      addLog(`[YouTube] Ошибка получения данных через токен ${type}: ${err.message}`, 'warn');
+      // Пробуем следующий токен
     }
+  }
+  
+  // Если channelId не получен через API, попробуем использовать STREAMER_CHANNEL_ID из конфига
+  if (!channelId && config.STREAMER_CHANNEL_ID) {
+    channelId = config.STREAMER_CHANNEL_ID;
+    addLog(`[YouTube] Используем STREAMER_CHANNEL_ID из конфига: ${channelId}`, 'info');
+  }
+  
+  if (!channelId) {
+    addLog(`[YouTube] Не удалось получить channelId. Проверьте токены и STREAMER_CHANNEL_ID.`, 'error');
+    return;
+  }
+  
+  // Сохраняем liveChatId в state для отправки сообщений
+  if (liveChatId) {
+    state.liveChatId = liveChatId;
+  }
 
     // Подключаемся через youtube-chat (новый API: LiveChat.start())
     const { LiveChat } = require('youtube-chat');
