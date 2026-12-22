@@ -235,16 +235,30 @@ function enqueueSound(filePath, label, isPriority = false, nick = 'Бот') {
     broadcastSoundQueue({ playing: { filePath, label, priority: true, nick }, queue: [] });
     // Запускаем приоритетный звук
     addLog(`[enqueueSound] Calling processSoundQueue for priority sound`, 'info');
-    processSoundQueue();
+    try {
+      processSoundQueue();
+    } catch (err) {
+      addLog(`❌ Ошибка при вызове processSoundQueue (priority): ${err.message}`, 'error');
+      addLog(`❌ Stack: ${err.stack}`, 'error');
+    }
   } else {
     // Обычные звуки — в очередь
     soundQueue.push({ filePath, label, nick });
     addLog(`[enqueueSound] Sound added to queue. New queue.length=${soundQueue.length}`, 'info');
     // Broadcasting: обновляем очередь
-    broadcastSoundQueue({ playing: null, queue: [...soundQueue] });
+    try {
+      broadcastSoundQueue({ playing: null, queue: [...soundQueue] });
+    } catch (broadcastErr) {
+      addLog(`❌ Ошибка broadcastSoundQueue: ${broadcastErr.message}`, 'error');
+    }
     // Запускаем обработку (если не идёт — запустит, если идёт — продолжит цикл)
     addLog(`[enqueueSound] Calling processSoundQueue for normal sound`, 'info');
-    processSoundQueue();
+    try {
+      processSoundQueue();
+    } catch (err) {
+      addLog(`❌ Ошибка при вызове processSoundQueue (normal): ${err.message}`, 'error');
+      addLog(`❌ Stack: ${err.stack}`, 'error');
+    }
   }
 }
 
