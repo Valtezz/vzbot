@@ -1419,8 +1419,11 @@ function startServer(cfg) {
       state.db.OBS_SOURCES[sourceKey] = defaultSource;
     }
     
-    // Синхронное сохранение без debounce — данные должны быть доступны сразу для refreshCurrentTab()
-    saveDbSync();
+    // Обновляем config (state.config) и сохраняем базу
+    updateConfig({
+      obsSources: state.db.obsSources,
+      OBS_SOURCES: state.db.OBS_SOURCES
+    });
     addLog(`[toggle-source] Сохранено: ${sourceKey} scenes = [${src.scenes.join(', ')}]`, 'info');
   }
 
