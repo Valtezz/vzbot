@@ -184,7 +184,7 @@ async function processTwitchCommand(userId, author, text, isOwner, isMod, isVip)
   
   // Встроенные команды (работают даже в тестовом режиме)
   if (cmd === '!баланс' || cmd === '!коины') {
-    sendTwitchMessage(`@${user.name}, твой баланс: ${user.coins} ${config.CURRENCY_NAME}`);
+    sendTwitchMessage(`${user.name}, твой баланс: ${user.coins} ${config.CURRENCY_NAME}`);
     return;
   }
   

@@ -633,7 +633,7 @@ async function processVkplayCommand(userId, author, text, isOwner, isMod, isVip)
 
   // Встроенные команды (работают всегда)
   if (cmd === '!баланс' || cmd === '!коины') {
-    sendVkplayMessage(`@${user.name}, твой баланс: ${user.coins} ${config.CURRENCY_NAME}`);
+    sendVkplayMessage(`${user.name}, твой баланс: ${user.coins} ${config.CURRENCY_NAME}`);
     return;
   }
 

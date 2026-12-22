@@ -448,7 +448,7 @@ async function processCommand(userId, author, text, isOwner, isMod, isVip, strea
   // Встроенные команды (работают даже в тестовом режиме)
   if (cmd === '!баланс' || cmd === '!коины') {
     addLog(`[YouTube] Отправка баланса для ${user.name}: ${user.coins} ${state.config.CURRENCY_NAME}`, 'info');
-    await sendChatMessage(`@${user.name}, твой баланс: ${user.coins} ${state.config.CURRENCY_NAME}`);
+    await sendChatMessage(`${user.name}, твой баланс: ${user.coins} ${state.config.CURRENCY_NAME}`);
     return;
   }
 

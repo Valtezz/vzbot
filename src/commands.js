@@ -153,7 +153,7 @@ async function handleIncomingMessage(chatItem) {
 
   // Встроенные команды
   if (cmd === '!баланс' || cmd === '!коины') {
-    await ytSendChatMessage(`@${user.name}, у вас ${user.coins} ${config.CURRENCY_NAME}.`);
+    await ytSendChatMessage(`${user.name}, твой баланс: ${user.coins} ${config.CURRENCY_NAME}`);
     return;
   }
 
