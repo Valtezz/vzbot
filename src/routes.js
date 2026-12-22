@@ -1454,13 +1454,51 @@ function startServer(cfg) {
 
       if (checked) {
         if (obsConnected) {
-          // Проверяем что источник существует
+          // Проверяем что источник существует, если нет — создаём
           try {
             const list = await obsInstance.call('GetInputList');
             const exists = (list['inputs'] || []).some(i => i.inputName === sourceName);
             if (!exists) {
-              addLog(`[toggle-source] Источник "${sourceName}" не найден в OBS`, 'warn');
-              return respond(res, { ok: false, error: `Источник "${sourceName}" не найден в OBS` }, 'Источник не найден', 'warn');
+              addLog(`[toggle-source] Источник "${sourceName}" не найден в OBS, создаём...`, 'info');
+              // Получаем параметры источника из конфига
+              const config = state.config;
+              const webPort = config.WEB_PORT || 3456;
+              const sources = config.OBS_SOURCES || {};
+              const sourceConfig = sources[sourceKey] || {};
+              
+              let kind, settings;
+              if (sourceKey === 'WIDGET_LIKES') {
+                kind = 'browser_source';
+                settings = {
+                  url: `http://localhost:${webPort}/likes`,
+                  width: sourceConfig.width || 400,
+                  height: sourceConfig.height || 100,
+                  shutdown_on_not_visible: 1
+                };
+              } else if (sourceKey === 'WIDGET_CHAT') {
+                kind = 'browser_source';
+                settings = {
+                  url: `http://localhost:${webPort}/chat`,
+                  width: sourceConfig.width || 800,
+                  height: sourceConfig.height || 600,
+                  shutdown_on_not_visible: 1
+                };
+              } else {
+                return respond(res, { ok: false, error: `Неизвестный источник: ${sourceKey}` }, 'Неизвестный источник', 'error');
+              }
+              
+              try {
+                await obsInstance.call('CreateInput', {
+                  inputName: sourceName,
+                  inputKind: kind,
+                  sceneName: sceneName, // Добавляем на текущую сцену при создании
+                  inputSettings: settings
+                });
+                addLog(`[toggle-source] ✓ Источник "${sourceName}" создан`, 'success');
+              } catch (createErr) {
+                addLog(`[toggle-source] ✗ Не удалось создать источник "${sourceName}": ${createErr.message}`, 'error');
+                return respond(res, { ok: false, error: `Не удалось создать источник: ${createErr.message}` }, 'Ошибка создания источника', 'error');
+              }
             }
           } catch (err) {
             addLog(`[toggle-source] Проверка источника: ${err.message}`, 'error');
