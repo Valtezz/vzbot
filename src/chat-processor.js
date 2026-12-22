@@ -19,9 +19,22 @@ async function checkCooldown(userId, cmd) {
 
 async function handleGiveawayTrigger(userId, user, text) {
   const config = state.config;
-  if (!state.giveaway.active || text !== config.GIVEAWAY_TRIGGER) return false;
+  const giveawayActive = state.giveaway.active;
+  const giveawayTrigger = config.GIVEAWAY_TRIGGER || '+';
+  const messageId = Date.now();
+  
+  addLog(`[handleGiveawayTrigger #${messageId}] giveawayActive=${giveawayActive}, text="${text}", GIVEAWAY_TRIGGER="${giveawayTrigger}"`, 'debug');
+  
+  if (!giveawayActive || text !== giveawayTrigger) {
+    addLog(`[handleGiveawayTrigger #${messageId}] Condition: !${giveawayActive} || "${text}" !== "${giveawayTrigger}" = ${!giveawayActive || text !== giveawayTrigger}`, 'debug');
+    addLog(`[handleGiveawayTrigger #${messageId}] Returning false`, 'debug');
+    return false;
+  }
 
+  addLog(`[handleGiveawayTrigger #${messageId}] Giveaway is active and text matches trigger`, 'info');
+  
   if (state.giveaway.participants.has(userId)) {
+    addLog(`[handleGiveawayTrigger #${messageId}] User ${user.name} already participating`, 'info');
     await sendChatMessage(`@${user.name}, вы уже участвуете в раздаче!`);
     return true;
   }
