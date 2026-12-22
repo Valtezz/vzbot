@@ -28,6 +28,22 @@ const buildId = `${buildDate.replace(/[-:.TZ]/g, '').slice(0, 14)}-${crypto
   .digest('hex')
   .slice(0, 8)}`;
 
+function getGitCommit() {
+  try {
+    const result = spawnSync('git', ['rev-parse', 'HEAD'], {
+      cwd: ROOT_DIR,
+      encoding: 'utf8'
+    });
+    if (result.status === 0) {
+      const commit = (result.stdout || '').trim();
+      if (/^[a-f0-9]{40}$/i.test(commit)) return commit;
+    }
+  } catch (e) {
+    // ignore
+  }
+  return '';
+}
+
 async function main() {
   console.log('🚀 Building VzBot (portable release)...');
 
@@ -199,7 +215,8 @@ async function main() {
   if (!fs.existsSync(nwExePath)) throw new Error('nw.exe not found in NW.js runtime');
   fs.renameSync(nwExePath, vzbotExePath);
 
-  // 9. version.json
+  // 9. version.json + .last_update (коммит, из которого собрана версия)
+  const gitCommit = getGitCommit();
   fs.writeFileSync(
     path.join(buildDir, 'version.json'),
     JSON.stringify(
@@ -207,6 +224,7 @@ async function main() {
         version: appVersion,
         buildDate,
         buildId,
+        gitCommit,
         architecture: 'Integrated NW.js (Server + UI in one process)',
         portable: true,
         features: [
@@ -215,6 +233,7 @@ async function main() {
           'VK Play Live',
           'OBS Control',
           'Portable SFX',
+          'Auto-update from GitHub (portable)',
           'Data in %APPDATA%\\VzBot',
           'Resources in %LOCALAPPDATA%\\VzBot\\app'
         ]
@@ -224,6 +243,9 @@ async function main() {
     ),
     'utf8'
   );
+  if (gitCommit) {
+    fs.writeFileSync(path.join(buildDir, '.last_update'), gitCommit, 'utf8');
+  }
 
   // 10. Финальная проверка безопасности содержимого сборки
   assertBuildIsSafe();

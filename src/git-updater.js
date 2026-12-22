@@ -1,19 +1,30 @@
 const { execSync } = require('child_process');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const https = require('https');
 const { addLog } = require('./utils.js');
-const { isPortableMode } = require('./paths.js');
+const { isPortableMode, getResourceDir } = require('./paths.js');
+const { BUILTIN_SOUND_FILES } = require('./builtin-sounds.js');
 
 // __dirname already available in CommonJS
 
 const REPO_URL = 'https://github.com/Valtezz/vzbot.git';
 const BRANCH = 'master';
 const GITHUB_API = 'https://api.github.com/repos/Valtezz/vzbot';
-const GITHUB_ZIP_URL = 'https://github.com/Valtezz/vzbot/archive/refs/heads/master.zip';
+const GITHUB_ZIP_URL = 'https://codeload.github.com/Valtezz/vzbot/zip/refs/heads/master';
 
 // Получаем корень проекта (родительская директория src/)
 const PROJECT_ROOT = path.resolve(__dirname, '..');
+
+// Корень приложения: в dev это корень репозитория, в flat/portable сборке — папка с server.js
+function getAppRoot() {
+  return isPortableMode() ? getResourceDir() : PROJECT_ROOT;
+}
+
+function getLastUpdateFilePath() {
+  return path.join(getAppRoot(), '.last_update');
+}
 
 // Проверяем, доступен ли Git и есть ли репозиторий
 function hasGit() {
@@ -26,38 +37,83 @@ function hasGit() {
   }
 }
 
-// Скачать файл по HTTPS
-function downloadFile(url, dest) {
+// Скачать файл по HTTPS (с поддержкой редиректов)
+function downloadFile(url, dest, redirectsLeft = 5) {
   return new Promise((resolve, reject) => {
+    const cleanup = () => {
+      try { fs.rmSync(dest, { force: true }); } catch (e) {}
+    };
     const file = fs.createWriteStream(dest);
-    https.get(url, (response) => {
-      if (response.statusCode !== 200) {
-        reject(new Error(`Ошибка загрузки: ${response.statusCode}`));
-        return;
-      }
-      response.pipe(file);
-      file.on('finish', () => {
-        file.close();
-        resolve();
-      });
-    }).on('error', (err) => {
-      fs.unlink(dest, () => {}); // удаляем частично загруженный файл
+    let request;
+
+    const handleError = (err) => {
+      try { file.destroy(); } catch (e) {}
+      cleanup();
       reject(err);
+    };
+
+    try {
+      request = https.get(
+        url,
+        { headers: { 'User-Agent': 'VzBot-Updater' } },
+        (response) => {
+          const status = response.statusCode || 0;
+
+          if (status >= 300 && status < 400 && response.headers.location) {
+            response.resume();
+            try { file.close(); } catch (e) {}
+            cleanup();
+            if (redirectsLeft <= 0) {
+              reject(new Error('Слишком много редиректов при загрузке'));
+              return;
+            }
+            const nextUrl = new URL(response.headers.location, url).toString();
+            downloadFile(nextUrl, dest, redirectsLeft - 1).then(resolve, reject);
+            return;
+          }
+
+          if (status !== 200) {
+            response.resume();
+            try { file.close(); } catch (e) {}
+            cleanup();
+            reject(new Error(`Ошибка загрузки: ${status}`));
+            return;
+          }
+
+          response.pipe(file);
+          file.on('finish', () => {
+            file.close(() => resolve());
+          });
+          file.on('error', handleError);
+        }
+      );
+    } catch (e) {
+      handleError(e);
+      return;
+    }
+
+    request.on('error', handleError);
+    request.setTimeout(60000, () => {
+      request.destroy(new Error('Таймаут загрузки'));
     });
   });
 }
 
 // Распаковать ZIP архив
 async function extractZip(zipPath, extractDir) {
+  fs.mkdirSync(extractDir, { recursive: true });
   // Динамический импорт, чтобы не ломать сборку если модуль отсутствует
   try {
     const extract = require('extract-zip');
-    await extract(zipPath, { dir: extractDir });
+    await extract(path.resolve(zipPath), { dir: path.resolve(extractDir) });
   } catch (e) {
     // Fallback: используем системную утилиту на Windows
     if (process.platform === 'win32') {
       const { execSync } = require('child_process');
-      execSync(`powershell -Command "Expand-Archive -Path '${zipPath}' -DestinationPath '${extractDir}' -Force"`, { stdio: 'pipe' });
+      execSync(
+        `powershell -NoProfile -NonInteractive -Command "Expand-Archive -Path '${zipPath}' -DestinationPath '${extractDir}' -Force"`,
+        { stdio: 'pipe' }
+      );
     } else {
       // Linux/Mac
       const { execSync } = require('child_process');
@@ -184,14 +240,23 @@ function checkForUpdatesGitHub() {
           const commitMessage = commitInfo.commit?.message || '';
           const commitDate = commitInfo.commit?.committer?.date || '';
           
-          // Пытаемся получить локальный коммит из файла .last_update или версии
+          // Пытаемся получить локальный коммит из .last_update (или version.json)
           let localCommit = null;
-          const lastUpdateFile = path.join(PROJECT_ROOT, '.last_update');
+          const lastUpdateFile = getLastUpdateFilePath();
           if (fs.existsSync(lastUpdateFile)) {
             localCommit = fs.readFileSync(lastUpdateFile, 'utf8').trim();
           } else {
-            // Если файла нет, считаем что нужно обновление
-            localCommit = '';
+            try {
+              const versionFile = path.join(getAppRoot(), 'version.json');
+              if (fs.existsSync(versionFile)) {
+                const versionInfo = JSON.parse(fs.readFileSync(versionFile, 'utf8'));
+                localCommit = versionInfo.gitCommit || '';
+              } else {
+                localCommit = '';
+              }
+            } catch (e) {
+              localCommit = '';
+            }
           }
           
           if (localCommit === remoteCommit) {
@@ -227,14 +292,8 @@ function checkForUpdatesGitHub() {
  */
 function checkForUpdates() {
   if (isPortableMode()) {
-    const message = 'Портативная версия: автообновление отключено. Скачайте новый VzBot-Portable.exe с GitHub.';
-    addLog(message, 'info');
-    return Promise.resolve({
-      hasUpdate: false,
-      portable: true,
-      disabled: true,
-      message
-    });
+    addLog('Проверка обновлений portable через GitHub API...', 'info');
+    return checkForUpdatesGitHub();
   }
 
   if (hasGit()) {
@@ -463,20 +522,221 @@ async function applyUpdatesGitHub() {
   }
 }
 
+function copyFileEnsureDir(src, dest) {
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  fs.copyFileSync(src, dest);
+}
+
+/**
+ * Список встроенных звуков из скачанных исходников (обновлённый whitelist).
+ */
+function getRemoteBuiltinSoundNames(sourceDir) {
+  try {
+    const builtinPath = path.join(sourceDir, 'src', 'builtin-sounds.js');
+    if (fs.existsSync(builtinPath)) {
+      const text = fs.readFileSync(builtinPath, 'utf8');
+      const match = text.match(/BUILTIN_SOUND_FILES\s*=\s*\[([\s\S]*?)\]/);
+      if (match) {
+        const names = [...match[1].matchAll(/['"]([^'"]+)['"]/g)].map((m) => m[1]);
+        if (names.length > 0) return names;
+      }
+    }
+  } catch (e) {
+    // используем локальный список ниже
+  }
+  return BUILTIN_SOUND_FILES;
+}
+
+function copyDirOverlay(srcDir, destDir, shouldSkip) {
+  let copied = 0;
+  if (!fs.existsSync(srcDir)) return copied;
+  fs.mkdirSync(destDir, { recursive: true });
+  for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
+    const srcPath = path.join(srcDir, entry.name);
+    const destPath = path.join(destDir, entry.name);
+    if (shouldSkip && shouldSkip(entry, srcPath)) continue;
+    if (entry.isDirectory()) {
+      copied += copyDirOverlay(srcPath, destPath, shouldSkip);
+    } else if (entry.isFile()) {
+      copyFileEnsureDir(srcPath, destPath);
+      copied++;
+    }
+  }
+  return copied;
+}
+
+/**
+ * Накладывает исходники из GitHub-архива на плоскую portable-сборку.
+ * Возвращает { copied } — количество обновлённых файлов.
+ * Пользовательские данные (db.json, encryption.key, sounds пользователя в APPDATA) не затрагиваются.
+ */
+function overlayPortableUpdate(sourceDir, appRoot) {
+  if (!sourceDir || !fs.existsSync(sourceDir) || !fs.statSync(sourceDir).isDirectory()) {
+    throw new Error('Не удалось найти распакованную директорию обновления');
+  }
+  if (!appRoot || !fs.existsSync(appRoot)) {
+    throw new Error('Не найдена директория приложения для обновления');
+  }
+
+  // Если в новой версии изменился набор зависимостей — без пересборки node_modules обновление сломает приложение
+  const remotePkgPath = path.join(sourceDir, 'package.json');
+  const appPkgPath = path.join(appRoot, 'package.json');
+  if (fs.existsSync(remotePkgPath) && fs.existsSync(appPkgPath)) {
+    try {
+      const remotePkg = JSON.parse(fs.readFileSync(remotePkgPath, 'utf8'));
+      const appPkg = JSON.parse(fs.readFileSync(appPkgPath, 'utf8'));
+      const remoteDeps = Object.keys(remotePkg.dependencies || {}).sort();
+      const appDeps = Object.keys(appPkg.dependencies || {}).sort();
+      if (JSON.stringify(remoteDeps) !== JSON.stringify(appDeps)) {
+        throw new Error(
+          'Обновление требует новых зависимостей. Скачайте новую сборку VzBot-Portable.exe с GitHub.'
+        );
+      }
+    } catch (e) {
+      if (e.message.startsWith('Обновление требует')) throw e;
+      // некритичная ошибка чтения package.json — продолжаем
+    }
+  }
+
+  let copied = 0;
+
+  // 1. Корневой bg-script.js
+  const bgScriptSrc = path.join(sourceDir, 'bg-script.js');
+  if (fs.existsSync(bgScriptSrc)) {
+    copyFileEnsureDir(bgScriptSrc, path.join(appRoot, 'bg-script.js'));
+    copied++;
+  }
+
+  // 2. Серверные модули src/*.js -> корень плоской сборки
+  const srcJsDir = path.join(sourceDir, 'src');
+  if (fs.existsSync(srcJsDir)) {
+    for (const entry of fs.readdirSync(srcJsDir, { withFileTypes: true })) {
+      if (!entry.isFile() || !entry.name.endsWith('.js')) continue;
+      if (entry.name === 'db-template.js') continue;
+      copyFileEnsureDir(path.join(srcJsDir, entry.name), path.join(appRoot, entry.name));
+      copied++;
+    }
+  }
+
+  // 3. UI: src/app.nw/** -> корень сборки (package.json остаётся манифестом NW.js)
+  const uiSrcDir = path.join(srcJsDir, 'app.nw');
+  copied += copyDirOverlay(uiSrcDir, appRoot, (entry) => {
+    if (entry.isFile()) {
+      if (entry.name === 'package.json') return true;
+      if (entry.name === 'package.temp.json') return true;
+      if (entry.name === 'start-nw.vbs') return true;
+      if (entry.name.endsWith('.log')) return true;
+    }
+    return false;
+  });
+
+  // 4. Праздничные PNG-иконки
+  const iconsSrcDir = path.join(srcJsDir, 'icons');
+  if (fs.existsSync(iconsSrcDir)) {
+    for (const entry of fs.readdirSync(iconsSrcDir, { withFileTypes: true })) {
+      if (!entry.isFile() || !entry.name.toLowerCase().endsWith('.png')) continue;
+      copyFileEnsureDir(path.join(iconsSrcDir, entry.name), path.join(appRoot, 'icons', entry.name));
+      copied++;
+    }
+  }
+
+  // 5. Встроенные звуки по whitelist (пользовательские звуки лежат в %APPDATA%\VzBot\sounds)
+  const remoteSoundNames = getRemoteBuiltinSoundNames(sourceDir);
+  const soundsDestDir = path.join(appRoot, 'sounds');
+  fs.mkdirSync(soundsDestDir, { recursive: true });
+  for (const entry of fs.readdirSync(soundsDestDir, { withFileTypes: true })) {
+    if (entry.isFile() && !remoteSoundNames.includes(entry.name)) {
+      try {
+        fs.rmSync(path.join(soundsDestDir, entry.name), { force: true });
+      } catch (e) {
+        // ignore
+      }
+    }
+  }
+  for (const soundName of remoteSoundNames) {
+    const soundSrc = path.join(srcJsDir, 'sounds', soundName);
+    if (!fs.existsSync(soundSrc)) continue;
+    copyFileEnsureDir(soundSrc, path.join(soundsDestDir, soundName));
+    copied++;
+  }
+
+  return { copied };
+}
+
+/**
+ * Применить обновления для portable-сборки: скачать master.zip и наложить файлы на приложение.
+ */
+async function applyUpdatesPortable() {
+  let tempDir = null;
+  try {
+    const updateInfo = await checkForUpdatesGitHub();
+    if (updateInfo.error) {
+      throw new Error(updateInfo.error);
+    }
+    if (!updateInfo.hasUpdate) {
+      return {
+        success: true,
+        portable: true,
+        message: 'Обновлений нет',
+        requiresRestart: false
+      };
+    }
+
+    const appRoot = getResourceDir();
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vzbot-update-'));
+    const zipPath = path.join(tempDir, 'master.zip');
+    const extractDir = path.join(tempDir, 'extracted');
+
+    addLog('⬇️ Скачивание архива с GitHub...', 'info');
+    await downloadFile(GITHUB_ZIP_URL, zipPath);
+
+    addLog('📂 Распаковка архива...', 'info');
+    await extractZip(zipPath, extractDir);
+
+    const extractedFolders = fs
+      .readdirSync(extractDir, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory());
+    if (extractedFolders.length === 0) {
+      throw new Error('Не удалось найти распакованную директорию');
+    }
+    const sourceDir = path.join(extractDir, extractedFolders[0].name);
+
+    addLog('📄 Копирование обновлённых файлов...', 'info');
+    const { copied } = overlayPortableUpdate(sourceDir, appRoot);
+
+    fs.writeFileSync(getLastUpdateFilePath(), updateInfo.remoteCommit, 'utf8');
+    addLog(`✅ Portable-обновление применено (файлов: ${copied})`, 'success');
+
+    return {
+      success: true,
+      portable: true,
+      updatedFiles: copied,
+      remoteCommit: updateInfo.remoteCommit,
+      message: 'Обновление применено. Перезапустите приложение.',
+      requiresRestart: true
+    };
+  } catch (e) {
+    addLog(`Ошибка обновления portable: ${e.message}`, 'error');
+    return { success: false, portable: true, message: `Ошибка: ${e.message}` };
+  } finally {
+    if (tempDir) {
+      try {
+        fs.rmSync(tempDir, { recursive: true, force: true });
+      } catch (e) {
+        // ignore
+      }
+    }
+  }
+}
+
 /**
  * Применить обновления (автоматически выбирает метод)
  * @returns {Promise<object>} { success: boolean, message }
  */
 async function applyUpdates() {
   if (isPortableMode()) {
-    const message = 'Автообновление недоступно в портативной версии. Скачайте новый VzBot-Portable.exe с GitHub.';
-    addLog(message, 'warn');
-    return {
-      success: false,
-      portable: true,
-      disabled: true,
-      message
-    };
+    addLog('Применение обновлений portable через GitHub...', 'info');
+    return await applyUpdatesPortable();
   }
 
   if (hasGit()) {
@@ -488,4 +748,9 @@ async function applyUpdates() {
   }
 }
 
-module.exports = { getCurrentCommit, checkForUpdates, applyUpdates };
+module.exports = {
+  getCurrentCommit,
+  checkForUpdates,
+  applyUpdates,
+  overlayPortableUpdate
+};

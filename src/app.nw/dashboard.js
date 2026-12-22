@@ -2466,10 +2466,17 @@
       const res = await fetch('/api/update/check');
       const data = await res.json();
       
-      if (data.portable || data.disabled) {
-        badge.textContent = 'ℹ️ Portable: обновление вручную';
+      if (data.disabled) {
+        badge.textContent = 'ℹ️ Обновление отключено';
         badge.style.color = '#94a3b8';
-        showToast(data.message || 'Портативная версия: скачайте новую версию вручную', false);
+        showToast(data.message || 'Автообновление отключено', false);
+        return;
+      }
+
+      if (data.error) {
+        badge.textContent = '❌ Ошибка проверки';
+        badge.style.color = '#ef4444';
+        showToast('Ошибка проверки обновлений: ' + data.error, true);
         return;
       }
 
@@ -2540,11 +2547,11 @@
             if (container) container.insertBefore(restartBtn, container.firstChild);
           }
         }
-      } else if (data.portable || data.disabled) {
-        showToast(data.message || 'Портативная версия: скачайте новую версию вручную', false);
+      } else if (data.disabled) {
+        showToast(data.message || 'Автообновление отключено', false);
         const badge = document.getElementById('st-update');
         if (badge) {
-          badge.textContent = 'ℹ️ Portable: обновление вручную';
+          badge.textContent = 'ℹ️ Обновление отключено';
           badge.style.color = '#94a3b8';
         }
         if (btn) btn.remove();
