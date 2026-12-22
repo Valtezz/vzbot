@@ -125,18 +125,23 @@
   /** Перезапустить приложение NW.js */
   window.restartApp = function() {
     console.log('[restartApp] Перезапуск приложения...');
-    // Отправляем запрос на shutdown сервера
-    fetch('/api/shutdown', { method: 'POST' }).catch(() => {});
+    console.log('[restartApp] nw available:', typeof window.nw !== 'undefined', 'nwWin:', nwWin ? 'OK' : 'NULL');
     // Используем NW.js API для перезапуска
     try {
-      if (typeof nw !== 'undefined' && nw.App) {
-        nw.App.restart();
-      } else if (nwWin) {
-        // Альтернатива: закрыть и открыть заново
+      if (typeof window.nw !== 'undefined' && window.nw.App && typeof window.nw.App.restart === 'function') {
+        console.log('[restartApp] Используем nw.App.restart()');
+        window.nw.App.restart();
+      } else if (nwWin && typeof nwWin.get === 'function') {
+        console.log('[restartApp] Используем nwWin.get().close(true)');
+        // Альтернатива: закрыть окно, портативный лаунчер должен перезапустить приложение
         nwWin.get().close(true);
         setTimeout(() => {
-          if (typeof nw !== 'undefined' && nw.App) {
-            nw.App.start();
+          // Попробуем запустить приложение, если доступен nw.App.start()
+          if (typeof window.nw !== 'undefined' && window.nw.App && typeof window.nw.App.start === 'function') {
+            window.nw.App.start();
+          } else {
+            // Показываем сообщение о необходимости ручного перезапуска
+            showToast('Окно закрыто. Перезапустите приложение вручную.', true);
           }
         }, 1000);
       } else {
@@ -146,6 +151,8 @@
     } catch(e) {
       console.error('[restartApp] error:', e);
       showToast('Ошибка перезапуска: ' + e.message, true);
+      // Не вызываем shutdown, чтобы приложение осталось работать
+      // Пользователь может перезапустить вручную
     }
   };
 
@@ -2470,8 +2477,8 @@
 
   // Функция закрытия окна
   function closeWindow() {
-    if (typeof nw !== 'undefined' && nw.Window) {
-      nw.Window.get().close(true);
+    if (typeof window.nw !== 'undefined' && window.nw.Window) {
+      window.nw.Window.get().close(true);
       return;
     }
     try { process.exit(0); } catch(e) {}
