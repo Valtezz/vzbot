@@ -412,9 +412,6 @@ async function processVkplayCommand(userId, author, text, isOwner, isMod, isVip)
     });
   }
 
-  // В тестовом режиме не обрабатываем команды
-  if (config.TEST_MODE) return;
-
   const trimmed = text.trim();
 
   // Участие в раздаче
@@ -424,6 +421,11 @@ async function processVkplayCommand(userId, author, text, isOwner, isMod, isVip)
 
   const parts = trimmed.split(/\s+/);
   const cmd = parts[0].toLowerCase();
+  
+  // В тестовом режиме обрабатываем только встроенные команды
+  const isBuiltinCommand = cmd === '!баланс' || cmd === '!коины' || cmd === '!команды' || cmd === '!звуки';
+  if (config.TEST_MODE && !isBuiltinCommand) return;
+
   const args = trimmed.slice(cmd.length).trim();
 
   // Модераторские команды (должны быть перед обычными)

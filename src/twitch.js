@@ -172,9 +172,6 @@ function processTwitchCommand(userId, author, text, isOwner, isMod, isVip) {
     });
   }
   
-  // В тестовом режиме не обрабатываем команды
-  if (config.TEST_MODE) return;
-  
   const trimmed = text.trim();
   
   // Участие в раздаче
@@ -185,7 +182,7 @@ function processTwitchCommand(userId, author, text, isOwner, isMod, isVip) {
   const parts = trimmed.split(/\s+/);
   const cmd = parts[0].toLowerCase();
   
-  // Встроенные команды
+  // Встроенные команды (работают даже в тестовом режиме)
   if (cmd === '!баланс' || cmd === '!коины') {
     sendTwitchMessage(`@${user.name}, у вас ${user.coins} ${config.CURRENCY_NAME}.`);
     return;
@@ -197,6 +194,9 @@ function processTwitchCommand(userId, author, text, isOwner, isMod, isVip) {
     sendTwitchMessage(`Звуки (${config.SOUND_PRICE} ${config.CURRENCY_NAME}): ${sounds || 'нет'} | Инфо: ${texts || 'нет'}`);
     return;
   }
+  
+  // В тестовом режиме не обрабатываем остальные команды
+  if (config.TEST_MODE) return;
   
   // Текстовые команды
   if (config.TEXT_COMMANDS && config.TEXT_COMMANDS[cmd]) {

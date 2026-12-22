@@ -419,9 +419,6 @@ async function processCommand(userId, author, text, isOwner, isMod, isVip, strea
     addLog(`[YouTube] Сообщение не будет показано в OBS виджете (команда/триггер)`, 'debug');
   }
 
-  // В тестовом режиме не обрабатываем команды — только читаем чат
-  if (state.config.TEST_MODE) return;
-
   const trimmed = text.trim();
 
   // Участие в раздаче (только если раздача активна)
@@ -432,7 +429,7 @@ async function processCommand(userId, author, text, isOwner, isMod, isVip, strea
   const parts = trimmed.split(/\s+/);
   const cmd = parts[0].toLowerCase();
 
-  // Встроенные команды
+  // Встроенные команды (работают даже в тестовом режиме)
   if (cmd === '!баланс' || cmd === '!коины') {
     await sendChatMessage(`@${user.name}, у вас ${user.coins} ${state.config.CURRENCY_NAME}.`);
     return;
@@ -444,6 +441,9 @@ async function processCommand(userId, author, text, isOwner, isMod, isVip, strea
     await sendChatMessage(`Звуки (${state.config.SOUND_PRICE} ${state.config.CURRENCY_NAME}): ${sounds || 'нет'} | Инфо: ${texts || 'нет'}`);
     return;
   }
+
+  // В тестовом режиме не обрабатываем остальные команды
+  if (state.config.TEST_MODE) return;
 
   // Текстовые команды
   if (state.config.TEXT_COMMANDS && state.config.TEXT_COMMANDS[cmd]) {
@@ -552,11 +552,13 @@ async function sendChatMessage(text, channelName) {
         addLog(`[YouTube] Детали ошибки ${type}: ${errorDetails.substring(0, 200)}`, 'error');
       }
       
-      // Если ошибка авторизации или доступа, пробуем следующий токен
-      if (errorMsg.includes('auth') || errorMsg.includes('token') || errorMsg.includes('permission') || 
+      // Если ошибка авторизации или доступа (400/403), пробуем следующий токен
+      const isAuthError = err.code === 400 || err.code === 403 || 
+          errorMsg.includes('auth') || errorMsg.includes('token') || errorMsg.includes('permission') || 
           errorMsg.includes('access') || errorMsg.includes('forbidden') || errorMsg.includes('invalid') ||
-          errorMsg.includes('MISSING_REQUIRED_FIELD')) {
-        addLog(`[YouTube] Токен ${type} не имеет доступа к чату или ошибка поля, пробуем следующий...`, 'warn');
+          errorMsg.includes('MISSING_REQUIRED_FIELD');
+      if (isAuthError) {
+        addLog(`[YouTube] Токен ${type} не имеет доступа к чату (код: ${err.code}), пробуем следующий...`, 'warn');
         continue;
       }
       
