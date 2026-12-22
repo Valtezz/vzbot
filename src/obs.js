@@ -3,6 +3,8 @@ const { state } = require('./state.js');
 const { saveDb } = require('./storage.js');
 const { getSoundPath } = require('./paths.js');
 const WebSocket = require('ws');
+const fs = require('fs');
+const path = require('path');
 
 let obs = null;
 let obsConnectAttempts = 0;
@@ -98,12 +100,37 @@ async function playOneSound(filePath, label, nick = 'Бот') {
 
   try {
     const cleanPath = filePath.replace(/^sounds\//, '');
-    const fullPath = getSoundPath(cleanPath);
-
-    // Проверяем существование файла
-    const fs = require('fs');
-    if (!fs.existsSync(fullPath)) {
-      addLog(`❌ Файл не найден: ${fullPath}`, 'error');
+    
+    // Пробуем несколько возможных путей к файлу
+    let fullPath = null;
+    
+    // 1. Путь из getSoundPath() (стандартный путь)
+    const defaultPath = getSoundPath(cleanPath);
+    addLog(`[playOneSound] Default path: ${defaultPath}`, 'info');
+    
+    // 2. Путь в папке проекта (для dev режима)
+    const projectPath = path.join(__dirname, '..', 'sounds', cleanPath);
+    addLog(`[playOneSound] Project path: ${projectPath}`, 'info');
+    
+    // 3. Путь относительно текущей рабочей директории
+    const cwdPath = path.join(process.cwd(), 'src', 'sounds', cleanPath);
+    addLog(`[playOneSound] CWD path: ${cwdPath}`, 'info');
+    
+    // Проверяем существование файла в порядке приоритета
+    if (fs.existsSync(projectPath)) {
+      fullPath = projectPath;
+      addLog(`[playOneSound] Using project path`, 'info');
+    } else if (fs.existsSync(cwdPath)) {
+      fullPath = cwdPath;
+      addLog(`[playOneSound] Using CWD path`, 'info');
+    } else if (fs.existsSync(defaultPath)) {
+      fullPath = defaultPath;
+      addLog(`[playOneSound] Using default path`, 'info');
+    } else {
+      addLog(`❌ Файл не найден ни по одному пути:`, 'error');
+      addLog(`❌  1. ${defaultPath}`, 'error');
+      addLog(`❌  2. ${projectPath}`, 'error');
+      addLog(`❌  3. ${cwdPath}`, 'error');
       addLog(`❌ Проверьте наличие файла ${cleanPath} в папке sounds/`, 'error');
       return;
     }

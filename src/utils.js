@@ -131,4 +131,4 @@ function getStatusSnapshot() {
   };
 }
 
-module.exports = { addLog, broadcastAdmin, broadcastChat, broadcastLikes, broadcastWidgetState, shouldShowInChatWidget, getStatusSnapshot };
+module.exports = { addLog, broadcastAdmin, broadcastChat, broadcastLikes, broadcastSoundQueue, broadcastWidgetState, shouldShowInChatWidget, getStatusSnapshot };
