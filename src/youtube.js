@@ -431,7 +431,7 @@ async function processCommand(userId, author, text, isOwner, isMod, isVip, strea
 
   // Встроенные команды (работают даже в тестовом режиме)
   if (cmd === '!баланс' || cmd === '!коины') {
-    await sendChatMessage(`@${user.name}, у вас ${user.coins} ${state.config.CURRENCY_NAME}.`);
+    await sendChatMessage(`@${user.name}, твой баланс: ${user.coins} ${state.config.CURRENCY_NAME}`);
     return;
   }
 

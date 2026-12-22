@@ -203,6 +203,7 @@ function enqueueSound(filePath, label, isPriority = false, nick = 'Бот') {
 }
 
 async function playSoundInOBS(filePath, nick = 'Бот') {
+  addLog(`[playSoundInOBS] Called with filePath="${filePath}", nick="${nick}"`, 'info');
   enqueueSound(filePath, filePath, false, nick);
 }
 
