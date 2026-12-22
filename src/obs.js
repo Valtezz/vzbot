@@ -157,26 +157,40 @@ async function playOneSound(filePath, label, nick = 'Бот') {
 
 /** Обработать очередь звуков */
 async function processSoundQueue() {
-  addLog(`[processSoundQueue] processing=${processing} queue.length=${soundQueue.length}`, 'info');
-  if (processing || soundQueue.length === 0) return;
-  processing = true;
-  addLog(`[processSoundQueue] Starting processing...`, 'info');
-
-  while (soundQueue.length > 0) {
-    const { filePath, label, nick } = soundQueue.shift();
-    addLog(`[processSoundQueue] Playing: ${label}`, 'info');
-    await playOneSound(filePath, label, nick);
+  addLog(`[processSoundQueue] Entry: processing=${processing} queue.length=${soundQueue.length}`, 'info');
+  if (processing) {
+    addLog(`[processSoundQueue] Already processing, skipping`, 'debug');
+    return;
   }
-
-  processing = false;
-  interruptResolve = null;
-  soundEndResolve = null;
-  clearTimeout(currentSoundTimeout);
-  currentSoundTimeout = null;
+  if (soundQueue.length === 0) {
+    addLog(`[processSoundQueue] Queue empty, skipping`, 'debug');
+    return;
+  }
   
-  // Broadcasting: очередь пуста
-  broadcastSoundQueue({ playing: null, queue: [] });
-  addLog(`[processSoundQueue] Done`, 'info');
+  processing = true;
+  addLog(`[processSoundQueue] Starting processing, queue size: ${soundQueue.length}`, 'info');
+
+  try {
+    while (soundQueue.length > 0) {
+      const { filePath, label, nick } = soundQueue.shift();
+      addLog(`[processSoundQueue] Playing: ${label}, remaining in queue: ${soundQueue.length}`, 'info');
+      await playOneSound(filePath, label, nick);
+    }
+
+    addLog(`[processSoundQueue] All sounds processed successfully`, 'success');
+  } catch (err) {
+    addLog(`[processSoundQueue] Error during sound processing: ${err.message}`, 'error');
+  } finally {
+    processing = false;
+    interruptResolve = null;
+    soundEndResolve = null;
+    clearTimeout(currentSoundTimeout);
+    currentSoundTimeout = null;
+    
+    // Broadcasting: очередь пуста
+    broadcastSoundQueue({ playing: null, queue: [] });
+    addLog(`[processSoundQueue] Done, processing=${processing}`, 'info');
+  }
 }
 
 /**
@@ -187,7 +201,9 @@ async function processSoundQueue() {
  * @param {string} nick - никнейм пользователя (для отображения в UI)
  */
 function enqueueSound(filePath, label, isPriority = false, nick = 'Бот') {
-  addLog(`[enqueueSound] filePath="${filePath}" label="${label}" priority=${isPriority}`, 'info');
+  addLog(`[enqueueSound] ENTRY: filePath="${filePath}" label="${label}" priority=${isPriority}`, 'info');
+  addLog(`[enqueueSound] State: obsConnected=${state.obsConnected}, obs=${!!obs}, processing=${processing}, queue.length=${soundQueue.length}`, 'info');
+  
   if (!filePath || !filePath.trim()) {
     addLog(`Звук не добавлен: пустой файл "${label}"`, 'warn');
     return;
@@ -196,6 +212,7 @@ function enqueueSound(filePath, label, isPriority = false, nick = 'Бот') {
   if (!state.obsConnected || !obs) {
     addLog(`⚠ OBS не подключён — звук "${label}" сохранён в очередь`, 'warn');
     soundQueue.push({ filePath, label, nick, priority: isPriority });
+    addLog(`[enqueueSound] Sound added to queue (OBS not connected). New queue.length=${soundQueue.length}`, 'info');
     return;
   }
 
@@ -217,13 +234,16 @@ function enqueueSound(filePath, label, isPriority = false, nick = 'Бот') {
     // Broadcasting: приоритетный звук
     broadcastSoundQueue({ playing: { filePath, label, priority: true, nick }, queue: [] });
     // Запускаем приоритетный звук
+    addLog(`[enqueueSound] Calling processSoundQueue for priority sound`, 'info');
     processSoundQueue();
   } else {
     // Обычные звуки — в очередь
     soundQueue.push({ filePath, label, nick });
+    addLog(`[enqueueSound] Sound added to queue. New queue.length=${soundQueue.length}`, 'info');
     // Broadcasting: обновляем очередь
     broadcastSoundQueue({ playing: null, queue: [...soundQueue] });
     // Запускаем обработку (если не идёт — запустит, если идёт — продолжит цикл)
+    addLog(`[enqueueSound] Calling processSoundQueue for normal sound`, 'info');
     processSoundQueue();
   }
 }
