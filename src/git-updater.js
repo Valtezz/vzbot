@@ -26,6 +26,12 @@ function getLastUpdateFilePath() {
   return path.join(getAppRoot(), '.last_update');
 }
 
+// Необязательный токен для приватного репозитория/повышения лимита GitHub API
+function getGitHubAuthHeaders() {
+  const token = process.env.YTBOT_GITHUB_TOKEN || process.env.GITHUB_TOKEN;
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
 // Проверяем, доступен ли Git и есть ли репозиторий
 function hasGit() {
   try {
@@ -55,7 +61,12 @@ function downloadFile(url, dest, redirectsLeft = 5) {
     try {
       request = https.get(
         url,
-        { headers: { 'User-Agent': 'VzBot-Updater' } },
+        {
+          headers: {
+            'User-Agent': 'VzBot-Updater',
+            ...getGitHubAuthHeaders()
+          }
+        },
         (response) => {
           const status = response.statusCode || 0;
 
@@ -221,7 +232,8 @@ function checkForUpdatesGitHub() {
       method: 'GET',
       headers: {
         'User-Agent': 'VzBot-Updater',
-        'Accept': 'application/vnd.github.v3+json'
+        'Accept': 'application/vnd.github.v3+json',
+        ...getGitHubAuthHeaders()
       }
     };
 
@@ -231,8 +243,11 @@ function checkForUpdatesGitHub() {
       res.on('end', () => {
         try {
           if (res.statusCode !== 200) {
+            const hint = res.statusCode === 404
+              ? ' (репозиторий приватный или недоступен; сделайте его публичным или задайте YTBOT_GITHUB_TOKEN)'
+              : '';
             addLog(`GitHub API ответил с кодом ${res.statusCode}: ${data}`, 'error');
-            return resolve({ hasUpdate: false, error: `HTTP ${res.statusCode}` });
+            return resolve({ hasUpdate: false, error: `HTTP ${res.statusCode}${hint}` });
           }
           
           const commitInfo = JSON.parse(data);
