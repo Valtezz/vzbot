@@ -5,6 +5,8 @@ const { checkCooldown, handleGiveawayTrigger } = require('./chat-processor.js');
 const { playSoundInOBS } = require('./obs.js');
 
 let chatInstances = [];
+// ID уже обработанных сообщений YouTube (защита от повторной обработки при переподключении)
+const processedMessageIds = new Set();
 
 function setYoutubeConfig(cfg) {
   state.config = cfg;
@@ -292,6 +294,9 @@ async function initSingleYouTubeChannel(fallbackConfig) {
     const { LiveChat } = require('youtube-chat');
     addLog(`[YouTube] Подключение к чату (liveId: ${videoId})`, 'info');
     
+    // Время подключения — сообщения старше этого момента считаем историей чата
+    const chatStartedAt = Date.now();
+    
     const chatInstance = new LiveChat({ liveId: videoId });
 
     // Слушаем события
@@ -313,6 +318,26 @@ async function initSingleYouTubeChannel(fallbackConfig) {
       if (!text) {
         addLog(`[YouTube] Пустое сообщение от ${author}, пропускаем (#${messageId})`, 'debug');
         return;
+      }
+
+      // Пропускаем старые сообщения из истории чата, которые YouTube отдаёт при первом подключении (backlog)
+      const msgTimestamp = chatItem.timestamp ? new Date(chatItem.timestamp).getTime() : 0;
+      if (msgTimestamp && msgTimestamp < chatStartedAt - 2000) {
+        addLog(`[YouTube] Пропущено старое сообщение из истории чата от ${author}: "${text.substring(0, 50)}" (${new Date(msgTimestamp).toISOString()})`, 'debug');
+        return;
+      }
+
+      // Защита от повторной обработки одного и того же сообщения
+      if (chatItem.id) {
+        if (processedMessageIds.has(chatItem.id)) {
+          addLog(`[YouTube] Пропущено уже обработанное сообщение ${chatItem.id}`, 'debug');
+          return;
+        }
+        processedMessageIds.add(chatItem.id);
+        if (processedMessageIds.size > 1000) {
+          const oldest = processedMessageIds.values().next().value;
+          processedMessageIds.delete(oldest);
+        }
       }
 
       addLog(`[YouTube] Получено сообщение от ${author} (${userId}): ${text.substring(0, 100)} (#${messageId})`, 'info');

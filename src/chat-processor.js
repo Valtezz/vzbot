@@ -8,12 +8,18 @@ async function checkCooldown(userId, cmd) {
   const key = userId + ':' + cmd;
   const now = Date.now();
   const lastTime = state.cooldowns.get(key);
+  
+  addLog(`[checkCooldown] userId=${userId}, cmd=${cmd}, lastTime=${lastTime}, now=${now}, diff=${lastTime ? now - lastTime : 'none'}`, 'debug');
+  
   if (lastTime && now - lastTime < config.COMMAND_COOLDOWN_MS) {
     const remaining = Math.ceil((config.COMMAND_COOLDOWN_MS - (now - lastTime)) / 1000);
+    addLog(`[checkCooldown] Cooldown active: ${remaining} sec remaining`, 'debug');
     await sendChatMessage('⏳ Подождите ' + remaining + ' сек.');
     return true;
   }
+  
   state.cooldowns.set(key, now);
+  addLog(`[checkCooldown] No cooldown or expired, setting new time`, 'debug');
   return false;
 }
 
