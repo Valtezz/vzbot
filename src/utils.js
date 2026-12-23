@@ -126,7 +126,11 @@ function broadcastWidgetState() {
 
 function shouldShowInChatWidget(text) {
   if (!text || text.startsWith('!')) return false;
-  if (text.trim() === (state.config?.GIVEAWAY_TRIGGER || '+')) return false;
+  const triggerStr = state.config?.GIVEAWAY_TRIGGERS || state.config?.GIVEAWAY_TRIGGER || '+';
+  const triggers = triggerStr.split(/[,;]/).map(t => t.trim()).filter(t => t);
+  // Если раздача активна и текст совпадает с триггером — не показываем в виджете чата
+  if (state.giveaway?.active && triggers.some(trigger => text.trim() === trigger)) return false;
+  // Если раздача неактивна, показываем триггер как обычное сообщение
   return true;
 }
 

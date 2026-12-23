@@ -1552,8 +1552,30 @@
 
   function initGiveaway(cfg) {
     const el = (id) => document.getElementById(id);
-    if (el('gw-duration')) el('gw-duration').value = msToMin(cfg.GIVEAWAY_DURATION_MS || 60000);
-    if (el('gw-trigger')) el('gw-trigger').value = cfg.GIVEAWAY_TRIGGER || '+';
+    // Триггеры (старый ключ GIVEAWAY_TRIGGER, новый GIVEAWAY_TRIGGERS)
+    const triggers = cfg.GIVEAWAY_TRIGGERS || cfg.GIVEAWAY_TRIGGER || '+';
+    if (el('gw-trigger')) el('gw-trigger').value = triggers;
+    // Ручная длительность (старый ключ GIVEAWAY_DURATION_MS, новый GIVEAWAY_DURATION_MANUAL_MS)
+    const manualDuration = cfg.GIVEAWAY_DURATION_MANUAL_MS || cfg.GIVEAWAY_DURATION_MS || 60000;
+    if (el('gw-duration-manual')) el('gw-duration-manual').value = msToMin(manualDuration);
+    if (el('giveaway-duration-manual-input')) el('giveaway-duration-manual-input').value = msToMin(manualDuration);
+    // Авто длительность (новый ключ GIVEAWAY_DURATION_AUTO_MS)
+    const autoDuration = cfg.GIVEAWAY_DURATION_AUTO_MS || 300000; // 5 минут по умолчанию
+    if (el('gw-duration-auto')) el('gw-duration-auto').value = msToMin(autoDuration);
+    // Пороги лайков для автораздачи (новый ключ GIVEAWAY_AUTO_THRESHOLDS)
+    const thresholds = cfg.GIVEAWAY_AUTO_THRESHOLDS || '';
+    if (el('gw-auto-thresholds')) el('gw-auto-thresholds').value = thresholds;
+    // Приз ручной раздачи (старый ключ GIVEAWAY_PRIZE, новый GIVEAWAY_PRIZE_MANUAL)
+    const manualPrize = cfg.GIVEAWAY_PRIZE_MANUAL || cfg.GIVEAWAY_PRIZE || 100;
+    if (el('giveaway-prize-manual')) el('giveaway-prize-manual').value = manualPrize;
+    if (el('giveaway-prize-manual-input')) el('giveaway-prize-manual-input').value = manualPrize;
+    // Приз автораздачи (новый ключ GIVEAWAY_PRIZE_AUTO)
+    const autoPrize = cfg.GIVEAWAY_PRIZE_AUTO || 50;
+    if (el('giveaway-prize-auto')) el('giveaway-prize-auto').value = autoPrize;
+    // Задержка между фрагментами автопоста
+    const postGapSec = (cfg.POST_GAP_MS || 10000) / 1000;
+    if (el('tm-post-gap')) el('tm-post-gap').value = postGapSec;
+    // Остальные поля
     if (el('gw-milestone')) el('gw-milestone').value = cfg.LIKE_MILESTONE_STEP || 100;
     if (el('gw-multiplier')) el('gw-multiplier').value = cfg.LIKE_MULTIPLIER || 10;
     if (el('gw-sound-step')) el('gw-sound-step').value = cfg.LIKE_SOUND_STEP || 10;
@@ -1574,8 +1596,18 @@
   function saveGiveawaySettings() {
     const el = (id) => document.getElementById(id);
     const updates = {
-      GIVEAWAY_DURATION_MS: (el('gw-duration') ? Number(el('gw-duration').value) : 0) * 60000,
-      GIVEAWAY_TRIGGER: el('gw-trigger') ? (el('gw-trigger').value || '+') : '+',
+      // Триггеры (сохраняем как строку через запятую)
+      GIVEAWAY_TRIGGERS: el('gw-trigger') ? el('gw-trigger').value.trim() : '+',
+      // Ручная длительность
+      GIVEAWAY_DURATION_MANUAL_MS: (el('gw-duration-manual') ? Number(el('gw-duration-manual').value) : 0) * 60000,
+      // Авто длительность
+      GIVEAWAY_DURATION_AUTO_MS: (el('gw-duration-auto') ? Number(el('gw-duration-auto').value) : 0) * 60000,
+      // Пороги лайков для автораздачи
+      GIVEAWAY_AUTO_THRESHOLDS: el('gw-auto-thresholds') ? el('gw-auto-thresholds').value.trim() : '',
+      // Призы
+      GIVEAWAY_PRIZE_MANUAL: el('giveaway-prize-manual') ? Number(el('giveaway-prize-manual').value) : 100,
+      GIVEAWAY_PRIZE_AUTO: el('giveaway-prize-auto') ? Number(el('giveaway-prize-auto').value) : 50,
+      // Остальные поля
       LIKE_MILESTONE_STEP: el('gw-milestone') ? (Number(el('gw-milestone').value) || 100) : 100,
       LIKE_MULTIPLIER: el('gw-multiplier') ? (Number(el('gw-multiplier').value) || 10) : 10,
       LIKE_SOUND_STEP: el('gw-sound-step') ? (Number(el('gw-sound-step').value) || 10) : 10
@@ -1761,9 +1793,9 @@
     if (el('tm-inactivity')) el('tm-inactivity').value = msToMin(cfg.INACTIVITY_LIMIT_MS || 240000);
     
     // Загружаем ссылки автопостинга
-    if (el('auto-post-links')) {
+    if (el('auto-post-text')) {
       const links = cfg.LINKS || [];
-      el('auto-post-links').value = links.join(', ');
+      el('auto-post-text').value = links.join(', ');
     }
   }
 
@@ -1798,9 +1830,9 @@
 
   function saveAutoPostLinks() {
     const el = (id) => document.getElementById(id);
-    const linksText = el('auto-post-links')?.value || '';
+    const linksText = el('auto-post-text')?.value || '';
     const links = linksText
-      .split(',')
+      .split(/[,;]/)
       .map(l => l.trim())
       .filter(l => l.length > 0);
     
@@ -1815,9 +1847,9 @@
 
   function saveAutoPostSettings() {
     const el = (id) => document.getElementById(id);
-    const linksText = el('auto-post-links')?.value || '';
+    const linksText = el('auto-post-text')?.value || '';
     const links = linksText
-      .split(',')
+      .split(/[,;]/)
       .map(l => l.trim())
       .filter(l => l.length > 0);
 
@@ -1829,6 +1861,10 @@
     const inactivity = el('tm-inactivity');
     if (inactivity && Number(inactivity.value) > 0) {
       updates.INACTIVITY_LIMIT_MS = Number(inactivity.value) * 60000;
+    }
+    const postGap = el('tm-post-gap');
+    if (postGap && Number(postGap.value) > 0) {
+      updates.POST_GAP_MS = Number(postGap.value) * 1000;
     }
 
     fetch('/api/config', {
@@ -1884,15 +1920,22 @@
   // ==========================================
 
   function startGiveawayManual() {
-    const prize = Number(document.getElementById('giveaway-prize').value);
+    const prizeEl = document.getElementById('giveaway-prize-manual-input');
+    const durationEl = document.getElementById('giveaway-duration-manual-input');
+    const prize = prizeEl ? Number(prizeEl.value) : 100;
+    const durationMinutes = durationEl ? Number(durationEl.value) : 10;
     if (!prize || prize <= 0) {
       showToast('Введите количество баллов для раздачи', true);
+      return;
+    }
+    if (!durationMinutes || durationMinutes <= 0) {
+      showToast('Введите длительность раздачи (минуты)', true);
       return;
     }
     fetch('/api/giveaway/start', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prize })
+      body: JSON.stringify({ prize, durationMs: durationMinutes * 60000 })
     });
     showToast('Раздача запущена!');
   }

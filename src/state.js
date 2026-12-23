@@ -25,7 +25,8 @@ const state = {
     participants: new Map(),
     prize: 0,
     timer: null,
-    endTime: 0
+    endTime: 0,
+    processedThresholds: new Set()
   },
   adminClients: new Set(),
   chatClients: new Set(),

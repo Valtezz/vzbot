@@ -5,6 +5,10 @@ const { getOrCreateUser, saveDb } = require('./storage.js');
 const { checkCooldown, handleGiveawayTrigger } = require('./chat-processor.js');
 const { sendChatMessage: ytSendChatMessage } = require('./youtube.js');
 
+function delay(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
 function startTimers(cfg) {
   state.config = cfg;
   
@@ -29,13 +33,14 @@ function startTimers(cfg) {
     }
   }, 60000);
 
-  // Постинг ссылок (только в боевом режиме)
+  // Автопостинг текста (только в боевом режиме)
   let postPaused = false;
+  let postingActive = false;
   const postInterval = setInterval(async () => {
     if (state.config.TEST_MODE) return;
     if (!state.config.LINKS || state.config.LINKS.length === 0) return;
     
-    // Проверяем неактивность чата
+    // Проверяем неактивность чата (последнее сообщение от пользователя, не от бота)
     const lastActivity = state.lastChatActivity || Date.now();
     const timeSinceActivity = Date.now() - lastActivity;
     
@@ -53,8 +58,26 @@ function startTimers(cfg) {
       postPaused = false;
     }
     
-    const link = state.config.LINKS[Math.floor(Math.random() * state.config.LINKS.length)];
-    await ytSendChatMessage(link);
+    // Если уже идет отправка фрагментов, пропускаем этот интервал
+    if (postingActive) {
+      return;
+    }
+    postingActive = true;
+    
+    // Разделяем текст на фрагменты по запятой или точке с запятой
+    const text = state.config.LINKS.join(','); // LINKS — массив строк, объединяем
+    const fragments = text.split(/[,;]/).map(f => f.trim()).filter(f => f.length > 0);
+    const gapMs = state.config.POST_GAP_MS || 10000;
+    
+    // Отправляем каждый фрагмент с задержкой
+    for (let i = 0; i < fragments.length; i++) {
+      await ytSendChatMessage(fragments[i]);
+      if (i < fragments.length - 1) {
+        await delay(gapMs);
+      }
+    }
+    
+    postingActive = false;
   }, state.config.POST_INTERVAL_MS);
 
   addLog(`Таймеры запущены (лайки: ${state.config.LIKE_CHECK_INTERVAL_MS / 1000}с, посты: ${state.config.POST_INTERVAL_MS / 60000}м, неактивность: ${state.config.INACTIVITY_LIMIT_MS / 1000}с)`, 'info');
@@ -209,11 +232,17 @@ function playSound(path) {
 // === Раздачи ===
 async function startGiveaway(prize, durationMs) {
   const config = state.config;
+  // Очищаем предыдущий таймер
+  if (state.giveaway.timer) {
+    clearTimeout(state.giveaway.timer);
+    state.giveaway.timer = null;
+  }
   state.giveaway.active = true;
   state.giveaway.prize = prize;
   state.giveaway.duration = durationMs || 60000;
-  state.giveaway.participants = new Set();
+  state.giveaway.participants = new Map();
   state.giveaway.startTime = Date.now();
+  state.giveaway.endTime = Date.now() + durationMs;
 
   addLog(`🎉 Раздача на ${prize} ${config.CURRENCY_NAME}! Триггер: "${config.GIVEAWAY_TRIGGER}" (${Math.round((durationMs || 60000) / 1000)} сек)`, 'success');
   addLog(`[startGiveaway] GIVEAWAY_SOUND_FILE: "${config.GIVEAWAY_SOUND_FILE}"`, 'info');
@@ -222,13 +251,27 @@ async function startGiveaway(prize, durationMs) {
   await ytSendChatMessage(`🎉 РАЗДАЧА на ${prize} ${config.CURRENCY_NAME}! Пишите "${config.GIVEAWAY_TRIGGER}" в чат (${Math.round((durationMs || 60000) / 1000)} сек)!`);
   broadcastAdmin('status', getStatusSnapshot());
   broadcastWidgetState();
+
+  // Устанавливаем таймер автоматического завершения
+  state.giveaway.timer = setTimeout(() => {
+    addLog('Таймер раздачи истёк, завершаем автоматически', 'info');
+    finishGiveaway();
+  }, durationMs);
 }
 
 async function finishGiveaway() {
   const config = state.config;
+  // Очищаем таймер
+  if (state.giveaway.timer) {
+    clearTimeout(state.giveaway.timer);
+    state.giveaway.timer = null;
+  }
   state.giveaway.active = false;
   state.giveaway.participants.clear();
   state.giveaway.prize = 0;
+  state.giveaway.endTime = 0;
+  // Очищаем обработанные пороги автораздачи
+  state.giveaway.processedThresholds = undefined;
   addLog(`[finishGiveaway] GIVEAWAY_END_SOUND_FILE: "${config.GIVEAWAY_END_SOUND_FILE}"`, 'info');
   addLog(`[finishGiveaway] state.obsConnected: ${state.obsConnected}`, 'info');
   enqueueSound(config.GIVEAWAY_END_SOUND_FILE, 'Конец раздачи', true);
@@ -294,6 +337,32 @@ async function handleLikeUpdate(newLikes) {
       saveDb();
       playSoundInOBS(config.LIKE_SOUND_FILE);
       await ytSendChatMessage(`🔥 ${targetLikes} лайков! (+${delta})`);
+    }
+    
+    // Проверка порогов для автораздачи (только в боевом режиме)
+    if (!isTestMode && config.GIVEAWAY_AUTO_THRESHOLDS) {
+      const thresholds = config.GIVEAWAY_AUTO_THRESHOLDS.split(/[,;]/)
+        .map(t => t.trim())
+        .filter(t => t.length > 0)
+        .map(Number)
+        .filter(n => !isNaN(n) && n > 0)
+        .sort((a, b) => a - b);
+      const prizeAuto = config.GIVEAWAY_PRIZE_AUTO || 50;
+      const durationAuto = config.GIVEAWAY_DURATION_AUTO_MS || 300000;
+      // Ищем порог, который достигнут, но ещё не обработан
+      for (const threshold of thresholds) {
+        if (targetLikes >= threshold && !state.giveaway.processedThresholds?.has(threshold)) {
+          // Запоминаем обработанный порог
+          if (!state.giveaway.processedThresholds) state.giveaway.processedThresholds = new Set();
+          state.giveaway.processedThresholds.add(threshold);
+          // Запускаем автораздачу, если сейчас нет активной раздачи
+          if (!state.giveaway.active) {
+            addLog(`🎯 Автораздача при ${threshold} лайков! Приз: ${prizeAuto} ${config.CURRENCY_NAME}, длительность: ${durationAuto / 60000} мин`, 'success');
+            startGiveaway(prizeAuto, durationAuto);
+          }
+          break;
+        }
+      }
     }
   }
 

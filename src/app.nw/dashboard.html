@@ -262,13 +262,13 @@
       <div class="card full">
         <h3 style="display:flex; justify-content:space-between; align-items:center;">
           <span>📝 Текст автопоста</span>
-          <span style="position:relative; display:inline-block; cursor:help;" title="Бот будет случайно выбирать ссылку и постить в чат каждые N минут, когда в чате нет сообщений&#10;Если в чате нет сообщений больше лимита неактивности — автопост останавливается. Как только появляются сообщения — возобновляется">ⓘ</span>
+          <span style="position:relative; display:inline-block; cursor:help;" title="Бот будет отправлять фрагменты текста в чат каждые N минут, когда чат активен (есть сообщения от пользователей). Фрагменты разделяются запятой или точкой с запятой. После отправки всех фрагментов бот ждёт новый интервал активности. Если в чате нет сообщений дольше лимита неактивности — автопост останавливается до следующего сообщения.">ⓘ</span>
         </h3>
         <div class="field">
-          <label>Ссылки для автопостинга (через запятую)</label>
-          <textarea id="auto-post-links" rows="3" placeholder="https://discord.gg/xxx, https://t.me/yourchannel, https://vk.com/yourgroup"></textarea>
+          <label>Текст для автопостинга (фрагменты через запятую или ;)</label>
+          <textarea id="auto-post-text" rows="3" placeholder="текст-ссылка,текст,информация для зрителей;еще информация"></textarea>
         </div>
-        <div class="grid2">
+        <div class="grid3">
           <div class="field">
             <label>Интервал постов (минуты)</label>
             <input type="number" id="tm-post-interval" value="3" min="1" />
@@ -276,6 +276,10 @@
           <div class="field">
             <label>Лимит неактивности чата (минуты)</label>
             <input type="number" id="tm-inactivity" value="4" min="1" />
+          </div>
+          <div class="field">
+            <label>Задержка между фрагментами (секунды)</label>
+            <input type="number" id="tm-post-gap" value="10" min="1" />
           </div>
         </div>
         <button class="btn" onclick="saveAutoPostSettings()" title="Сохранить">💾</button>
@@ -338,13 +342,33 @@
     <div class="grid-cards">
       <div class="card">
         <h3>🎁 Настройки раздачи</h3>
-        <div class="field">
-          <label>Длительность (минуты)</label>
-          <input type="number" id="gw-duration" value="10" min="1" />
+        <div class="grid2">
+          <div class="field">
+            <label>Триггер (через запятую)</label>
+            <input type="text" id="gw-trigger" placeholder="+,лайк,подписка" />
+          </div>
+          <div class="field">
+            <label>Приз ручной раздачи (монеты)</label>
+            <input type="number" id="giveaway-prize-manual" value="100" min="1" />
+          </div>
+        </div>
+        <div class="grid2">
+          <div class="field">
+            <label>Длительность ручной (минуты)</label>
+            <input type="number" id="gw-duration-manual" value="10" min="1" />
+          </div>
+          <div class="field">
+            <label>Длительность авто (минуты)</label>
+            <input type="number" id="gw-duration-auto" value="5" min="1" />
+          </div>
         </div>
         <div class="field">
-          <label>Триггер (через запятую)</label>
-          <input type="text" id="gw-trigger" placeholder="лайк,подписка,просмотр" />
+          <label>Пороги лайков для автораздачи (через запятую)</label>
+          <input type="text" id="gw-auto-thresholds" placeholder="100,500,1000" />
+        </div>
+        <div class="field">
+          <label>Приз автораздачи (монеты)</label>
+          <input type="number" id="giveaway-prize-auto" value="50" min="1" />
         </div>
         <div class="field">
           <label>Шаг лайков для milestone</label>
@@ -376,7 +400,7 @@
           <input type="text" id="gw-sound-end" placeholder="sounds/giveaway_end.mp3" readonly />
           <button class="btn" onclick="document.getElementById('gw-sound-end-input').click()" style="margin-top:5px;" title="Выбрать файл">📁</button>
           <button class="btn sec sm" onclick="playGiveawaySound('giveaway_end')" style="margin-top:5px;" title="Тест">▶</button>
-          <button class="btn sec sm" onclick="clearGiveawaySound('giveaway_end')" style="margin-top:5px;" title="Очистить">✕</button>
+          <button class="btn sec sm" onclick="clearGiveawaySound('giveaway_end')" style="margin-top:5px;" title="Очиставить">✕</button>
           <input type="file" id="gw-sound-end-input" style="display:none;" onchange="onGiveawaySoundSelect(this, 'gw-sound-end', 'giveaway_end')" />
         </div>
         <div class="field">
@@ -393,11 +417,15 @@
       <div class="card">
         <h3>🎮 Управление раздачей</h3>
         <div class="field">
-          <label>Приз (монеты)</label>
-          <input type="number" id="giveaway-prize" value="100" min="1" />
+          <label>Приз ручной раздачи (монеты)</label>
+          <input type="number" id="giveaway-prize-manual-input" value="100" min="1" />
         </div>
-        <button class="btn" onclick="startGiveawayManual()" style="background: #22c55e;">▶️ Начать раздачу</button>
-        <button class="btn danger" onclick="stopGiveaway()" style="margin-left:10px;">⏹️ Остановить</button>
+        <div class="field">
+          <label>Длительность ручной (минуты)</label>
+          <input type="number" id="giveaway-duration-manual-input" value="10" min="1" />
+        </div>
+        <button class="btn" onclick="startGiveawayManual()" style="background: #22c55e;">▶️ Начать ручную раздачу</button>
+        <button class="btn danger" onclick="stopGiveaway()" style="margin-left:10px;">⏹️ Остановить раздачу</button>
         <div id="giveaway-status" style="margin-top:15px; padding:10px; background:#1e293b; border-radius:8px; color:#94a3b8;">
           Раздача не активна
         </div>
