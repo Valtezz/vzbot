@@ -1375,50 +1375,39 @@ function startServer(cfg) {
 
   // Обновить список сцен источника в БД
   function saveSourceScene(sourceKey, sourceName, sceneName, add) {
-    const obsSources = state.db.obsSources || {};
-    const src = obsSources[sourceKey];
-    if (!src) return;
+    // Базовые параметры источника, если записи в БД ещё нет
+    const defaults = sourceKey === 'WIDGET_LIKES'
+      ? { name: 'BotLikesWidget', width: 400, height: 100 }
+      : sourceKey === 'WIDGET_CHAT'
+        ? { name: 'BotChatWidget', width: 450, height: 740 }
+        : { name: sourceName };
 
-    if (!Array.isArray(src.scenes)) {
-      src.scenes = [];
-    }
+    if (!state.db.obsSources || typeof state.db.obsSources !== 'object') state.db.obsSources = {};
+    if (!state.db.OBS_SOURCES || typeof state.db.OBS_SOURCES !== 'object') state.db.OBS_SOURCES = {};
 
-    if (add) {
-      if (!src.scenes.includes(sceneName)) {
-        src.scenes.push(sceneName);
+    const ensureEntry = (obj, fallback) => {
+      let entry = obj[sourceKey];
+      if (!entry || typeof entry !== 'object') {
+        entry = { ...defaults, ...(fallback || {}), scenes: [] };
+        obj[sourceKey] = entry;
       }
-    } else {
-      src.scenes = src.scenes.filter(s => s.trim() !== sceneName.trim());
-    }
-
-    state.db.obsSources = obsSources;
-    
-    // Также обновляем OBS_SOURCES для совместимости
-    if (!state.db.OBS_SOURCES) state.db.OBS_SOURCES = {};
-    const obsSrc = state.db.OBS_SOURCES[sourceKey];
-    if (obsSrc && typeof obsSrc === 'object') {
-      if (!Array.isArray(obsSrc.scenes)) obsSrc.scenes = [];
+      if (!Array.isArray(entry.scenes)) {
+        entry.scenes = [];
+      }
       if (add) {
-        if (!obsSrc.scenes.includes(sceneName)) obsSrc.scenes.push(sceneName);
+        if (!entry.scenes.includes(sceneName)) {
+          entry.scenes.push(sceneName);
+        }
       } else {
-        obsSrc.scenes = obsSrc.scenes.filter(s => s.trim() !== sceneName.trim());
+        entry.scenes = entry.scenes.filter(s => s.trim() !== sceneName.trim());
       }
-    } else {
-      // Создаём базовую структуру, если ещё не существует
-      const defaultSource = sourceKey === 'WIDGET_LIKES' ? {
-        name: 'BotLikesWidget',
-        scenes: add ? [sceneName] : [],
-        width: 350,
-        height: 110
-      } : sourceKey === 'WIDGET_CHAT' ? {
-        name: 'BotChatWidget',
-        scenes: add ? [sceneName] : [],
-        width: 450,
-        height: 750
-      } : { scenes: add ? [sceneName] : [] };
-      state.db.OBS_SOURCES[sourceKey] = defaultSource;
-    }
-    
+      return entry;
+    };
+
+    const configSources = (state.config && state.config.OBS_SOURCES) || {};
+    const src = ensureEntry(state.db.obsSources, configSources[sourceKey]);
+    ensureEntry(state.db.OBS_SOURCES, state.db.obsSources[sourceKey]);
+
     // Обновляем config (state.config) и сохраняем базу
     updateConfig({
       obsSources: state.db.obsSources,
