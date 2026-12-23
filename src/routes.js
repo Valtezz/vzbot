@@ -7,19 +7,20 @@ const crypto = require('crypto');
 const { google } = require('googleapis');
 const { state } = require('./state.js');
 const { saveDb, saveDbSync, getOrCreateUser, updateConfig } = require('./storage.js');
-const { addLog, broadcastAdmin, broadcastChat, getStatusSnapshot } = require('./utils.js');
+const { addLog, broadcastAdmin, broadcastChat, broadcastWidgetState, broadcastLikes, getVisibleLikes, getStatusSnapshot } = require('./utils.js');
 const { enqueueSound, playSoundInOBS, getScenes, getSceneStatus, restartSource, getSceneSources, connectObs, getObsInstance, retryConnectObs, getObsConnectStatus } = require('./obs.js');
 const { VkplayApi } = require('./vkplay-api.js');
 const {
   handleIncomingMessage,
   handleLikeUpdate,
+  refreshLiveLikes,
   startGiveaway,
   finishGiveaway
 } = require('./commands.js');
 const { initYouTube, stopYouTube } = require('./youtube.js');
 const { checkForUpdates, applyUpdates } = require('./git-updater.js');
 const { stopVkplay } = require('./vkplay.js');
-const { getSoundsDir, getUiDir, getDataDir } = require('./paths.js');
+const { getSoundsDir, getUiDir, getDataDir, normalizeFilePath } = require('./paths.js');
 
 // __filename and __dirname are available in CommonJS
 
@@ -31,10 +32,29 @@ function respond(res, data, logMsg, logType = 'info') {
   return res.json(data);
 }
 
-/** Экранировать обратные слеши в путях файлов (для записи в JS) */
-function escapePath(p) {
-  if (!p) return p;
-  return p.replace(/\\/g, '\\\\');
+/**
+ * Нормализовать и по возможности развернуть путь к звуковому файлу.
+ * Абсолютные пути сохраняются как есть (звук может лежать где угодно на компьютере).
+ */
+function resolveSoundFilePath(file) {
+  const normalized = normalizeFilePath(file);
+  if (!normalized) return normalized;
+  if (path.isAbsolute(normalized)) return normalized;
+
+  const clean = normalized.replace(/^sounds[\\/]/i, '');
+  const candidates = [
+    path.join(getSoundsDir(), clean),
+    path.join(__dirname, 'sounds', clean),
+    path.join(process.cwd(), 'src', 'sounds', clean)
+  ];
+  for (const candidate of candidates) {
+    try {
+      if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+        return path.normalize(candidate);
+      }
+    } catch (e) { /* ignore */ }
+  }
+  return normalized;
 }
 
 /**
@@ -316,7 +336,7 @@ function startServer(cfg) {
     if (widgetFile && fs.existsSync(widgetFile)) {
       res.sendFile(widgetFile);
     } else {
-      res.send(`<html><body style="background:transparent;color:#fff;font-family:sans-serif;">Likes: <span id="c">${state.db.likes}</span><script>new EventSource('/api/likes-stream').onmessage=e=>document.getElementById('c').textContent=JSON.parse(e.data).likes</script></body></html>`);
+      res.send(`<html><body style="background:transparent;color:#fff;font-family:sans-serif;">Likes: <span id="c">${getVisibleLikes()}</span><script>new EventSource('/api/likes-stream').onmessage=e=>document.getElementById('c').textContent=JSON.parse(e.data).likes</script></body></html>`);
     }
   });
 
@@ -331,17 +351,25 @@ function startServer(cfg) {
 
     // При первом подключении сразу получаем актуальные лайки с YouTube (только в боевом режиме)
     let snapshot = getStatusSnapshot();
-    if (!CONFIG.TEST_MODE && CONFIG.MANUAL_VIDEO_ID) {
+    const liveVideoId = CONFIG.MANUAL_VIDEO_ID || state.currentVideoId;
+    if (!CONFIG.TEST_MODE && liveVideoId) {
       try {
         const { google } = require('googleapis');
-        const oauth2 = new google.auth.OAuth2();
-        oauth2.setCredentials({ refresh_token: CONFIG.BOT_REFRESH_TOKEN });
-        const yt = google.youtube({ version: 'v3', auth: oauth2 });
-        const vidRes = await yt.videos.list({ part: ['statistics'], id: [CONFIG.MANUAL_VIDEO_ID] });
-        const ytLikes = Number(vidRes.data.items?.[0]?.statistics?.likeCount || 0);
-        if (ytLikes > snapshot.likes) {
-          state.db.likes = ytLikes;
-          snapshot = getStatusSnapshot();
+        const token = CONFIG.BOT_REFRESH_TOKEN || CONFIG.STREAMER_REFRESH_TOKEN;
+        if (token) {
+          const oauth2 = new google.auth.OAuth2();
+          oauth2.setCredentials({ refresh_token: token });
+          const yt = google.youtube({ version: 'v3', auth: oauth2 });
+          const vidRes = await yt.videos.list({ part: ['statistics'], id: [liveVideoId] });
+          const stats = vidRes.data.items?.[0]?.statistics;
+          if (stats && stats.likeCount != null) {
+            const ytLikes = Number(stats.likeCount);
+            if (Number.isFinite(ytLikes) && ytLikes !== (Number(state.db.likes) || 0)) {
+              state.db.likes = ytLikes;
+              saveDb();
+              snapshot = getStatusSnapshot();
+            }
+          }
         }
       } catch (e) {
         // Не критично — отправим текущее значение
@@ -428,7 +456,7 @@ function startServer(cfg) {
     res.flushHeaders();
 
     state.likeClients.add(res);
-    res.write(`data: ${JSON.stringify({ likes: state.db.likes })}\n\n`);
+    res.write(`data: ${JSON.stringify({ likes: getVisibleLikes() })}\n\n`);
     req.on('close', () => state.likeClients.delete(res));
   });
 
@@ -445,7 +473,7 @@ function startServer(cfg) {
     function sendSnapshot() {
       const gw = state.giveaway;
       const data = {
-        likes: state.db.likes,
+        likes: getVisibleLikes(),
         giveawayActive: gw.active,
         giveawayTrigger: CONFIG.GIVEAWAY_TRIGGER,
         giveawayReward: gw.prize,
@@ -511,10 +539,11 @@ function startServer(cfg) {
     
     updateConfig(updates);
     
-    // Синхронизируем CONFIG и state.config с обновлениями
+    // Синхронизируем CONFIG и state.config с обновлениями (уже нормализованными updateConfig)
     for (const key of Object.keys(updates)) {
-      CONFIG[key] = updates[key];
-      state.config[key] = updates[key];
+      const value = state.config && state.config[key] !== undefined ? state.config[key] : updates[key];
+      CONFIG[key] = value;
+      if (state.config) state.config[key] = value;
     }
     
     if (updates.CHAT_MESSAGE_HIDE_MS !== undefined) {
@@ -524,6 +553,10 @@ function startServer(cfg) {
     broadcastAdmin('status', getStatusSnapshot());
     broadcastAdmin('users', state.db.users);
     broadcastAdmin('config', CONFIG);
+    if (updates.TEST_MODE !== undefined) {
+      broadcastWidgetState();
+      broadcastLikes(getVisibleLikes());
+    }
   });
 
   // Симуляция сообщения из чата
@@ -533,26 +566,49 @@ function startServer(cfg) {
     respond(res, { ok: true }, 'Симуляция сообщения', 'info');
   });
 
-  // Симуляция лайков
-  app.post('/api/simulate/likes', (req, res) => {
-    const count = Number(req.body?.likes ?? (state.db.likes + 10));
-    handleLikeUpdate(count);
-    respond(res, { ok: true, likes: state.db.likes }, 'Симуляция лайков', 'info');
+  // Симуляция лайков (только в тестовом режиме; реальные лайки не затрагиваются)
+  app.post('/api/simulate/likes', async (req, res) => {
+    if (!CONFIG.TEST_MODE) {
+      return respond(
+        res,
+        { ok: false, error: 'Симуляция лайков доступна только в тестовом режиме' },
+        'Симуляция лайков отклонена: включён боевой режим',
+        'warn'
+      );
+    }
+    const raw = req.body?.likes;
+    const currentTestLikes = Number(state.db.testLikes) || 0;
+    const count = Number(raw !== undefined && raw !== null ? raw : currentTestLikes + 10);
+    if (!Number.isFinite(count) || count < 0) {
+      return respond(res, { ok: false, error: 'Некорректное количество лайков' }, 'Симуляция лайков: ошибка параметра', 'warn');
+    }
+    await handleLikeUpdate(count);
+    respond(
+      res,
+      { ok: true, likes: getVisibleLikes(), testLikes: Number(state.db.testLikes) || 0 },
+      `Симуляция лайков (тест): ${count}`,
+      'info'
+    );
   });
 
   // Ручной запуск звука по команде (P1.6: поддержка VIP + реальная обработка ok/ошибок)
   app.post('/api/sound/play', (req, res) => {
-    const { cmd, vip } = req.body || {};
-    const file = vip
-      ? (CONFIG.VIP_SOUND_COMMANDS?.[cmd] || CONFIG.SOUND_COMMANDS?.[cmd])
-      : (CONFIG.SOUND_COMMANDS?.[cmd] || CONFIG.MOD_SOUND_COMMANDS?.[cmd]);
+    const { cmd, vip, mod } = req.body || {};
+    let file;
+    if (vip) {
+      file = CONFIG.VIP_SOUND_COMMANDS?.[cmd];
+    } else if (mod) {
+      file = CONFIG.MOD_SOUND_COMMANDS?.[cmd];
+    } else {
+      file = CONFIG.SOUND_COMMANDS?.[cmd] || CONFIG.MOD_SOUND_COMMANDS?.[cmd];
+    }
     if (file) {
       const ok = playSoundInOBS(file);
       if (!ok) {
         return respond(res, { ok: false, error: 'OBS недоступен или файл не найден' }, `Ошибка звука: ${cmd}`, 'warn');
       }
     }
-    respond(res, { ok: true, file }, `Тест звука: ${cmd}${vip ? ' (VIP)' : ''}`, 'info');
+    respond(res, { ok: true, file }, `Тест звука: ${cmd}${vip ? ' (VIP)' : ''}${mod ? ' (MOD)' : ''}`, 'info');
   });
 
   // P1.6: Загрузка звуковых файлов на сервер
@@ -698,8 +754,11 @@ function startServer(cfg) {
   app.post('/api/commands/sound/add', (req, res) => {
     const { cmd, file } = req.body || {};
     if (cmd && file) {
-      CONFIG.SOUND_COMMANDS[cmd] = escapePath(file);
-      state.db.SOUND_COMMANDS[cmd] = escapePath(file);
+      const soundPath = resolveSoundFilePath(file);
+      if (!CONFIG.SOUND_COMMANDS) CONFIG.SOUND_COMMANDS = {};
+      if (!state.db.SOUND_COMMANDS) state.db.SOUND_COMMANDS = {};
+      CONFIG.SOUND_COMMANDS[cmd] = soundPath;
+      state.db.SOUND_COMMANDS[cmd] = soundPath;
       saveDb();
       broadcastAdmin('status', getStatusSnapshot());
       broadcastAdmin('config', CONFIG);
@@ -764,9 +823,10 @@ function startServer(cfg) {
     const { cmd, file } = req.body || {};
     if (cmd && file) {
       if (!state.db.VIP_SOUND_COMMANDS) state.db.VIP_SOUND_COMMANDS = {};
-      state.db.VIP_SOUND_COMMANDS[cmd] = escapePath(file);
+      const soundPath = resolveSoundFilePath(file);
+      state.db.VIP_SOUND_COMMANDS[cmd] = soundPath;
       if (!CONFIG.VIP_SOUND_COMMANDS) CONFIG.VIP_SOUND_COMMANDS = {};
-      CONFIG.VIP_SOUND_COMMANDS[cmd] = escapePath(file);
+      CONFIG.VIP_SOUND_COMMANDS[cmd] = soundPath;
       saveDb();
       broadcastAdmin('status', getStatusSnapshot());
       broadcastAdmin('config', CONFIG);
@@ -792,9 +852,10 @@ function startServer(cfg) {
     const { cmd, file } = req.body || {};
     if (cmd && file) {
       if (!state.db.MOD_SOUND_COMMANDS) state.db.MOD_SOUND_COMMANDS = {};
-      state.db.MOD_SOUND_COMMANDS[cmd] = escapePath(file);
+      const soundPath = resolveSoundFilePath(file);
+      state.db.MOD_SOUND_COMMANDS[cmd] = soundPath;
       if (!CONFIG.MOD_SOUND_COMMANDS) CONFIG.MOD_SOUND_COMMANDS = {};
-      CONFIG.MOD_SOUND_COMMANDS[cmd] = escapePath(file);
+      CONFIG.MOD_SOUND_COMMANDS[cmd] = soundPath;
       saveDb();
       broadcastAdmin('status', getStatusSnapshot());
       broadcastAdmin('config', CONFIG);
@@ -879,14 +940,15 @@ function startServer(cfg) {
   // Получить/сохранить звуки событий
   app.post('/api/events/sounds', (req, res) => {
     const { giveaway_start, giveaway_end, like_sound, like_step } = req.body || {};
-    if (giveaway_start !== undefined) CONFIG.GIVEAWAY_SOUND_FILE = escapePath(giveaway_start);
-    if (giveaway_end !== undefined) CONFIG.GIVEAWAY_END_SOUND_FILE = escapePath(giveaway_end);
-    if (like_sound !== undefined) CONFIG.LIKE_SOUND_FILE = escapePath(like_sound);
+    if (giveaway_start !== undefined) CONFIG.GIVEAWAY_SOUND_FILE = resolveSoundFilePath(giveaway_start);
+    if (giveaway_end !== undefined) CONFIG.GIVEAWAY_END_SOUND_FILE = resolveSoundFilePath(giveaway_end);
+    if (like_sound !== undefined) CONFIG.LIKE_SOUND_FILE = resolveSoundFilePath(like_sound);
     if (like_step !== undefined) CONFIG.LIKE_SOUND_STEP = Number(like_step);
     saveConfigFile();
     respond(res, { ok: true, config: CONFIG }, 'Звуки событий обновлены', 'success');
     broadcastAdmin('status', getStatusSnapshot());
     broadcastAdmin('users', state.db.users);
+    broadcastAdmin('config', CONFIG);
   });
 
   // === Получить ID текущего стрима стримера ===
@@ -1089,11 +1151,14 @@ function startServer(cfg) {
         broadcastAdmin('users', state.db.users);
         addLog(`Стример ${streamer.name} назначен модератором`, 'success');
       }
+      refreshLiveLikes().catch(() => {});
     } else {
       addLog('Тестовый режим — бот только читает чат', 'info');
     }
 
     broadcastAdmin('status', getStatusSnapshot());
+    broadcastWidgetState();
+    broadcastLikes(getVisibleLikes());
     respond(res, { ok: true, config: CONFIG }, `Режим: ${isLive ? 'боевой' : 'тестовый'}`);
   });
 

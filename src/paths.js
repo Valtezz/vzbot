@@ -136,6 +136,25 @@ function getSoundPath(filename) {
 }
 
 /**
+ * Нормализует путь к файлу (убирает лишние слеши, кавычки), сохраняя UNC-префикс.
+ * Нужен для путей звуков, которые могут лежать в любой папке компьютера.
+ */
+function normalizeFilePath(input) {
+  if (input == null) return input;
+  let value = String(input).trim();
+  if (!value) return value;
+  if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+    value = value.slice(1, -1).trim();
+  }
+  if (!value) return value;
+  const isUnc = /^[\\/]{2}/.test(value);
+  let rest = isUnc ? value.slice(2) : value;
+  rest = rest.replace(/[\\/]+/g, path.sep);
+  const normalized = path.normalize((isUnc ? (path.sep === '\\' ? '\\\\' : '//') : '') + rest);
+  return normalized;
+}
+
+/**
  * Путь к шаблону чистой БД (db.default.json), поставляемому в сборке
  */
 function getTemplateDbPath() {
@@ -208,6 +227,7 @@ module.exports = {
   getSoundsDir,
   getBuiltinSoundsDir,
   getSoundPath,
+  normalizeFilePath,
   getTemplateDbPath,
   seedBuiltinSounds,
   ensureDataDirs

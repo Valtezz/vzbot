@@ -4,7 +4,7 @@ const path = require('path');
 
 const { state } = require('./state.js');
 const { encryptSecretFields, decryptSecretFields, isEncrypted } = require('./crypto.js');
-const { getDbPath, getTemplateDbPath } = require('./paths.js');
+const { getDbPath, getTemplateDbPath, normalizeFilePath } = require('./paths.js');
 
 // __filename and __dirname are available in CommonJS
 
@@ -110,7 +110,9 @@ function createCleanDataFields(data = {}) {
   return {
     users: data.users && typeof data.users === 'object' ? data.users : {},
     likes: data.likes || 0,
+    testLikes: data.testLikes || 0,
     lastSoundLikeMilestone: data.lastSoundLikeMilestone || 0,
+    lastTestSoundLikeMilestone: data.lastTestSoundLikeMilestone || 0,
     lastGiveawayLikeMilestone: data.lastGiveawayLikeMilestone || 0,
     widgetStyle: data.widgetStyle || '',
     obsSources: data.obsSources && typeof data.obsSources === 'object' ? data.obsSources : {}
@@ -129,10 +131,32 @@ function normalizeConfig(source) {
   return config;
 }
 
+function normalizeSoundSettings(config) {
+  if (!config || typeof config !== 'object') return config;
+  const soundMaps = ['SOUND_COMMANDS', 'VIP_SOUND_COMMANDS', 'MOD_SOUND_COMMANDS'];
+  for (const mapKey of soundMaps) {
+    const map = config[mapKey];
+    if (!map || typeof map !== 'object') continue;
+    for (const cmd of Object.keys(map)) {
+      if (typeof map[cmd] === 'string') {
+        map[cmd] = normalizeFilePath(map[cmd]);
+      }
+    }
+  }
+  const soundFields = ['LIKE_SOUND_FILE', 'GIVEAWAY_SOUND_FILE', 'GIVEAWAY_END_SOUND_FILE'];
+  for (const field of soundFields) {
+    if (typeof config[field] === 'string') {
+      config[field] = normalizeFilePath(config[field]);
+    }
+  }
+  return config;
+}
+
 /**
  * Синхронизировать state.db со значениями config + чистыми полями данных
  */
 function applyConfigToState(config, data = {}) {
+  normalizeSoundSettings(config);
   const db = createCleanDataFields(data);
   for (const key of Object.keys(DEFAULTS)) {
     if (config[key] !== undefined) {
@@ -240,7 +264,9 @@ function _saveDbImpl(pathToUse) {
     const db = {
       users: state.db.users || existingDb.users || {},
       likes: state.db.likes != null ? state.db.likes : (existingDb.likes || 0),
+      testLikes: state.db.testLikes != null ? state.db.testLikes : (existingDb.testLikes || 0),
       lastSoundLikeMilestone: state.db.lastSoundLikeMilestone != null ? state.db.lastSoundLikeMilestone : (existingDb.lastSoundLikeMilestone || 0),
+      lastTestSoundLikeMilestone: state.db.lastTestSoundLikeMilestone != null ? state.db.lastTestSoundLikeMilestone : (existingDb.lastTestSoundLikeMilestone || 0),
       lastGiveawayLikeMilestone: state.db.lastGiveawayLikeMilestone != null ? state.db.lastGiveawayLikeMilestone : (existingDb.lastGiveawayLikeMilestone || 0),
       widgetStyle: state.db.widgetStyle || existingDb.widgetStyle || '',
       obsSources: state.db.obsSources || existingDb.obsSources || {}
@@ -274,9 +300,13 @@ function _saveDb() {
 
 // === Обновление настроек через API ===
 function updateConfig(updates) {
+  // Нормализуем пути звуков (в т.ч. старые записи с удвоенными слешами)
+  const normalizedUpdates = { ...(updates || {}) };
+  normalizeSoundSettings(normalizedUpdates);
+
   // Обновляем state.db
-  for (const key of Object.keys(updates)) {
-    const val = updates[key];
+  for (const key of Object.keys(normalizedUpdates)) {
+    const val = normalizedUpdates[key];
     
     // Защита: не перезаписывать пароли и токены пустыми значениями
     const stringProtectedKeys = ['OBS_PASSWORD', 'BOT_REFRESH_TOKEN', 'STREAMER_REFRESH_TOKEN'];
@@ -295,8 +325,8 @@ function updateConfig(updates) {
   
   // Также обновляем state.config (который используется в processCommand)
   if (state.config) {
-    for (const key of Object.keys(updates)) {
-      const val = updates[key];
+    for (const key of Object.keys(normalizedUpdates)) {
+      const val = normalizedUpdates[key];
       
       // Защита: не перезаписывать пароли и токены пустыми значениями
       const stringProtectedKeys = ['OBS_PASSWORD', 'BOT_REFRESH_TOKEN', 'STREAMER_REFRESH_TOKEN'];

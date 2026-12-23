@@ -81,6 +81,42 @@
     return u;
   }
 
+  /** Получить полный путь выбранного файла (в NW.js file.path / input.value содержит абсолютный путь) */
+  function getSelectedFilePath(input) {
+    if (!input) return '';
+    const files = input.files;
+    const candidates = [];
+    if (files && files.length > 0) {
+      const file = files[0];
+      candidates.push(file.path, input.value, file.webkitRelativePath, file.name);
+    } else {
+      candidates.push(input.value);
+    }
+    for (let i = 0; i < candidates.length; i++) {
+      const value = candidates[i];
+      if (typeof value !== 'string') continue;
+      const trimmed = value.trim();
+      if (!trimmed || /fakepath/i.test(trimmed)) continue;
+      if (/^(?:[a-zA-Z]:[\\/]|\\\\|\/)/.test(trimmed)) return trimmed;
+    }
+    for (let i = 0; i < candidates.length; i++) {
+      const value = candidates[i];
+      if (typeof value !== 'string') continue;
+      const trimmed = value.trim();
+      if (trimmed && !/fakepath/i.test(trimmed)) return trimmed;
+    }
+    return '';
+  }
+
+  /** Экранирование значения для вставки в HTML-атрибут */
+  function escapeSoundUi(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;')
+      .replace(/"/g, '&quot;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+
   /** Иконка окна задаётся через "icon" в package.json — ничего делать не нужно */
   function setupNwIcon() {
     // Иконка устанавливается через package.json "icon": "icon.png"
@@ -1569,16 +1605,23 @@
   }
 
   function onGiveawaySoundSelect(input, displayId, eventKey) {
-    if (input.files && input.files.length > 0) {
-      const file = input.files[0];
-      const path = file.webkitRelativePath || file.name;
-      document.getElementById(displayId).value = path;
-      window['_gwSound_' + eventKey] = path;
+    const selectedPath = getSelectedFilePath(input);
+    if (selectedPath) {
+      document.getElementById(displayId).value = selectedPath;
+      window['_gwSound_' + eventKey] = selectedPath;
     }
   }
 
+  const giveawaySoundIds = {
+    giveaway_start: 'gw-sound-start',
+    giveaway_end: 'gw-sound-end',
+    like_sound: 'gw-sound-like'
+  };
+
   function clearGiveawaySound(eventKey) {
     window['_gwSound_' + eventKey] = '';
+    const displayEl = document.getElementById(giveawaySoundIds[eventKey] || '');
+    if (displayEl) displayEl.value = '';
   }
 
   function playGiveawaySound(eventKey) {
@@ -1813,13 +1856,27 @@
     showToast('Сообщение отправлено');
   }
 
-  function simLikes() {
-    fetch('/api/simulate/likes', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ likes: currentLikes + 10 })
-    });
-    showToast('Симуляция +10 лайков');
+  async function simLikes() {
+    try {
+      const res = await fetch('/api/simulate/likes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({})
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        showToast(data.error || 'Симуляция лайков недоступна', true);
+        return;
+      }
+      if (data.likes != null) {
+        currentLikes = data.likes;
+        const badge = document.getElementById('st-likes');
+        if (badge) badge.textContent = `Лайки: ${currentLikes}`;
+      }
+      showToast('Симуляция +10 лайков');
+    } catch (e) {
+      showToast('Ошибка симуляции лайков', true);
+    }
   }
 
   // ==========================================
@@ -2026,8 +2083,9 @@
       var div = document.createElement('div');
       div.className = 'cmd-item';
       var safeCmd = cmd.replace(/'/g, "\\'");
-      div.innerHTML = '<input value="' + cmd + '" readonly style="width:100px;" />' +
-        '<input value="' + file + '" readonly style="flex:1;font-size:12px;color:#888;" />' +
+      var safeFile = escapeSoundUi(file);
+      div.innerHTML = '<input value="' + escapeSoundUi(cmd) + '" readonly style="width:100px;" />' +
+        '<input value="' + safeFile + '" readonly title="' + safeFile + '" style="flex:1;min-width:0;font-size:12px;color:#aaa;" />' +
         '<button class="success sm" onclick="playSoundCommand(\'' + safeCmd + '\')" title="Воспроизвести">▶</button>' +
         '<button class="danger sm" onclick="deleteSoundCommand(\'' + safeCmd + '\')">Удалить</button>';
       list.appendChild(div);
@@ -2092,11 +2150,9 @@
 
   // Обработка выбора файла через обозреватель
   function onSoundFileSelect(input) {
-    if (input.files && input.files.length > 0) {
-      const file = input.files[0];
-      // Получаем относительный путь от корня проекта
-      const path = file.webkitRelativePath || file.name;
-      document.getElementById('new-sound-file').value = path;
+    const selectedPath = getSelectedFilePath(input);
+    if (selectedPath) {
+      document.getElementById('new-sound-file').value = selectedPath;
     }
   }
 
@@ -2159,7 +2215,7 @@
       await fetch('/api/sound/play', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ cmd })
+        body: JSON.stringify({ cmd, vip: true })
       });
       showToast('Звук воспроизведён');
     } catch (e) {
@@ -2168,10 +2224,9 @@
   }
 
   function onVipSoundFileSelect(input) {
-    if (input.files && input.files.length > 0) {
-      const file = input.files[0];
-      const path = file.webkitRelativePath || file.name;
-      document.getElementById('new-vip-sound-file').value = path;
+    const selectedPath = getSelectedFilePath(input);
+    if (selectedPath) {
+      document.getElementById('new-vip-sound-file').value = selectedPath;
     }
   }
 
@@ -2186,8 +2241,9 @@
       var div = document.createElement('div');
       div.className = 'cmd-item';
       var safeCmd = cmd.replace(/'/g, "\\'");
-      div.innerHTML = '<input value="' + cmd + '" readonly style="width:100px;" />' +
-        '<input value="' + file + '" readonly style="flex:1;font-size:12px;color:#888;" />' +
+      var safeFile = escapeSoundUi(file);
+      div.innerHTML = '<input value="' + escapeSoundUi(cmd) + '" readonly style="width:100px;" />' +
+        '<input value="' + safeFile + '" readonly title="' + safeFile + '" style="flex:1;min-width:0;font-size:12px;color:#aaa;" />' +
         '<button class="success sm" onclick="playVipSoundCommand(\'' + safeCmd + '\')" title="Воспроизвести">▶</button>' +
         '<button class="danger sm" onclick="deleteVipSoundCommand(\'' + safeCmd + '\')">Удалить</button>';
       list.appendChild(div);
@@ -2228,7 +2284,7 @@
       await fetch('/api/sound/play', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ cmd })
+        body: JSON.stringify({ cmd, mod: true })
       });
       showToast('Звук воспроизведён');
     } catch (e) {
@@ -2237,10 +2293,9 @@
   }
 
   function onModSoundFileSelect(input) {
-    if (input.files && input.files.length > 0) {
-      const file = input.files[0];
-      const path = file.webkitRelativePath || file.name;
-      document.getElementById('new-mod-sound-file').value = path;
+    const selectedPath = getSelectedFilePath(input);
+    if (selectedPath) {
+      document.getElementById('new-mod-sound-file').value = selectedPath;
     }
   }
 
@@ -2255,8 +2310,9 @@
       var div = document.createElement('div');
       div.className = 'cmd-item';
       var safeCmd = cmd.replace(/'/g, "\\'");
-      div.innerHTML = '<input value="' + cmd + '" readonly style="width:100px;" />' +
-        '<input value="' + file + '" readonly style="flex:1;font-size:12px;color:#888;" />' +
+      var safeFile = escapeSoundUi(file);
+      div.innerHTML = '<input value="' + escapeSoundUi(cmd) + '" readonly style="width:100px;" />' +
+        '<input value="' + safeFile + '" readonly title="' + safeFile + '" style="flex:1;min-width:0;font-size:12px;color:#aaa;" />' +
         '<button class="success sm" onclick="playModSoundCommand(\'' + safeCmd + '\')" title="Воспроизвести">▶</button>' +
         '<button class="danger sm" onclick="deleteModSoundCommand(\'' + safeCmd + '\')">Удалить</button>';
       list.appendChild(div);

@@ -93,11 +93,22 @@ function broadcastLikes(likes) {
   }
 }
 
+/**
+ * Лайки, которые нужно показывать сейчас:
+ * в тестовом режиме — тестовые (симуляция), в боевом — реальные с YouTube.
+ */
+function getVisibleLikes() {
+  if (state.config && state.config.TEST_MODE) {
+    return Number(state.db.testLikes) || 0;
+  }
+  return Number(state.db.likes) || 0;
+}
+
 // Отправка состояния виджета (лайки + раздачи) всем клиентам /events
 function broadcastWidgetState() {
   const gw = state.giveaway;
   const data = {
-    likes: state.db.likes,
+    likes: getVisibleLikes(),
     giveawayActive: gw.active,
     giveawayTrigger: state.config?.GIVEAWAY_TRIGGER || '+',
     giveawayReward: gw.prize,
@@ -121,7 +132,7 @@ function shouldShowInChatWidget(text) {
 
 function getStatusSnapshot() {
   return {
-    likes: state.db.likes,
+    likes: getVisibleLikes(),
     ytConnected: state.ytConnected,
     twitchConnected: state.twitchConnected,
     vkplayConnected: state.vkplayConnected,
@@ -131,4 +142,4 @@ function getStatusSnapshot() {
   };
 }
 
-module.exports = { addLog, broadcastAdmin, broadcastChat, broadcastLikes, broadcastSoundQueue, broadcastWidgetState, shouldShowInChatWidget, getStatusSnapshot };
+module.exports = { addLog, broadcastAdmin, broadcastChat, broadcastLikes, broadcastSoundQueue, broadcastWidgetState, getVisibleLikes, shouldShowInChatWidget, getStatusSnapshot };

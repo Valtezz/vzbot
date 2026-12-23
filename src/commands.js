@@ -1,4 +1,4 @@
-const { addLog, broadcastChat, broadcastAdmin, broadcastWidgetState, shouldShowInChatWidget, getStatusSnapshot } = require('./utils.js');
+const { addLog, broadcastChat, broadcastAdmin, broadcastLikes, broadcastWidgetState, getVisibleLikes, shouldShowInChatWidget, getStatusSnapshot } = require('./utils.js');
 const { state } = require('./state.js');
 const { enqueueSound, playSoundInOBS } = require('./obs.js');
 const { getOrCreateUser, saveDb } = require('./storage.js');
@@ -13,27 +13,12 @@ function startTimers(cfg) {
     state.lastChatActivity = Date.now();
   }
 
-  // Проверка лайков (только в боевом режиме, нужен BOT_REFRESH_TOKEN)
-  const likeCheckInterval = setInterval(async () => {
-    if (state.config.TEST_MODE || !state.config.MANUAL_VIDEO_ID) return;
-
-    try {
-      const { google } = require('googleapis');
-      const oauth2 = new google.auth.OAuth2();
-      oauth2.setCredentials({ refresh_token: state.config.BOT_REFRESH_TOKEN });
-      const yt = google.youtube({ version: 'v3', auth: oauth2 });
-      const vidRes = await yt.videos.list({ part: ['statistics'], id: [state.config.MANUAL_VIDEO_ID] });
-      const ytLikes = Number(vidRes.data.items?.[0]?.statistics?.likeCount || 0);
-      if (ytLikes > state.db.likes) {
-        state.db.likes = ytLikes;
-        saveDb();
-        broadcastAdmin('status', getStatusSnapshot());
-        broadcastWidgetState();
-      }
-    } catch (e) {
-      console.error('Ошибка проверки лайков:', e.message);
-    }
+  // Проверка лайков (только в боевом режиме, нужен токен YouTube)
+  const likeCheckInterval = setInterval(() => {
+    refreshLiveLikes().catch(() => {});
   }, state.config.LIKE_CHECK_INTERVAL_MS);
+  // Сразу обновляем лайки при запуске в боевом режиме
+  refreshLiveLikes().catch(() => {});
 
   // Проверка неактивности
   const inactivityCheck = setInterval(() => {
@@ -253,25 +238,70 @@ async function finishGiveaway() {
 }
 
 // === Обновление лайков ===
-async function handleLikeUpdate(newLikes) {
-  const config = state.config;
-  if (newLikes > state.db.likes) {
-    const delta = newLikes - state.db.likes;
-    state.db.likes = newLikes;
-    saveDb();
+async function fetchYouTubeLikesCount() {
+  const config = state.config || {};
+  const videoId = config.MANUAL_VIDEO_ID || state.currentVideoId;
+  const token = config.BOT_REFRESH_TOKEN || config.STREAMER_REFRESH_TOKEN;
+  if (!videoId || !token) return null;
 
-    // Звук при наборе лайков
-    const milestone = Math.floor(newLikes / config.LIKE_MILESTONE_STEP);
-    if (milestone > state.db.lastSoundLikeMilestone) {
-      state.db.lastSoundLikeMilestone = milestone;
-      saveDb();
-      playSoundInOBS(config.LIKE_SOUND_FILE);
-      await ytSendChatMessage(`🔥 ${newLikes} лайков! (+${delta})`);
-    }
-
-    broadcastAdmin('status', getStatusSnapshot());
-    broadcastWidgetState();
+  try {
+    const { google } = require('googleapis');
+    const oauth2 = new google.auth.OAuth2();
+    oauth2.setCredentials({ refresh_token: token });
+    const yt = google.youtube({ version: 'v3', auth: oauth2 });
+    const vidRes = await yt.videos.list({ part: ['statistics'], id: [videoId] });
+    const stats = vidRes.data?.items?.[0]?.statistics;
+    if (!stats || stats.likeCount == null) return null;
+    const count = Number(stats.likeCount);
+    return Number.isFinite(count) ? count : null;
+  } catch (e) {
+    console.error('Ошибка проверки лайков:', e.message);
+    return null;
   }
 }
 
-module.exports = { startTimers, handleIncomingMessage, handleLikeUpdate, startGiveaway, finishGiveaway };
+async function refreshLiveLikes() {
+  if (!state.config || state.config.TEST_MODE) return null;
+  const likes = await fetchYouTubeLikesCount();
+  if (likes == null) return null;
+  if (likes !== (Number(state.db.likes) || 0)) {
+    await handleLikeUpdate(likes);
+  }
+  return likes;
+}
+
+async function handleLikeUpdate(newLikes) {
+  const config = state.config;
+  const isTestMode = !!(config && config.TEST_MODE);
+  const key = isTestMode ? 'testLikes' : 'likes';
+  const milestoneKey = isTestMode ? 'lastTestSoundLikeMilestone' : 'lastSoundLikeMilestone';
+  const targetLikes = Number(newLikes);
+  if (!Number.isFinite(targetLikes)) return;
+
+  const current = Number(state.db[key]) || 0;
+  const delta = targetLikes - current;
+  if (delta !== 0) {
+    state.db[key] = targetLikes;
+    saveDb();
+  }
+
+  if (delta > 0) {
+    // Звук при наборе лайков
+    const step = Number(config?.LIKE_MILESTONE_STEP) || 100;
+    const milestone = Math.floor(targetLikes / step);
+    if (milestone > (Number(state.db[milestoneKey]) || 0)) {
+      state.db[milestoneKey] = milestone;
+      saveDb();
+      playSoundInOBS(config.LIKE_SOUND_FILE);
+      await ytSendChatMessage(`🔥 ${targetLikes} лайков! (+${delta})`);
+    }
+  }
+
+  if (delta !== 0) {
+    broadcastAdmin('status', getStatusSnapshot());
+    broadcastWidgetState();
+    broadcastLikes(getVisibleLikes());
+  }
+}
+
+module.exports = { startTimers, handleIncomingMessage, handleLikeUpdate, refreshLiveLikes, startGiveaway, finishGiveaway };

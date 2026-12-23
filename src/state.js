@@ -3,7 +3,9 @@ const state = {
   db: {
     users: {},
     likes: 0,
+    testLikes: 0,
     lastSoundLikeMilestone: 0,
+    lastTestSoundLikeMilestone: 0,
     lastGiveawayLikeMilestone: 0
   },
   obsConnected: false,
@@ -12,6 +14,7 @@ const state = {
   vkplayConnected: false,
   liveChatId: null,
   currentStreamId: null, // Уникальный ID текущей трансляции (платформа:id)
+  currentVideoId: null, // ID текущего live-видео YouTube (для обновления лайков)
   soundQueue: [],
   isPlayingSound: false,
   cooldowns: new Map(),

@@ -1,7 +1,7 @@
 const { addLog, broadcastAdmin, broadcastSoundQueue, getStatusSnapshot } = require('./utils.js');
 const { state } = require('./state.js');
 const { saveDb } = require('./storage.js');
-const { getSoundPath } = require('./paths.js');
+const { getSoundPath, normalizeFilePath } = require('./paths.js');
 const WebSocket = require('ws');
 const fs = require('fs');
 const path = require('path');
@@ -99,40 +99,59 @@ async function playOneSound(filePath, label, nick = 'Бот') {
   addLog(`[playOneSound] OBS connected: ${state.obsConnected}, obs instance: ${!!obs}`, 'info');
 
   try {
-    const cleanPath = filePath.replace(/^sounds\//, '');
-    
+    const normalizedPath = normalizeFilePath(filePath) || '';
+    const cleanPath = normalizedPath.replace(/^sounds[\\/]/i, '');
+    const existsFile = (p) => {
+      try { return fs.existsSync(p) && fs.statSync(p).isFile(); } catch (e) { return false; }
+    };
+
     // Пробуем несколько возможных путей к файлу
     let fullPath = null;
-    
-    // 1. Путь из getSoundPath() (стандартный путь)
-    const defaultPath = getSoundPath(cleanPath);
-    addLog(`[playOneSound] Default path: ${defaultPath}`, 'info');
-    
-    // 2. Путь в папке проекта (звуки рядом с obs.js)
-    const projectPath = path.join(__dirname, 'sounds', cleanPath);
-    addLog(`[playOneSound] Project path: ${projectPath}`, 'info');
-    
-    // 3. Путь относительно текущей рабочей директории
-    const cwdPath = path.join(process.cwd(), 'src', 'sounds', cleanPath);
-    addLog(`[playOneSound] CWD path: ${cwdPath}`, 'info');
-    
-    // Проверяем существование файла в порядке приоритета
-    if (fs.existsSync(projectPath)) {
-      fullPath = projectPath;
-      addLog(`[playOneSound] Using project path`, 'info');
-    } else if (fs.existsSync(cwdPath)) {
-      fullPath = cwdPath;
-      addLog(`[playOneSound] Using CWD path`, 'info');
-    } else if (fs.existsSync(defaultPath)) {
-      fullPath = defaultPath;
-      addLog(`[playOneSound] Using default path`, 'info');
+    let defaultPath = '';
+    let projectPath = '';
+    let cwdPath = '';
+
+    if (path.isAbsolute(normalizedPath)) {
+      // Абсолютный путь — звук лежит в любой папке компьютера
+      addLog(`[playOneSound] Absolute path: ${normalizedPath}`, 'info');
+      if (existsFile(normalizedPath)) {
+        fullPath = normalizedPath;
+        addLog(`[playOneSound] Using absolute path`, 'info');
+      } else {
+        addLog(`❌ Файл не найден по пути: ${normalizedPath}`, 'error');
+        return;
+      }
     } else {
-      addLog(`❌ Файл не найден ни по одному пути:`, 'error');
-      addLog(`❌  1. ${defaultPath}`, 'error');
-      addLog(`❌  2. ${projectPath}`, 'error');
-      addLog(`❌  3. ${cwdPath}`, 'error');
-      addLog(`❌ Проверьте наличие файла ${cleanPath} в папке sounds/`, 'error');
-      return;
+      // 1. Путь из getSoundPath() (стандартный путь)
+      defaultPath = getSoundPath(cleanPath);
+      addLog(`[playOneSound] Default path: ${defaultPath}`, 'info');
+
+      // 2. Путь в папке проекта (звуки рядом с obs.js)
+      projectPath = path.join(__dirname, 'sounds', cleanPath);
+      addLog(`[playOneSound] Project path: ${projectPath}`, 'info');
+
+      // 3. Путь относительно текущей рабочей директории
+      cwdPath = path.join(process.cwd(), 'src', 'sounds', cleanPath);
+      addLog(`[playOneSound] CWD path: ${cwdPath}`, 'info');
+
+      // Проверяем существование файла в порядке приоритета
+      if (existsFile(projectPath)) {
+        fullPath = projectPath;
+        addLog(`[playOneSound] Using project path`, 'info');
+      } else if (existsFile(cwdPath)) {
+        fullPath = cwdPath;
+        addLog(`[playOneSound] Using CWD path`, 'info');
+      } else if (existsFile(defaultPath)) {
+        fullPath = defaultPath;
+        addLog(`[playOneSound] Using default path`, 'info');
+      } else {
+        addLog(`❌ Файл не найден ни по одному пути:`, 'error');
+        addLog(`❌  1. ${defaultPath}`, 'error');
+        addLog(`❌  2. ${projectPath}`, 'error');
+        addLog(`❌  3. ${cwdPath}`, 'error');
+        addLog(`❌ Проверьте наличие файла ${cleanPath} в папке sounds/`, 'error');
+        return;
+      }
     }
 
     addLog(`▶ Звук в OBS: ${label || filePath} → ${fullPath}`, 'info');

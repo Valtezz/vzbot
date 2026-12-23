@@ -207,6 +207,9 @@ async function initSingleYouTubeChannel(fallbackConfig) {
 
   if (!videoId) return;
 
+  // Запоминаем ID видео, чтобы обновлять лайки даже при автоопределении стрима
+  state.currentVideoId = videoId;
+
   // Получаем channelId и liveChatId через YouTube API
   let liveChatId = null;
   let channelId = null;
