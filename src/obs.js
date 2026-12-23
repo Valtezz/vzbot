@@ -378,7 +378,8 @@ async function autoAddBotSound(cfg) {
   }
 
   const webPort = config.WEB_PORT;
-  const sources = config.OBS_SOURCES || {};
+  // Используем OBS_SOURCES из конфига, если нет - используем obsSources из базы данных для обратной совместимости
+  const sources = config.OBS_SOURCES || state.db.obsSources || {};
 
   // === 1. Создаём/обновляем глобальные источники (ВСЕГДА) ===
   const widgetLikes = sources.WIDGET_LIKES || {};
@@ -414,19 +415,7 @@ async function autoAddBotSound(cfg) {
   for (const src of allSourceConfigs) {
     const matching = allInputs.filter(i => i.inputName === src.name);
 
-    // Для BotSound всегда пересоздаём источник для гарантии чистого состояния
-    if (src.name === 'BotSound' && matching.length > 0) {
-      try {
-        // Удаляем старый источник
-        await obs.call('RemoveInput', { inputName: src.name });
-        addLog(`✗ "${src.name}" удалён для пересоздания`, 'info');
-        matching.length = 0; // Помечаем как отсутствующий
-      } catch (err) {
-        addLog(`⚠ Не удалось удалить "${src.name}": ${err.message}`, 'warn');
-      }
-    }
-
-    if (matching.length > 0 && src.name !== 'BotSound') {
+    if (matching.length > 0) {
       // Источник существует — обновляем настройки
       try {
         await obs.call('SetInputSettings', {
@@ -439,7 +428,7 @@ async function autoAddBotSound(cfg) {
         addLog(`✗ "${src.name}": ${err.message}`, 'error');
       }
     } else {
-      // Создаём новый (или пересоздаём BotSound)
+      // Создаём новый
       try {
         await obs.call('CreateInput', {
           inputName: src.name,
@@ -448,24 +437,26 @@ async function autoAddBotSound(cfg) {
           inputSettings: src.settings
         });
         addLog(`✓ Создан "${src.name}"`, 'success');
-        
-        // Для BotSound добавляем на все сцены
-        if (src.name === 'BotSound') {
-          for (const sceneName of scenes) {
-            try {
-              const sceneItems = await getSceneSources(sceneName);
-              const hasSource = sceneItems.some(s => s.name === src.name);
-              if (!hasSource) {
-                await obs.call('CreateSceneItem', { sceneName, sourceName: src.name });
-                addLog(`✓ "${src.name}" добавлен на "${sceneName}"`, 'info');
-              }
-            } catch (err) {
-              addLog(`⚠ Не удалось добавить "${src.name}" на "${sceneName}": ${err.message}`, 'debug');
-            }
-          }
-        }
       } catch (err) {
         addLog(`✗ "${src.name}": ${err.message}`, 'error');
+      }
+    }
+    
+    // Для BotSound дополнительно проверяем и добавляем на все сцены, где его нет
+    if (src.name === 'BotSound') {
+      for (const sceneName of scenes) {
+        try {
+          const sceneItems = await getSceneSources(sceneName);
+          const hasSource = sceneItems.some(s => s.name === src.name);
+          if (!hasSource) {
+            await obs.call('CreateSceneItem', { sceneName, sourceName: src.name });
+            addLog(`✓ "${src.name}" добавлен на "${sceneName}"`, 'info');
+          } else {
+            addLog(`✓ "${src.name}" уже есть на "${sceneName}"`, 'debug');
+          }
+        } catch (err) {
+          addLog(`⚠ Не удалось проверить/добавить "${src.name}" на "${sceneName}": ${err.message}`, 'debug');
+        }
       }
     }
   }
@@ -475,50 +466,80 @@ async function autoAddBotSound(cfg) {
   const obsScenesSet = new Set(scenes.map(s => s.trim()));
   for (const sourceKey of ['WIDGET_LIKES', 'WIDGET_CHAT']) {
     const cfg = sources[sourceKey];
-    if (!cfg) continue;
+    if (!cfg) {
+      addLog(`[autoAddBotSound] Конфигурация для ${sourceKey} не найдена`, 'debug');
+      continue;
+    }
     const widgetName = sourceKey === 'WIDGET_LIKES' ? 'BotLikesWidget' : 'BotChatWidget';
     // Обновляем scenes в БД только реальными сценами из OBS
     if (cfg.scenes && Array.isArray(cfg.scenes)) {
+      const originalLength = cfg.scenes.length;
       cfg.scenes = cfg.scenes.filter(s => obsScenesSet.has(s.trim()));
+      addLog(`[autoAddBotSound] ${sourceKey}: scenes отфильтрованы ${originalLength} → ${cfg.scenes.length}`, 'debug');
     } else {
       cfg.scenes = [];
+      addLog(`[autoAddBotSound] ${sourceKey}: scenes не массив, установлен пустой массив`, 'debug');
     }
     state.db.obsSources[sourceKey] = cfg;
   }
   saveDb();
 
+  addLog(`[autoAddBotSound] Всего сцен: ${scenes.length}`, 'debug');
+  
   for (const sceneName of scenes) {
+    addLog(`[autoAddBotSound] Обработка сцены: "${sceneName}"`, 'debug');
     const sceneItems = await getSceneSources(sceneName);
     const existingNames = sceneItems.map(s => s.name);
+    addLog(`[autoAddBotSound] На сцене "${sceneName}" источники: ${existingNames.join(', ')}`, 'debug');
 
-    // BotSound — добавляется автоматически при подключении (не трогаем здесь)
+    // BotSound — должен быть на всех сценах (уже добавлен выше)
 
     // BotLikesWidget — только на выбранных сценах
     if (sources.WIDGET_LIKES && sources.WIDGET_LIKES.scenes) {
       const wName = 'BotLikesWidget';
       const targetScenes = sources.WIDGET_LIKES.scenes;
-      if (targetScenes.includes(sceneName) && !existingNames.includes(wName)) {
-        try {
-          await obs.call('CreateSceneItem', { sceneName, sourceName: wName });
-          addLog(`✓ "${wName}" добавлен на "${sceneName}"`, 'success');
-        } catch (err) {
-          addLog(`✗ "${wName}": ${err.message}`, 'error');
+      addLog(`[autoAddBotSound] ${wName} должен быть на сценах: ${targetScenes.join(', ')}`, 'debug');
+      
+      if (targetScenes.includes(sceneName)) {
+        if (!existingNames.includes(wName)) {
+          try {
+            await obs.call('CreateSceneItem', { sceneName, sourceName: wName });
+            addLog(`✓ "${wName}" добавлен на "${sceneName}"`, 'success');
+          } catch (err) {
+            addLog(`✗ "${wName}" не добавлен на "${sceneName}": ${err.message}`, 'error');
+          }
+        } else {
+          addLog(`[autoAddBotSound] "${wName}" уже есть на "${sceneName}"`, 'debug');
         }
+      } else {
+        addLog(`[autoAddBotSound] "${wName}" не требуется на "${sceneName}" (нет в targetScenes)`, 'debug');
       }
+    } else {
+      addLog(`[autoAddBotSound] sources.WIDGET_LIKES или sources.WIDGET_LIKES.scenes не определены`, 'debug');
     }
 
     // BotChatWidget — только на выбранных сценах
     if (sources.WIDGET_CHAT && sources.WIDGET_CHAT.scenes) {
       const cName = 'BotChatWidget';
       const targetScenes = sources.WIDGET_CHAT.scenes;
-      if (targetScenes.includes(sceneName) && !existingNames.includes(cName)) {
-        try {
-          await obs.call('CreateSceneItem', { sceneName, sourceName: cName });
-          addLog(`✓ "${cName}" добавлен на "${sceneName}"`, 'success');
-        } catch (err) {
-          addLog(`✗ "${cName}": ${err.message}`, 'error');
+      addLog(`[autoAddBotSound] ${cName} должен быть на сценах: ${targetScenes.join(', ')}`, 'debug');
+      
+      if (targetScenes.includes(sceneName)) {
+        if (!existingNames.includes(cName)) {
+          try {
+            await obs.call('CreateSceneItem', { sceneName, sourceName: cName });
+            addLog(`✓ "${cName}" добавлен на "${sceneName}"`, 'success');
+          } catch (err) {
+            addLog(`✗ "${cName}" не добавлен на "${sceneName}": ${err.message}`, 'error');
+          }
+        } else {
+          addLog(`[autoAddBotSound] "${cName}" уже есть на "${sceneName}"`, 'debug');
         }
+      } else {
+        addLog(`[autoAddBotSound] "${cName}" не требуется на "${sceneName}" (нет в targetScenes)`, 'debug');
       }
+    } else {
+      addLog(`[autoAddBotSound] sources.WIDGET_CHAT или sources.WIDGET_CHAT.scenes не определены`, 'debug');
     }
   }
 

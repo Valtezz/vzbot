@@ -1463,8 +1463,11 @@ function startServer(cfg) {
               // Получаем параметры источника из конфига
               const config = state.config;
               const webPort = config.WEB_PORT || 3456;
-              const sources = config.OBS_SOURCES || {};
+              // Используем OBS_SOURCES из конфига, если нет - используем obsSources из базы данных для обратной совместимости
+              const sources = config.OBS_SOURCES || state.db.obsSources || {};
               const sourceConfig = sources[sourceKey] || {};
+              
+              addLog(`[toggle-source] Конфигурация ${sourceKey}: width=${sourceConfig.width}, height=${sourceConfig.height}, webPort=${webPort}`, 'info');
               
               let kind, settings;
               if (sourceKey === 'WIDGET_LIKES') {
