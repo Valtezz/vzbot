@@ -414,7 +414,19 @@ async function autoAddBotSound(cfg) {
   for (const src of allSourceConfigs) {
     const matching = allInputs.filter(i => i.inputName === src.name);
 
-    if (matching.length > 0) {
+    // Для BotSound всегда пересоздаём источник для гарантии чистого состояния
+    if (src.name === 'BotSound' && matching.length > 0) {
+      try {
+        // Удаляем старый источник
+        await obs.call('RemoveInput', { inputName: src.name });
+        addLog(`✗ "${src.name}" удалён для пересоздания`, 'info');
+        matching.length = 0; // Помечаем как отсутствующий
+      } catch (err) {
+        addLog(`⚠ Не удалось удалить "${src.name}": ${err.message}`, 'warn');
+      }
+    }
+
+    if (matching.length > 0 && src.name !== 'BotSound') {
       // Источник существует — обновляем настройки
       try {
         await obs.call('SetInputSettings', {
@@ -427,7 +439,7 @@ async function autoAddBotSound(cfg) {
         addLog(`✗ "${src.name}": ${err.message}`, 'error');
       }
     } else {
-      // Создаём новый
+      // Создаём новый (или пересоздаём BotSound)
       try {
         await obs.call('CreateInput', {
           inputName: src.name,
@@ -436,6 +448,22 @@ async function autoAddBotSound(cfg) {
           inputSettings: src.settings
         });
         addLog(`✓ Создан "${src.name}"`, 'success');
+        
+        // Для BotSound добавляем на все сцены
+        if (src.name === 'BotSound') {
+          for (const sceneName of scenes) {
+            try {
+              const sceneItems = await getSceneSources(sceneName);
+              const hasSource = sceneItems.some(s => s.name === src.name);
+              if (!hasSource) {
+                await obs.call('CreateSceneItem', { sceneName, sourceName: src.name });
+                addLog(`✓ "${src.name}" добавлен на "${sceneName}"`, 'info');
+              }
+            } catch (err) {
+              addLog(`⚠ Не удалось добавить "${src.name}" на "${sceneName}": ${err.message}`, 'debug');
+            }
+          }
+        }
       } catch (err) {
         addLog(`✗ "${src.name}": ${err.message}`, 'error');
       }
