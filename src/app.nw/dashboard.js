@@ -1576,8 +1576,8 @@
     const postGapSec = (cfg.POST_GAP_MS || 10000) / 1000;
     if (el('tm-post-gap')) el('tm-post-gap').value = postGapSec;
     // Остальные поля
-    if (el('gw-milestone')) el('gw-milestone').value = cfg.LIKE_MILESTONE_STEP || 100;
-    if (el('gw-multiplier')) el('gw-multiplier').value = cfg.LIKE_MULTIPLIER || 10;
+
+    if (el('gw-multiplier')) el('gw-multiplier').value = cfg.LIKE_MULTIPLIER || 1;
     if (el('gw-sound-step')) el('gw-sound-step').value = cfg.LIKE_SOUND_STEP || 10;
     if (el('gw-sound-start')) el('gw-sound-start').value = cfg.GIVEAWAY_SOUND_FILE || '';
     if (el('gw-sound-end')) el('gw-sound-end').value = cfg.GIVEAWAY_END_SOUND_FILE || '';
@@ -1607,9 +1607,11 @@
       // Призы
       GIVEAWAY_PRIZE_MANUAL: el('giveaway-prize-manual') ? Number(el('giveaway-prize-manual').value) : 100,
       GIVEAWAY_PRIZE_AUTO: el('giveaway-prize-auto') ? Number(el('giveaway-prize-auto').value) : 50,
+      // Звуки
+      GIVEAWAY_SOUND_FILE: el('gw-sound-start') ? el('gw-sound-start').value.trim() : '',
+      GIVEAWAY_END_SOUND_FILE: el('gw-sound-end') ? el('gw-sound-end').value.trim() : '',
       // Остальные поля
-      LIKE_MILESTONE_STEP: el('gw-milestone') ? (Number(el('gw-milestone').value) || 100) : 100,
-      LIKE_MULTIPLIER: el('gw-multiplier') ? (Number(el('gw-multiplier').value) || 10) : 10,
+      LIKE_MULTIPLIER: el('gw-multiplier') ? (Number(el('gw-multiplier').value) || 1) : 1,
       LIKE_SOUND_STEP: el('gw-sound-step') ? (Number(el('gw-sound-step').value) || 10) : 10
     };
     fetch('/api/config', {
@@ -1622,10 +1624,11 @@
   }
 
   function saveGiveawaySounds() {
+    const el = (id) => document.getElementById(id);
     const updates = {
-      giveaway_start: window['_gwSound_giveaway_start'] || '',
-      giveaway_end: window['_gwSound_giveaway_end'] || '',
-      like_sound: window['_gwSound_like_sound'] || ''
+      giveaway_start: el('gw-sound-start') ? el('gw-sound-start').value.trim() : '',
+      giveaway_end: el('gw-sound-end') ? el('gw-sound-end').value.trim() : '',
+      like_sound: el('gw-sound-like') ? el('gw-sound-like').value.trim() : ''
     };
     fetch('/api/events/sounds', {
       method: 'POST',

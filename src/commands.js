@@ -247,6 +247,7 @@ async function startGiveaway(prize, durationMs) {
   addLog(`🎉 Раздача на ${prize} ${config.CURRENCY_NAME}! Триггер: "${config.GIVEAWAY_TRIGGER}" (${Math.round((durationMs || 60000) / 1000)} сек)`, 'success');
   addLog(`[startGiveaway] GIVEAWAY_SOUND_FILE: "${config.GIVEAWAY_SOUND_FILE}"`, 'info');
   addLog(`[startGiveaway] state.obsConnected: ${state.obsConnected}`, 'info');
+  addLog(`[startGiveaway] GIVEAWAY_SOUND_FILE length: ${config.GIVEAWAY_SOUND_FILE?.length}`, 'info');
   enqueueSound(config.GIVEAWAY_SOUND_FILE, 'Старт раздачи', true);
   await ytSendChatMessage(`🎉 РАЗДАЧА на ${prize} ${config.CURRENCY_NAME}! Пишите "${config.GIVEAWAY_TRIGGER}" в чат (${Math.round((durationMs || 60000) / 1000)} сек)!`);
   broadcastAdmin('status', getStatusSnapshot());
@@ -273,6 +274,7 @@ async function finishGiveaway() {
   // Очищаем обработанные пороги автораздачи
   state.giveaway.processedThresholds = undefined;
   addLog(`[finishGiveaway] GIVEAWAY_END_SOUND_FILE: "${config.GIVEAWAY_END_SOUND_FILE}"`, 'info');
+  addLog(`[finishGiveaway] GIVEAWAY_END_SOUND_FILE length: ${config.GIVEAWAY_END_SOUND_FILE?.length}`, 'info');
   addLog(`[finishGiveaway] state.obsConnected: ${state.obsConnected}`, 'info');
   enqueueSound(config.GIVEAWAY_END_SOUND_FILE, 'Конец раздачи', true);
   await ytSendChatMessage(`🏁 Раздача завершена! Победитель определён.`);
@@ -347,7 +349,7 @@ async function handleLikeUpdate(newLikes) {
         .map(Number)
         .filter(n => !isNaN(n) && n > 0)
         .sort((a, b) => a - b);
-      const prizeAuto = config.GIVEAWAY_PRIZE_AUTO || 50;
+      const prizeAuto = (config.GIVEAWAY_PRIZE_AUTO || 50) * (Number(config.LIKE_MULTIPLIER) || 1);
       const durationAuto = config.GIVEAWAY_DURATION_AUTO_MS || 300000;
       // Ищем порог, который достигнут, но ещё не обработан
       for (const threshold of thresholds) {
