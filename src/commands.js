@@ -337,8 +337,15 @@ async function handleLikeUpdate(newLikes) {
     if (milestone > (Number(state.db[milestoneKey]) || 0)) {
       state.db[milestoneKey] = milestone;
       saveDb();
-      playSoundInOBS(config.LIKE_SOUND_FILE);
-      await ytSendChatMessage(`🔥 ${targetLikes} лайков! (+${delta})`);
+      addLog(`[handleLikeUpdate] Playing like sound: milestone ${milestone}, step ${soundStep}, file ${config.LIKE_SOUND_FILE}`, 'info');
+      // Пропускаем звук лайков в первые 10 секунд после старта бота
+      const timeSinceStart = Date.now() - (state.botStartTime || Date.now());
+      if (timeSinceStart > 10000) {
+        playSoundInOBS(config.LIKE_SOUND_FILE);
+        await ytSendChatMessage(`🔥 ${targetLikes} лайков! (+${delta})`);
+      } else {
+        addLog(`[handleLikeUpdate] Пропускаем звук лайков при запуске (с момента старта прошло ${timeSinceStart}мс)`, 'info');
+      }
     }
     
     // Проверка порогов для автораздачи (только в боевом режиме)

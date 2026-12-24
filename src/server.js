@@ -109,6 +109,7 @@ async function startBot(options = {}) {
   
   const CONFIG = loadDb();
   state.config = CONFIG;
+  state.botStartTime = Date.now(); // время старта бота для отсечки звуков при запуске
   setObsConfig(CONFIG);
   setYoutubeConfig(CONFIG);
   setTwitchConfig(CONFIG);

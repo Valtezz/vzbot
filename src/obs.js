@@ -249,6 +249,7 @@ async function processSoundQueue() {
 function enqueueSound(filePath, label, isPriority = false, nick = 'Бот') {
   addLog(`[enqueueSound] ENTRY: filePath="${filePath}" label="${label}" priority=${isPriority}`, 'info');
   addLog(`[enqueueSound] State: obsConnected=${state.obsConnected}, obs=${!!obs}, processing=${processing}, queue.length=${soundQueue.length}`, 'info');
+  addLog(`[enqueueSound] Stack: ${new Error().stack}`, 'debug');
   
   if (!filePath || !filePath.trim()) {
     addLog(`Звук не добавлен: пустой файл "${label}"`, 'warn');
@@ -323,6 +324,7 @@ function enqueueSound(filePath, label, isPriority = false, nick = 'Бот') {
 
 async function playSoundInOBS(filePath, nick = 'Бот') {
   addLog(`[playSoundInOBS] Called with filePath="${filePath}", nick="${nick}"`, 'info');
+  addLog(`[playSoundInOBS] Stack: ${new Error().stack}`, 'debug');
   enqueueSound(filePath, filePath, false, nick);
 }
 
@@ -348,7 +350,7 @@ async function connectObs(cfg) {
     // Автоматически добавляем BotSound на все сцены
     setTimeout(() => autoAddBotSound(config), 2000);
     // Воспроизводим накопленную очередь звуков
-    setTimeout(() => processSoundQueue(), 3000);
+    // setTimeout(() => processSoundQueue(), 3000); // отключено чтобы избежать звука при перезапуске
   } catch (err) {
     state.obsConnected = false;
     broadcastAdmin('status', getStatusSnapshot());
@@ -460,6 +462,16 @@ async function autoAddBotSound(cfg) {
         });
         if (src.name === 'BotSound') {
           addLog(`✓ "${src.name}" обновлён (файл: "${src.settings.local_file}")`, 'info');
+          // Останавливаем воспроизведение, чтобы избежать случайного звука при старте
+          try {
+            await obs.call('TriggerMediaInputAction', {
+              inputName: 'BotSound',
+              mediaAction: 'OBS_WEBSOCKET_MEDIA_INPUT_ACTION_STOP'
+            });
+            addLog(`[autoAddBotSound] BotSound остановлен`, 'info');
+          } catch (err) {
+            // Игнорируем ошибку, возможно источник не поддерживает действие
+          }
         } else {
           addLog(`✓ "${src.name}" обновлён (размеры: ${src.settings.width}x${src.settings.height})`, 'info');
         }
@@ -477,6 +489,18 @@ async function autoAddBotSound(cfg) {
           inputSettings: src.settings
         });
         addLog(`✓ Создан "${src.name}"`, 'success');
+        if (src.name === 'BotSound') {
+          // Останавливаем воспроизведение, чтобы избежать случайного звука при старте
+          try {
+            await obs.call('TriggerMediaInputAction', {
+              inputName: 'BotSound',
+              mediaAction: 'OBS_WEBSOCKET_MEDIA_INPUT_ACTION_STOP'
+            });
+            addLog(`[autoAddBotSound] BotSound остановлен после создания`, 'info');
+          } catch (err) {
+            // Игнорируем ошибку
+          }
+        }
       } catch (err) {
         addLog(`✗ "${src.name}": ${err.message}`, 'error');
       }

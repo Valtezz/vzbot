@@ -299,6 +299,7 @@ async function initSingleYouTubeChannel(fallbackConfig) {
     
     // Время подключения — сообщения старше этого момента считаем историей чата
     const chatStartedAt = Date.now();
+    const skipCommandsUntil = chatStartedAt + 10000; // 10 секунд игнорируем команды из истории чата
     
     const chatInstance = new LiveChat({ liveId: videoId });
 
@@ -357,8 +358,9 @@ async function initSingleYouTubeChannel(fallbackConfig) {
       const isMod = chatItem.authorBadges?.some(b => b.name === 'Moderator') || false;
       const isVip = state.db.users[userId]?.isVip || false;
 
-      // Обрабатываем команду
-      processCommand(userId, author, text, isOwner, isMod, isVip, `youtube:${config.MANUAL_VIDEO_ID || state.currentStreamId}`);
+      // Обрабатываем команду, но игнорируем команды из истории чата (первые 10 секунд после подключения)
+      const isHistory = Date.now() < skipCommandsUntil;
+      processCommand(userId, author, text, isOwner, isMod, isVip, `youtube:${config.MANUAL_VIDEO_ID || state.currentStreamId}`, isHistory);
     });
 
     chatInstance.on('error', (err) => {
@@ -412,8 +414,30 @@ async function stopChat() {
   addLog('Все YouTube чаты остановлены', 'info');
 }
 
-async function processCommand(userId, author, text, isOwner, isMod, isVip, streamId) {
-  addLog(`[YouTube] processCommand ENTRY: userId=${userId}, author=${author}, text="${text.substring(0, 100)}"`, 'debug');
+async function processCommand(userId, author, text, isOwner, isMod, isVip, streamId, isHistory = false) {
+  addLog(`[YouTube] processCommand ENTRY: userId=${userId}, author=${author}, text="${text.substring(0, 100)}", isHistory=${isHistory}`, 'debug');
+  
+  // Если это сообщение из истории чата (первые 10 секунд после подключения), пропускаем обработку команд
+  if (isHistory) {
+    addLog(`[YouTube] Пропускаем команду из истории чата от ${author}: "${text.substring(0, 50)}"`, 'debug');
+    // Только показываем в виджете чата (если нужно)
+    const shouldShow = shouldShowInChatWidget(text, author);
+    if (shouldShow) {
+      const displayName = author || userId;
+      const messageId = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      broadcastChat('message', {
+        id: messageId,
+        author: displayName,
+        text,
+        isOwner,
+        isMod,
+        isVip,
+        hideMs: Number(state.config.CHAT_MESSAGE_HIDE_MS ?? 15000),
+        platform: 'youtube'
+      });
+    }
+    return;
+  }
   
   const user = getOrCreateUser(userId, author, { isOwner, isMod, isVip });
   user.messages += 1;
