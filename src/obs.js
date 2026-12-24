@@ -270,7 +270,7 @@ function enqueueSound(filePath, label, isPriority = false, nick = 'Бот') {
   }
 
   if (isPriority) {
-    // Приоритетные звуки — прерывают текущее воспроизведение
+    // Приоритетные звуки — прерывают текущее воспроизведение и вставляются в начало очереди
     addLog(`⚡ Приоритетный звук: ${label || filePath}`, 'info');
     // Прерываем текущий delay() если он запущен
     if (interruptResolve) {
@@ -282,14 +282,17 @@ function enqueueSound(filePath, label, isPriority = false, nick = 'Бот') {
       soundEndResolve();
       soundEndResolve = null;
     }
-    // Очищаем оставшуюся очередь перед приоритетным звуком
-    soundQueue.length = 0;
-    // Добавляем приоритетный звук в начало очереди
-    soundQueue.push({ filePath, label, nick, priority: true });
-    addLog(`[enqueueSound] Priority sound added to queue. New queue.length=${soundQueue.length}`, 'info');
-    // Broadcasting: приоритетный звук
-    broadcastSoundQueue({ playing: { filePath, label, priority: true, nick }, queue: [] });
-    // Запускаем приоритетный звук
+    // Принудительно завершаем текущую обработку, чтобы приоритетный звук начал воспроизводиться сразу
+    processing = false;
+    clearTimeout(currentSoundTimeout);
+    currentSoundTimeout = null;
+    
+    // Вставляем приоритетный звук в начало очереди (будет воспроизведён первым)
+    soundQueue.unshift({ filePath, label, nick, priority: true });
+    addLog(`[enqueueSound] Priority sound inserted at queue start. New queue.length=${soundQueue.length}`, 'info');
+    // Broadcasting: показываем приоритетный звук как следующий для воспроизведения
+    broadcastSoundQueue({ playing: { filePath, label, priority: true, nick }, queue: soundQueue.slice(1) });
+    // Запускаем обработку очереди немедленно
     addLog(`[enqueueSound] Calling processSoundQueue for priority sound`, 'info');
     try {
       processSoundQueue();
