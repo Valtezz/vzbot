@@ -247,7 +247,7 @@ async function startGiveaway(prize, durationMs) {
   addLog(`🎉 Раздача на ${prize} ${config.CURRENCY_NAME}! Триггер: "${config.GIVEAWAY_TRIGGER}" (${Math.round((durationMs || 60000) / 1000)} сек)`, 'success');
   addLog(`[startGiveaway] GIVEAWAY_SOUND_FILE: "${config.GIVEAWAY_SOUND_FILE}"`, 'info');
   addLog(`[startGiveaway] GIVEAWAY_SOUND_FILE length: ${config.GIVEAWAY_SOUND_FILE?.length}`, 'info');
-  addLog(`[startGiveaway] state.obsConnected: ${state.obsConnected}, OBS instance: ${!!state.obs}`, 'info');
+  addLog(`[startGiveaway] state.obsConnected: ${state.obsConnected}`, 'info');
   enqueueSound(config.GIVEAWAY_SOUND_FILE, 'Старт раздачи', true);
   await ytSendChatMessage(`🎉 РАЗДАЧА на ${prize} ${config.CURRENCY_NAME}! Пишите "${config.GIVEAWAY_TRIGGER}" в чат (${Math.round((durationMs || 60000) / 1000)} сек)!`);
   broadcastAdmin('status', getStatusSnapshot());
@@ -275,7 +275,7 @@ async function finishGiveaway() {
   state.giveaway.processedThresholds = undefined;
   addLog(`[finishGiveaway] GIVEAWAY_END_SOUND_FILE: "${config.GIVEAWAY_END_SOUND_FILE}"`, 'info');
   addLog(`[finishGiveaway] GIVEAWAY_END_SOUND_FILE length: ${config.GIVEAWAY_END_SOUND_FILE?.length}`, 'info');
-  addLog(`[finishGiveaway] state.obsConnected: ${state.obsConnected}, OBS instance: ${!!state.obs}`, 'info');
+  addLog(`[finishGiveaway] state.obsConnected: ${state.obsConnected}`, 'info');
   enqueueSound(config.GIVEAWAY_END_SOUND_FILE, 'Конец раздачи', true);
   await ytSendChatMessage(`🏁 Раздача завершена! Победитель определён.`);
   broadcastAdmin('status', getStatusSnapshot());
