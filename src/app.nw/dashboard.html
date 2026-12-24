@@ -341,7 +341,7 @@
   <div class="tab-content" id="tab-giveaway">
     <div class="grid-cards">
       <div class="card">
-        <h3>🎁 Настройки раздачи</h3>
+        <h3>🎁 Настройки раздачи <span style="position:relative; display:inline-block; cursor:help;" title="Настройки ручной и автоматической раздачи: триггер-слова, призы, длительность, пороги лайков для автораздачи">ⓘ</span></h3>
         <div class="field">
           <label>Триггер (через запятую)</label>
           <input type="text" id="gw-trigger" placeholder="+,лайк,подписка" />
@@ -378,7 +378,7 @@
       </div>
 
       <div class="card">
-        <h3>🔊 Звуки раздачи</h3>
+        <h3>🔊 Звуки раздачи <span style="position:relative; display:inline-block; cursor:help;" title="Звуки для раздачи: старт раздачи, окончание раздачи, звук лайков. Файлы выбираются через кнопку '📁', тестируются через '▶'">ⓘ</span></h3>
         <div class="field">
           <label>Звук начала раздачи</label>
           <input type="text" id="gw-sound-start" placeholder="sounds/giveaway_start.mp3" readonly />
@@ -407,9 +407,9 @@
       </div>
 
       <div class="card">
-        <h3>🎮 Управление раздачей</h3>
-        <button class="btn" onclick="startGiveawayManual()" style="background: #22c55e; margin-right: 10px;">▶️ Начать ручную раздачу</button>
-        <button class="btn danger" onclick="stopGiveaway()" style="margin-left: 20px;">⏹️ Остановить раздачу</button>
+        <h3>🎮 Управление раздачей <span style="position:relative; display:inline-block; cursor:help;" title="Запуск и остановка ручной раздачи. Статус отображает текущее состояние раздачи">ⓘ</span></h3>
+        <button class="btn" onclick="startGiveawayManual()" style="background: #22c55e; margin-right: 10px;" title="Начать ручную раздачу">▶️</button>
+        <button class="btn danger" onclick="stopGiveaway()" style="margin-left: 20px;" title="Остановить раздачу">⏹️</button>
         <div id="giveaway-status" style="margin-top:15px; padding:10px; background:#1e293b; border-radius:8px; color:#94a3b8;">
           Раздача не активна
         </div>
