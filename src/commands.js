@@ -331,9 +331,9 @@ async function handleLikeUpdate(newLikes) {
   }
 
   if (delta > 0) {
-    // Звук при наборе лайков
-    const step = Number(config?.LIKE_MILESTONE_STEP) || 100;
-    const milestone = Math.floor(targetLikes / step);
+    // Звук при наборе лайков (используем LIKE_SOUND_STEP если задан, иначе LIKE_MILESTONE_STEP)
+    const soundStep = Number(config?.LIKE_SOUND_STEP) || Number(config?.LIKE_MILESTONE_STEP) || 100;
+    const milestone = Math.floor(targetLikes / soundStep);
     if (milestone > (Number(state.db[milestoneKey]) || 0)) {
       state.db[milestoneKey] = milestone;
       saveDb();

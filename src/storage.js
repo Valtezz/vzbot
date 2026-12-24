@@ -116,8 +116,8 @@ function cloneValue(value) {
 function createCleanDataFields(data = {}) {
   return {
     users: data.users && typeof data.users === 'object' ? data.users : {},
-    likes: data.likes || 0,
-    testLikes: data.testLikes || 0,
+    likes: 0, // Сбрасываем счетчик лайков при запуске
+    testLikes: 0, // Сбрасываем счетчик тестовых лайков при запуске
     lastSoundLikeMilestone: data.lastSoundLikeMilestone || 0,
     lastTestSoundLikeMilestone: data.lastTestSoundLikeMilestone || 0,
     lastGiveawayLikeMilestone: data.lastGiveawayLikeMilestone || 0,
