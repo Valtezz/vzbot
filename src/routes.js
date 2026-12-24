@@ -37,23 +37,33 @@ function respond(res, data, logMsg, logType = 'info') {
  * Абсолютные пути сохраняются как есть (звук может лежать где угодно на компьютере).
  */
 function resolveSoundFilePath(file) {
+  addLog(`[resolveSoundFilePath] Вход: "${file}"`, 'debug');
   const normalized = normalizeFilePath(file);
+  addLog(`[resolveSoundFilePath] После normalizeFilePath: "${normalized}"`, 'debug');
   if (!normalized) return normalized;
-  if (path.isAbsolute(normalized)) return normalized;
+  if (path.isAbsolute(normalized)) {
+    addLog(`[resolveSoundFilePath] Абсолютный путь, возвращаем: "${normalized}"`, 'debug');
+    return normalized;
+  }
 
   const clean = normalized.replace(/^sounds[\\/]/i, '');
+  addLog(`[resolveSoundFilePath] Очищенный путь: "${clean}"`, 'debug');
   const candidates = [
     path.join(getSoundsDir(), clean),
     path.join(__dirname, 'sounds', clean),
     path.join(process.cwd(), 'src', 'sounds', clean)
   ];
+  addLog(`[resolveSoundFilePath] Кандидаты: ${JSON.stringify(candidates)}`, 'debug');
+  
   for (const candidate of candidates) {
     try {
       if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+        addLog(`[resolveSoundFilePath] Найден файл: "${candidate}"`, 'debug');
         return path.normalize(candidate);
       }
     } catch (e) { /* ignore */ }
   }
+  addLog(`[resolveSoundFilePath] Файл не найден, возвращаем normalized: "${normalized}"`, 'debug');
   return normalized;
 }
 
@@ -952,10 +962,19 @@ function startServer(cfg) {
   // Получить/сохранить звуки событий
   app.post('/api/events/sounds', (req, res) => {
     const { giveaway_start, giveaway_end, like_sound, like_step } = req.body || {};
-    if (giveaway_start !== undefined) CONFIG.GIVEAWAY_SOUND_FILE = resolveSoundFilePath(giveaway_start);
-    if (giveaway_end !== undefined) CONFIG.GIVEAWAY_END_SOUND_FILE = resolveSoundFilePath(giveaway_end);
+    addLog(`[events/sounds] Получены звуки: giveaway_start="${giveaway_start}", giveaway_end="${giveaway_end}", like_sound="${like_sound}"`, 'info');
+    
+    if (giveaway_start !== undefined) {
+      CONFIG.GIVEAWAY_SOUND_FILE = resolveSoundFilePath(giveaway_start);
+      addLog(`[events/sounds] GIVEAWAY_SOUND_FILE установлен: "${CONFIG.GIVEAWAY_SOUND_FILE}"`, 'info');
+    }
+    if (giveaway_end !== undefined) {
+      CONFIG.GIVEAWAY_END_SOUND_FILE = resolveSoundFilePath(giveaway_end);
+      addLog(`[events/sounds] GIVEAWAY_END_SOUND_FILE установлен: "${CONFIG.GIVEAWAY_END_SOUND_FILE}"`, 'info');
+    }
     if (like_sound !== undefined) CONFIG.LIKE_SOUND_FILE = resolveSoundFilePath(like_sound);
     if (like_step !== undefined) CONFIG.LIKE_SOUND_STEP = Number(like_step);
+    
     saveConfigFile();
     respond(res, { ok: true, config: CONFIG }, 'Звуки событий обновлены', 'success');
     broadcastAdmin('status', getStatusSnapshot());

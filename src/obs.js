@@ -427,6 +427,8 @@ async function autoAddBotSound(cfg) {
       settings: { url: `http://localhost:${webPort}/chat`, width: widgetChat.width || 800, height: widgetChat.height || 600, shutdown_on_not_visible: 1 }
     }
   ];
+  
+  addLog(`[autoAddBotSound] Config для BotSound: local_file="${config.GIVEAWAY_SOUND_FILE || ''}"`, 'info');
 
   // Получаем список всех существующих input'ов
   let allInputs = [];
@@ -444,18 +446,24 @@ async function autoAddBotSound(cfg) {
     if (matching.length > 0) {
       // Источник существует — обновляем настройки
       try {
+        addLog(`[autoAddBotSound] Обновляем "${src.name}" с settings: ${JSON.stringify(src.settings)}`, 'info');
         await obs.call('SetInputSettings', {
           inputName: src.name,
           inputSettings: src.settings,
           update: true
         });
-        addLog(`✓ "${src.name}" обновлён (размеры: ${src.settings.width}x${src.settings.height})`, 'info');
+        if (src.name === 'BotSound') {
+          addLog(`✓ "${src.name}" обновлён (файл: "${src.settings.local_file}")`, 'info');
+        } else {
+          addLog(`✓ "${src.name}" обновлён (размеры: ${src.settings.width}x${src.settings.height})`, 'info');
+        }
       } catch (err) {
         addLog(`✗ "${src.name}": ${err.message}`, 'error');
       }
     } else {
       // Создаём новый
       try {
+        addLog(`[autoAddBotSound] Создаём "${src.name}" (kind: ${src.kind})`, 'info');
         await obs.call('CreateInput', {
           inputName: src.name,
           inputKind: src.kind,

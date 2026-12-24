@@ -1630,6 +1630,8 @@
       giveaway_end: el('gw-sound-end') ? el('gw-sound-end').value.trim() : '',
       like_sound: el('gw-sound-like') ? el('gw-sound-like').value.trim() : ''
     };
+    console.log('[UI] saveGiveawaySounds:', updates);
+    
     fetch('/api/events/sounds', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1660,6 +1662,10 @@
   }
 
   function playGiveawaySound(eventKey) {
+    console.log(`[UI] playGiveawaySound called with eventKey: ${eventKey}`);
+    const soundInput = document.getElementById(giveawaySoundIds[eventKey] || '');
+    console.log(`[UI] Sound input value: ${soundInput?.value || 'none'}`);
+    
     fetch('/api/sound/play-event', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
