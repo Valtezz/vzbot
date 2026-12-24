@@ -162,14 +162,43 @@
   window.restartApp = function() {
     console.log('[restartApp] Перезапуск приложения...');
     console.log('[restartApp] nw available:', typeof window.nw !== 'undefined', 'nwWin:', nwWin ? 'OK' : 'NULL');
+    console.log('[restartApp] window.nw:', window.nw);
+    if (window.nw && window.nw.App) {
+      console.log('[restartApp] nw.App methods:', Object.keys(window.nw.App).join(', '));
+    }
     // Используем NW.js API для перезапуска
     try {
-      if (typeof window.nw !== 'undefined' && window.nw.App && typeof window.nw.App.restart === 'function') {
-        console.log('[restartApp] Используем nw.App.restart()');
-        window.nw.App.restart();
-      } else if (nwWin && typeof nwWin.get === 'function') {
+      if (typeof window.nw !== 'undefined' && window.nw.App) {
+        // Пробуем разные методы перезапуска в порядке предпочтения
+        if (typeof window.nw.App.restart === 'function') {
+          console.log('[restartApp] Используем nw.App.restart()');
+          window.nw.App.restart();
+          return;
+        }
+        if (typeof window.nw.App.relaunch === 'function') {
+          console.log('[restartApp] Используем nw.App.relaunch()');
+          window.nw.App.relaunch();
+          return;
+        }
+        if (typeof window.nw.App.quit === 'function') {
+          console.log('[restartApp] Используем nw.App.quit() и открываем новое окно');
+          // Закрываем текущее приложение и открываем новое окно
+          nwWin.get().close(true);
+          window.nw.App.quit();
+          setTimeout(() => {
+            if (window.nw.Window && typeof window.nw.Window.open === 'function') {
+              window.nw.Window.open(window.location.href, {}, function(win) {
+                console.log('[restartApp] Новое окно открыто');
+              });
+            }
+          }, 500);
+          return;
+        }
+      }
+      
+      // Альтернатива: закрыть окно, портативный лаунчер должен перезапустить приложение
+      if (nwWin && typeof nwWin.get === 'function') {
         console.log('[restartApp] Используем nwWin.get().close(true)');
-        // Альтернатива: закрыть окно, портативный лаунчер должен перезапустить приложение
         nwWin.get().close(true);
         setTimeout(() => {
           // Попробуем запустить приложение, если доступен nw.App.start()
@@ -180,10 +209,11 @@
             showToast('Окно закрыто. Перезапустите приложение вручную.', true);
           }
         }, 1000);
-      } else {
-        console.error('[restartApp] NW.js API недоступен');
-        showToast('Перезапустите приложение вручную', true);
+        return;
       }
+      
+      console.error('[restartApp] NW.js API недоступен');
+      showToast('Перезапустите приложение вручную', true);
     } catch(e) {
       console.error('[restartApp] error:', e);
       showToast('Ошибка перезапуска: ' + e.message, true);
