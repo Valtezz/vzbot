@@ -254,6 +254,13 @@ function enqueueSound(filePath, label, isPriority = false, nick = 'Бот') {
     addLog(`Звук не добавлен: пустой файл "${label}"`, 'warn');
     return;
   }
+  
+  // Проверка существования файла
+  const resolvedPath = path.resolve(filePath);
+  if (!fs.existsSync(resolvedPath)) {
+    addLog(`⚠ Звуковой файл не найден: "${filePath}" (resolved: "${resolvedPath}")`, 'warn');
+    // Продолжаем, возможно OBS сможет воспроизвести по относительному пути
+  }
 
   if (!state.obsConnected || !obs) {
     addLog(`⚠ OBS не подключён — звук "${label}" сохранён в очередь`, 'warn');

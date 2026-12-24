@@ -647,10 +647,18 @@ function startServer(cfg) {
       like_sound: state.config.LIKE_SOUND_FILE
     };
     const file = eventSounds[eventKey];
+    addLog(`[play-event] eventKey: ${eventKey}, file: "${file}", length: ${file?.length}`, 'info');
+    addLog(`[play-event] state.config.GIVEAWAY_SOUND_FILE: "${state.config.GIVEAWAY_SOUND_FILE}"`, 'info');
+    addLog(`[play-event] state.config.GIVEAWAY_END_SOUND_FILE: "${state.config.GIVEAWAY_END_SOUND_FILE}"`, 'info');
+    addLog(`[play-event] state.config.LIKE_SOUND_FILE: "${state.config.LIKE_SOUND_FILE}"`, 'info');
+    addLog(`[play-event] OBS connected: ${state.obsConnected}, OBS instance: ${!!state.obs}`, 'info');
     if (file) {
       // giveaway_start и giveaway_end — приоритетные (прерывают текущий звук)
       const isPriority = (eventKey === 'giveaway_start' || eventKey === 'giveaway_end');
+      addLog(`[play-event] Calling enqueueSound with priority=${isPriority}`, 'info');
       enqueueSound(file, `Событие: ${eventKey}`, isPriority);
+    } else {
+      addLog(`[play-event] No file found for eventKey: ${eventKey}`, 'warn');
     }
     respond(res, { ok: true }, `Тест звука события: ${eventKey}`, 'info');
   });
