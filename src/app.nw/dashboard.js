@@ -64,6 +64,62 @@
   });
 
   // ==========================================
+  // ПЕРЕХВАТ КОНСОЛИ DevTools
+  // ==========================================
+  (function captureConsole() {
+    const originalConsole = {
+      log: console.log,
+      warn: console.warn,
+      error: console.error,
+      info: console.info,
+      debug: console.debug
+    };
+    
+    let isLogging = false;
+    
+    function sendToServer(level, args) {
+      if (isLogging) return;
+      isLogging = true;
+      try {
+        const message = Array.from(args).map(arg => {
+          if (typeof arg === 'object') {
+            try {
+              return JSON.stringify(arg);
+            } catch (e) {
+              return String(arg);
+            }
+          }
+          return String(arg);
+        }).join(' ');
+        
+        fetch('/api/devtools-log', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            level,
+            message,
+            timestamp: new Date().toISOString(),
+            stack: level === 'error' ? new Error().stack : null
+          })
+        }).catch(() => {});
+      } catch (e) {
+        // Игнорируем ошибки при логировании
+      } finally {
+        isLogging = false;
+      }
+    }
+    
+    ['log', 'warn', 'error', 'info', 'debug'].forEach(method => {
+      console[method] = function(...args) {
+        sendToServer(method, args);
+        originalConsole[method].apply(console, args);
+      };
+    });
+    
+    console.log('[DevTools] Console capture enabled');
+  })();
+
+  // ==========================================
   // УТИЛИТЫ И UI-ХЕЛПЕРЫ
   // ==========================================
 

@@ -20,7 +20,7 @@ const {
 const { initYouTube, stopYouTube } = require('./youtube.js');
 const { checkForUpdates, applyUpdates } = require('./git-updater.js');
 const { stopVkplay } = require('./vkplay.js');
-const { getSoundsDir, getUiDir, getDataDir, normalizeFilePath } = require('./paths.js');
+const { getSoundsDir, getUiDir, getDataDir, normalizeFilePath, getLogsDir } = require('./paths.js');
 
 // __filename and __dirname are available in CommonJS
 
@@ -1224,6 +1224,42 @@ function startServer(cfg) {
   app.post('/api/log', (req, res) => {
     const { text, type } = req.body || {};
     if (text) addLog(text, type || 'info');
+    respond(res, { ok: true });
+  });
+
+  // === Логирование консоли DevTools ===
+  app.post('/api/devtools-log', (req, res) => {
+    // Проверка включения логирования (по умолчанию включено)
+    if (CONFIG.DEVTOOLS_LOG_ENABLED === false) {
+      return respond(res, { ok: true, skipped: true });
+    }
+    const { level, message, timestamp, stack } = req.body || {};
+    const logDir = getLogsDir();
+    const logFile = path.join(logDir, 'devtools.log');
+    
+    // Ротация лога если превышен размер (10 МБ)
+    const MAX_SIZE = 10 * 1024 * 1024;
+    try {
+      if (fs.existsSync(logFile)) {
+        const stats = fs.statSync(logFile);
+        if (stats.size > MAX_SIZE) {
+          const rotationTimestamp = new Date().toISOString().replace(/[:.]/g, '-');
+          const rotatedFile = path.join(logDir, `devtools-${rotationTimestamp}.log`);
+          fs.renameSync(logFile, rotatedFile);
+          console.log(`Лог DevTools переполнен, создан новый файл: ${rotatedFile}`);
+        }
+      }
+    } catch (err) {
+      console.error('Ошибка ротации лога DevTools:', err);
+    }
+    
+    let line = `[${timestamp || new Date().toISOString()}] [${level || 'log'}] ${message}\n`;
+    if (stack) line += `    ${stack}\n`;
+    
+    fs.appendFile(logFile, line, 'utf8', (err) => {
+      if (err) console.error('Не удалось записать лог DevTools:', err);
+    });
+    
     respond(res, { ok: true });
   });
 
