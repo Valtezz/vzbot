@@ -284,6 +284,9 @@ function enqueueSound(filePath, label, isPriority = false, nick = 'Бот') {
     }
     // Очищаем оставшуюся очередь перед приоритетным звуком
     soundQueue.length = 0;
+    // Добавляем приоритетный звук в начало очереди
+    soundQueue.push({ filePath, label, nick, priority: true });
+    addLog(`[enqueueSound] Priority sound added to queue. New queue.length=${soundQueue.length}`, 'info');
     // Broadcasting: приоритетный звук
     broadcastSoundQueue({ playing: { filePath, label, priority: true, nick }, queue: [] });
     // Запускаем приоритетный звук
