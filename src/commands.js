@@ -130,7 +130,7 @@ async function handleIncomingMessage(chatItem) {
   state.lastChatActivity = Date.now();
 
   // Вывод в прозрачный виджет чата OBS (исключая команды и триггер раздачи)
-  if (shouldShowInChatWidget(text)) {
+  if (shouldShowInChatWidget(text, user.name)) {
     broadcastChat('message', {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       author: user.name,

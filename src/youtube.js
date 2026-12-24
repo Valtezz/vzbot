@@ -430,7 +430,7 @@ async function processCommand(userId, author, text, isOwner, isMod, isVip, strea
   sendWelcomeMessage(userId, user.name, streamId);
 
   // Проверяем, должно ли сообщение отображаться в виджете чата
-  const shouldShow = shouldShowInChatWidget(text);
+  const shouldShow = shouldShowInChatWidget(text, author);
   addLog(`[YouTube] shouldShowInChatWidget("${text.substring(0, 30)}...") = ${shouldShow}`, 'debug');
   
   // Вывод в прозрачный виджет чата OBS (исключая команды и триггер раздачи)

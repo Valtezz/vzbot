@@ -152,7 +152,7 @@ async function processTwitchCommand(userId, author, text, isOwner, isMod, isVip)
   sendWelcomeMessage(userId, user.name, `twitch:${config.TWITCH_CHANNEL}`);
   
   // Вывод в прозрачный виджет чата OBS
-  if (shouldShowInChatWidget(text)) {
+  if (shouldShowInChatWidget(text, user.name)) {
     broadcastChat('message', {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       author: user.name,

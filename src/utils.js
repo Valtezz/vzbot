@@ -124,8 +124,16 @@ function broadcastWidgetState() {
   }
 }
 
-function shouldShowInChatWidget(text) {
+function shouldShowInChatWidget(text, author) {
   if (!text || text.startsWith('!')) return false;
+  // Скрыть сообщения автопоста от бота (ссылки)
+  if (author && state.config?.BOT_NAME && author === state.config.BOT_NAME) {
+    // Проверяем, является ли текст ссылкой (автопостинг)
+    if (text.includes('http://') || text.includes('https://') || text.includes('www.')) {
+      addLog(`[shouldShowInChatWidget] Скрыто сообщение автопоста от бота: "${text.substring(0, 50)}..."`, 'debug');
+      return false;
+    }
+  }
   const triggerStr = state.config?.GIVEAWAY_TRIGGERS || state.config?.GIVEAWAY_TRIGGER || '+';
   const triggers = triggerStr.split(/[,;]/).map(t => t.trim()).filter(t => t);
   // Если раздача активна и текст совпадает с триггером — не показываем в виджете чата
