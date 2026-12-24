@@ -1459,6 +1459,13 @@
     document.getElementById('st-likes').textContent = `Лайки: ${currentLikes}`;
     console.log('Current likes updated to:', currentLikes);
     
+    // Обновляем статус раздачи
+    const giveawayStatus = document.getElementById('giveaway-status');
+    if (giveawayStatus) {
+      giveawayStatus.textContent = st.giveawayActive ? '🎉 Раздача активна' : '📭 Раздача неактивна';
+      giveawayStatus.style.color = st.giveawayActive ? '#22c55e' : '#94a3b8';
+    }
+    
     // Автоматически загружаем список сцен при подключении OBS
     if (st.obsConnected && !prevObsConnected) {
       console.log('[applyStatus] OBS подключён, загружаем сцены...');
@@ -1929,8 +1936,8 @@
   // ==========================================
 
   function startGiveawayManual() {
-    const prizeEl = document.getElementById('giveaway-prize-manual-input');
-    const durationEl = document.getElementById('giveaway-duration-manual-input');
+    const prizeEl = document.getElementById('giveaway-prize-manual');
+    const durationEl = document.getElementById('gw-duration-manual');
     const prize = prizeEl ? Number(prizeEl.value) : 100;
     const durationMinutes = durationEl ? Number(durationEl.value) : 10;
     if (!prize || prize <= 0) {
@@ -1941,6 +1948,12 @@
       showToast('Введите длительность раздачи (минуты)', true);
       return;
     }
+    // Локальное обновление статуса
+    const giveawayStatus = document.getElementById('giveaway-status');
+    if (giveawayStatus) {
+      giveawayStatus.textContent = '🎉 Раздача активна';
+      giveawayStatus.style.color = '#22c55e';
+    }
     fetch('/api/giveaway/start', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1950,6 +1963,12 @@
   }
 
   function stopGiveaway() {
+    // Локальное обновление статуса
+    const giveawayStatus = document.getElementById('giveaway-status');
+    if (giveawayStatus) {
+      giveawayStatus.textContent = '📭 Раздача неактивна';
+      giveawayStatus.style.color = '#94a3b8';
+    }
     fetch('/api/giveaway/stop', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' }
