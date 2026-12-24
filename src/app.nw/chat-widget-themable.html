@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <title>OBS Chat Widget (Themable)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: transparent;
+      overflow: hidden;
+      font-family: var(--font-family, 'Segoe UI', system-ui, sans-serif);
+    }
+    #chat-container {
+      position: fixed;
+      bottom: 16px;
+      left: 16px;
+      right: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      justify-content: flex-end;
+    }
+    .msg {
+      background: var(--msg-bg, rgba(15, 17, 23, 0.82));
+      border-left: 4px solid var(--msg-border, #6b7280);
+      color: var(--msg-text, #f3f4f6);
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 18px;
+      line-height: 1.35;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+      animation: slideIn 0.28s ease-out forwards;
+      transition: opacity 0.4s ease, transform 0.4s ease;
+    }
+    .msg.owner { border-left-color: var(--owner-color, #f59e0b); }
+    .msg.mod { border-left-color: var(--mod-color, #3b82f6); }
+    .msg.vip { border-left-color: var(--vip-color, #ec4899); }
+    .msg.hiding { opacity: 0; transform: translateY(-8px); }
+    .author { font-weight: 700; margin-right: 8px; color: var(--author-color, #93c5fd); }
+    .msg.owner .author { color: var(--owner-color, #fbbf24); }
+    .msg.mod .author { color: var(--mod-color, #60a5fa); }
+    .msg.vip .author { color: var(--vip-color, #f472b6); }
+    .badge {
+      display: inline-block;
+      font-size: 11px;
+      text-transform: uppercase;
+      padding: 2px 6px;
+      border-radius: 4px;
+      margin-right: 6px;
+      background: rgba(255,255,255,0.14);
+      vertical-align: middle;
+    }
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(14px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+  <script>
+    // Темы чата (можно расширить до 40+ как у виджетов лайков)
+    const CHAT_THEMES = {
+      default: {
+        name: "По умолчанию",
+        font: "'Segoe UI', system-ui, sans-serif",
+        msgBg: "rgba(15, 17, 23, 0.82)",
+        msgBorder: "#6b7280",
+        msgText: "#f3f4f6",
+        ownerColor: "#f59e0b",
+        modColor: "#3b82f6",
+        vipColor: "#ec4899",
+        authorColor: "#93c5fd"
+      },
+      gothic: {
+        name: "GOTHIC",
+        font: "'Georgia', serif",
+        msgBg: "rgba(20, 15, 29, 0.82)",
+        msgBorder: "#8b5cf6",
+        msgText: "#f3e8ff",
+        ownerColor: "#fbbf24",
+        modColor: "#c084fc",
+        vipColor: "#ec4899",
+        authorColor: "#d8b4fe"
+      },
+      cyberpunk: {
+        name: "CYBERPUNK",
+        font: "'Courier New', monospace",
+        msgBg: "rgba(9, 13, 22, 0.82)",
+        msgBorder: "#06b6d4",
+        msgText: "#cffafe",
+        ownerColor: "#f43f5e",
+        modColor: "#22d3ee",
+        vipColor: "#ec4899",
+        authorColor: "#67e8f9"
+      },
+      inferno: {
+        name: "INFERNO",
+        font: "'Impact', 'Arial Black', sans-serif",
+        msgBg: "rgba(31, 9, 9, 0.82)",
+        msgBorder: "#f97316",
+        msgText: "#ffedd5",
+        ownerColor: "#fde047",
+        modColor: "#ea580c",
+        vipColor: "#fb923c",
+        authorColor: "#fed7aa"
+      },
+      emerald: {
+        name: "EMERALD",
+        font: "'Trebuchet MS', sans-serif",
+        msgBg: "rgba(6, 28, 20, 0.82)",
+        msgBorder: "#10b981",
+        msgText: "#d1fae5",
+        ownerColor: "#6ee7b7",
+        modColor: "#34d399",
+        vipColor: "#a7f3d0",
+        authorColor: "#a7f3d0"
+      },
+      royal_gold: {
+        name: "ROYAL GOLD",
+        font: "'Georgia', serif",
+        msgBg: "rgba(28, 22, 8, 0.82)",
+        msgBorder: "#eab308",
+        msgText: "#fef9c3",
+        ownerColor: "#ffffff",
+        modColor: "#facc15",
+        vipColor: "#fde047",
+        authorColor: "#fef08a"
+      },
+      frost: {
+        name: "FROST",
+        font: "'Segoe UI', sans-serif",
+        msgBg: "rgba(8, 27, 41, 0.82)",
+        msgBorder: "#38bdf8",
+        msgText: "#e0f2fe",
+        ownerColor: "#bae6fd",
+        modColor: "#0ea5e9",
+        vipColor: "#7dd3fc",
+        authorColor: "#7dd3fc"
+      }
+    };
+
+    // Применение темы из параметра URL
+    function applyTheme() {
+      const params = new URLSearchParams(window.location.search);
+      const themeName = params.get('theme') || 'default';
+      const theme = CHAT_THEMES[themeName] || CHAT_THEMES.default;
+
+      const root = document.documentElement;
+      root.style.setProperty('--font-family', theme.font);
+      root.style.setProperty('--msg-bg', theme.msgBg);
+      root.style.setProperty('--msg-border', theme.msgBorder);
+      root.style.setProperty('--msg-text', theme.msgText);
+      root.style.setProperty('--owner-color', theme.ownerColor);
+      root.style.setProperty('--mod-color', theme.modColor);
+      root.style.setProperty('--vip-color', theme.vipColor);
+      root.style.setProperty('--author-color', theme.authorColor);
+
+      document.title = `OBS Chat - ${theme.name}`;
+    }
+
+    // Основная логика чата
+    function initChat() {
+      const container = document.getElementById('chat-container');
+      let globalHideMs = 15000;
+
+      function addMessage(data) {
+        const el = document.createElement('div');
+        let roleClass = '';
+        let badgeText = '';
+        if (data.isOwner) { roleClass = 'owner'; badgeText = 'Автор'; }
+        else if (data.isMod) { roleClass = 'mod'; badgeText = 'Мод'; }
+        else if (data.isVip) { roleClass = 'vip'; badgeText = 'VIP'; }
+
+        el.className = `msg ${roleClass}`;
+        const badgeHtml = badgeText ? `<span class="badge">${badgeText}</span>` : '';
+        el.innerHTML = `${badgeHtml}<span class="author"></span><span class="text"></span>`;
+        el.querySelector('.author').textContent = data.author + ':';
+        el.querySelector('.text').textContent = data.text;
+
+        container.appendChild(el);
+        while (container.children.length > 25) {
+          container.removeChild(container.firstChild);
+        }
+
+        const hideMs = data.hideMs !== undefined ? Number(data.hideMs) : globalHideMs;
+        if (hideMs > 0) {
+          setTimeout(() => {
+            el.classList.add('hiding');
+            setTimeout(() => el.remove(), 420);
+          }, hideMs);
+        }
+      }
+
+      function connect() {
+        console.log('[OBS Chat] Connecting to /api/chat-stream...');
+        const es = new EventSource('/api/chat-stream');
+        es.addEventListener('config', (e) => {
+          console.log('[OBS Chat] Config received:', e.data);
+          const cfg = JSON.parse(e.data);
+          if (cfg.hideMs !== undefined) globalHideMs = Number(cfg.hideMs);
+        });
+        es.addEventListener('chatMsg', (e) => {
+          console.log('[OBS Chat] Received chatMsg:', e.data);
+          addMessage(JSON.parse(e.data));
+        });
+        es.addEventListener('clear', () => {
+          console.log('[OBS Chat] Clear received');
+          container.innerHTML = '';
+        });
+        es.onerror = (e) => {
+          console.error('[OBS Chat] Connection error:', e);
+          es.close();
+          setTimeout(connect, 3000);
+        };
+      }
+
+      connect();
+    }
+
+    // Инициализация
+    window.addEventListener('DOMContentLoaded', () => {
+      applyTheme();
+      initChat();
+    });
+  </script>
+</head>
+<body>
+  <div id="chat-container"></div>
+</body>
+</html>

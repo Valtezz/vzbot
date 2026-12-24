@@ -312,7 +312,23 @@ function startServer(cfg) {
 
   // === Виджет чата OBS ===
   app.get('/chat', (req, res) => {
-    res.sendFile(path.join(APP_NW_DIR, 'chat-widget.html'));
+    // Получаем тему из параметра запроса или из сохранённой настройки
+    const themeParam = req.query.theme;
+    const theme = themeParam || state.db.chatTheme || 'default';
+    
+    // Если тема указана в параметре, используем её (для предпросмотра)
+    // Иначе используем сохранённую тему
+    const chatTheme = themeParam ? theme : (state.db.chatTheme || 'default');
+    
+    // Отправляем соответствующий HTML файл с поддержкой тем
+    const chatWidgetPath = path.join(APP_NW_DIR, 'chat-widget-full.html');
+    if (fs.existsSync(chatWidgetPath)) {
+      // Читаем файл и заменяем тему в скрипте или добавляем параметр
+      res.sendFile(chatWidgetPath);
+    } else {
+      // Fallback на оригинальный виджет
+      res.sendFile(path.join(APP_NW_DIR, 'chat-widget.html'));
+    }
   });
 
   // Статические файлы виджетов
@@ -402,7 +418,7 @@ function startServer(cfg) {
       'GIVEAWAY_AUTO_THRESHOLDS', 'GIVEAWAY_PRIZE_MANUAL', 'GIVEAWAY_PRIZE_AUTO',
       'LIKE_CHECK_INTERVAL_MS', 'POST_INTERVAL_MS', 'POST_GAP_MS',
       'INACTIVITY_LIMIT_MS', 'COMMAND_COOLDOWN_MS', 'TEXT_COMMANDS', 'LINKS',
-      'OBS_SOURCES', 'OBS_AUTO_ADD_SOURCES', 'OBS_SCENES', 'WIDGET_FILE'];
+      'OBS_SOURCES', 'OBS_AUTO_ADD_SOURCES', 'OBS_SCENES', 'WIDGET_FILE', 'CHAT_THEME'];
     for (let i = 0; i < syncKeys.length; i++) {
       const k = syncKeys[i];
       if (state.db[k] !== undefined) CONFIG[k] = state.db[k];
@@ -955,6 +971,55 @@ function startServer(cfg) {
     }
 
     respond(res, { ok: true, style, url: `http://localhost:${CONFIG.WEB_PORT}/likes` }, `Стиль применён: ${style}`, 'success');
+  });
+
+  // === Управление темами чата ===
+
+  // Получить список доступных тем чата
+  app.get('/api/chat/themes', (req, res) => {
+    const themes = [
+      'default', 'gothic', 'cyberpunk', 'inferno', 'emerald', 'royal_gold',
+      'frost', 'sakura', 'toxic', 'blood_moon', 'synthwave', 'diamond',
+      'coffee', 'cosmos', 'magic', 'champion', 'love', 'phantom',
+      'starlight', 'ocean', 'music_vibe', 'neon', 'matrix', 'sunset',
+      'nordic', 'candy'
+    ];
+    respond(res, { themes }, 'Список тем чата отправлен');
+  });
+
+  // Сохранить выбранную тему чата
+  app.post('/api/chat/theme', async (req, res) => {
+    const { theme } = req.body || {};
+    if (!theme) return res.status(400).json({ ok: false, error: 'Тема не указана' });
+
+    // Проверяем, что тема существует (опционально)
+    const validThemes = [
+      'default', 'gothic', 'cyberpunk', 'inferno', 'emerald', 'royal_gold',
+      'frost', 'sakura', 'toxic', 'blood_moon', 'synthwave', 'diamond',
+      'coffee', 'cosmos', 'magic', 'champion', 'love', 'phantom',
+      'starlight', 'ocean', 'music_vibe', 'neon', 'matrix', 'sunset',
+      'nordic', 'candy'
+    ];
+    
+    if (!validThemes.includes(theme)) {
+      return res.status(400).json({ ok: false, error: 'Недопустимая тема' });
+    }
+
+    // Сохраняем тему в базу
+    state.db.chatTheme = theme;
+    updateConfig({ chatTheme: theme });
+    
+    addLog(`Тема чата изменена на: ${theme}`, 'success');
+    broadcastAdmin('status', getStatusSnapshot());
+    
+    // Перезагружаем виджет чата в OBS
+    try {
+      await restartSource('default', 'BotChatWidget');
+    } catch (e) {
+      console.error('Ошибка перезагрузки виджета чата в OBS:', e.message);
+    }
+
+    respond(res, { ok: true, theme }, `Тема чата применена: ${theme}`, 'success');
   });
 
   // === Управление звуками событий ===

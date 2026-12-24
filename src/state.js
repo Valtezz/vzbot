@@ -6,7 +6,9 @@ const state = {
     testLikes: 0,
     lastSoundLikeMilestone: 0,
     lastTestSoundLikeMilestone: 0,
-    lastGiveawayLikeMilestone: 0
+    lastGiveawayLikeMilestone: 0,
+    widgetStyle: '',
+    chatTheme: 'default'
   },
   obsConnected: false,
   ytConnected: false,

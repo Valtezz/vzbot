@@ -1,6 +1,6 @@
 {
   "name": "vzbot",
-  "version": "0.0.8",
+  "version": "0.0.9",
   "main": "src/app.nw/splash.html",
   "bg-script": "bg-script.js",
   "nodejs": true,

@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>Превью стилей чата для OBS (Исправленная версия)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #0f172a;
+      color: #f8fafc;
+      font-family: 'Segoe UI', sans-serif;
+      padding: 24px;
+      line-height: 1.5;
+    }
+    .header {
+      margin-bottom: 24px;
+    }
+    .header h1 {
+      font-size: 28px;
+      margin-bottom: 8px;
+    }
+    .header p {
+      color: #94a3b8;
+      max-width: 800px;
+    }
+    .controls {
+      background: #1e293b;
+      padding: 16px 20px;
+      border-radius: 12px;
+      border: 1px solid #334155;
+      margin-bottom: 24px;
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    button {
+      background: #8b5cf6;
+      color: white;
+      border: none;
+      padding: 8px 16px;
+      border-radius: 8px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    button:hover { background: #7c3aed; }
+    button.secondary { background: #eab308; color: #000; }
+    button.small {
+      padding: 4px 8px;
+      font-size: 12px;
+    }
+    .theme-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+      gap: 20px;
+      margin-bottom: 32px;
+    }
+    .theme-card {
+      background: rgba(30, 41, 59, 0.6);
+      border: 1px solid #334155;
+      border-radius: 12px;
+      overflow: hidden;
+      transition: transform 0.2s, border-color 0.2s;
+    }
+    .theme-card:hover {
+      transform: translateY(-4px);
+      border-color: #475569;
+    }
+    .theme-header {
+      padding: 12px 16px;
+      background: rgba(15, 23, 42, 0.8);
+      border-bottom: 1px solid #334155;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .theme-name {
+      font-weight: bold;
+      font-size: 16px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .theme-id {
+      color: #94a3b8;
+      font-size: 14px;
+    }
+    .theme-actions {
+      display: flex;
+      gap: 6px;
+    }
+    .preview-container {
+      padding: 16px;
+      background: rgba(15, 23, 42, 0.4);
+      min-height: 200px;
+    }
+    .chat-preview {
+      width: 100%;
+      min-height: 180px;
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .theme-properties {
+      padding: 12px 16px;
+      background: rgba(15, 23, 42, 0.6);
+      border-top: 1px solid #334155;
+      font-size: 12px;
+      color: #cbd5e1;
+    }
+    .prop-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .prop-item {
+      display: flex;
+      justify-content: space-between;
+    }
+    .prop-label {
+      color: #94a3b8;
+    }
+    .prop-value {
+      font-family: monospace;
+      color: #fbbf24;
+    }
+    .color-preview {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      border-radius: 2px;
+      margin-right: 4px;
+      vertical-align: middle;
+      border: 1px solid rgba(255,255,255,0.2);
+    }
+    .instructions {
+      background: #1e293b;
+      padding: 20px;
+      border-radius: 12px;
+      border: 1px solid #334155;
+      margin-top: 32px;
+    }
+    .instructions h3 {
+      margin-bottom: 12px;
+      color: #fbbf24;
+    }
+    .instructions ul {
+      padding-left: 20px;
+      margin-bottom: 16px;
+    }
+    .instructions li {
+      margin-bottom: 6px;
+      color: #cbd5e1;
+    }
+    .instructions code {
+      background: #334155;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-family: monospace;
+      font-size: 14px;
+    }
+    
+    /* Стили для превью чата внутри карточки */
+    .preview-chat-container {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 8px;
+      background: transparent;
+      min-height: 150px;
+    }
+    .preview-message {
+      background: rgba(15, 17, 23, 0.82);
+      border-left: 4px solid #6b7280;
+      color: #f3f4f6;
+      padding: 8px 12px;
+      border-radius: 6px;
+      font-size: 14px;
+      line-height: 1.3;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+      animation: slideIn 0.25s ease-out forwards;
+    }
+    .preview-message.owner { border-left-color: #f59e0b; }
+    .preview-message.mod { border-left-color: #3b82f6; }
+    .preview-message.vip { border-left-color: #ec4899; }
+    .preview-author {
+      font-weight: 700;
+      margin-right: 6px;
+    }
+    .preview-message.owner .preview-author { color: #f59e0b; }
+    .preview-message.mod .preview-author { color: #3b82f6; }
+    .preview-message.vip .preview-author { color: #ec4899; }
+    .preview-badge {
+      display: inline-block;
+      font-size: 10px;
+      text-transform: uppercase;
+      padding: 1px 4px;
+      border-radius: 3px;
+      margin-right: 4px;
+      background: rgba(255,255,255,0.15);
+      vertical-align: middle;
+    }
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>Превью стилей чата для OBS (Исправленная версия)</h1>
+    <p>Выберите тему для виджета чата. Все тесты работают напрямую без iframe.</p>
+  </div>
+
+  <div class="controls">
+    <strong>Тестовые сообщения:</strong>
+    <button onclick="addTestMessage('viewer')">Обычный зритель</button>
+    <button onclick="addTestMessage('vip')">VIP зритель</button>
+    <button onclick="addTestMessage('mod')">Модератор</button>
+    <button onclick="addTestMessage('owner')">Автор канала</button>
+    <button class="secondary" onclick="clearAllChats()">Очистить все чаты</button>
+  </div>
+
+  <div class="theme-grid" id="themeGrid"></div>
+
+  <div class="instructions">
+    <h3>Как использовать в OBS:</h3>
+    <ul>
+      <li>Выберите понравившуюся тему и скопируйте её ID (например, <code>gothic</code>)</li>
+      <li>В OBS добавьте источник "Браузер" (Browser Source)</li>
+      <li>Укажите URL: <code>http://localhost:3456/chat-widget-full.html?theme=НАЗВАНИЕ_ТЕМЫ</code></li>
+      <li>Установите размеры (например, 800×600) и нажмите OK</li>
+      <li>Чат автоматически подключится к вашему стриму</li>
+    </ul>
+    
+    <h3>Доступные темы (25+ стилей):</h3>
+    <ul>
+      <li><code>gothic</code>, <code>cyberpunk</code>, <code>inferno</code>, <code>emerald</code></li>
+      <li><code>royal_gold</code>, <code>frost</code>, <code>sakura</code>, <code>toxic</code></li>
+      <li><code>blood_moon</code>, <code>synthwave</code>, <code>diamond</code>, <code>coffee</code></li>
+      <li><code>cosmos</code>, <code>magic</code>, <code>champion</code>, <code>love</code></li>
+      <li><code>phantom</code>, <code>starlight</code>, <code>ocean</code>, <code>music_vibe</code></li>
+      <li><code>neon</code>, <code>matrix</code>, <code>sunset</code>, <code>nordic</code>, <code>candy</code></li>
+    </ul>
+    
+    <p><strong>Примечание:</strong> Для работы чата должен быть запущен ytbot на порту 3456.</p>
+  </div>
+
+  <script>
+    // Полная коллекция тем чата (25+ стилей)
+    const CHAT_THEMES = {
+      default: {
+        name: "По умолчанию",
+        font: "'Segoe UI', system-ui, sans-serif",
+        msgBg: "rgba(15, 17, 23, 0.82)",
+        msgBorder: "#6b7280",
+        msgText: "#f3f4f6",
+        ownerColor: "#f59e0b",
+        modColor: "#3b82f6",
+        vipColor: "#ec4899",
+        authorColor: "#93c5fd"
+      },
+      gothic: {
+        name: "GOTHIC",
+        font: "'Georgia', serif",
+        msgBg: "rgba(20, 15, 29, 0.82)",
+        msgBorder: "#8b5cf6",
+        msgText: "#f3e8ff",
+        ownerColor: "#fbbf24",
+        modColor: "#c084fc",
+        vipColor: "#ec4899",
+        authorColor: "#d8b4fe"
+      },
+      cyberpunk: {
+        name: "CYBERPUNK",
+        font: "'Courier New', monospace",
+        msgBg: "rgba(9, 13, 22, 0.82)",
+        msgBorder: "#06b6d4",
+        msgText: "#cffafe",
+        ownerColor: "#f43f5e",
+        modColor: "#22d3ee",
+        vipColor: "#ec4899",
+        authorColor: "#67e8f9"
+      },
+      inferno: {
+        name: "INFERNO",
+        font: "'Impact', 'Arial Black', sans-serif",
+        msgBg: "rgba(31, 9, 9, 0.82)",
+        msgBorder: "#f97316",
+        msgText: "#ffedd5",
+        ownerColor: "#fde047",
+        modColor: "#ea580c",
+        vipColor: "#fb923c",
+        authorColor: "#fed7aa"
+      },
+      emerald: {
+        name: "EMERALD",
+        font: "'Trebuchet MS', sans-serif",
+        msgBg: "rgba(6, 28, 20, 0.82)",
+        msgBorder: "#10b981",
+        msgText: "#d1fae5",
+        ownerColor: "#6ee7b7",
+        modColor: "#34d399",
+        vipColor: "#a7f3d0",
+        authorColor: "#a7f3d0"
+      },
+      royal_gold: {
+        name: "ROYAL GOLD",
+        font: "'Georgia', serif",
+        msgBg: "rgba(28, 22, 8, 0.82)",
+        msgBorder: "#eab308",
+        msgText: "#fef9c3",
+        ownerColor: "#ffffff",
+        modColor: "#facc15",
+        vipColor: "#fde047",
+        authorColor: "#fef08a"
+      },
+      frost: {
+        name: "FROST",
+        font: "'Segoe UI', sans-serif",
+        msgBg: "rgba(8, 27, 41, 0.82)",
+        msgBorder: "#38bdf8",
+        msgText: "#e0f2fe",
+        ownerColor: "#bae6fd",
+        modColor: "#0ea5e9",
+        vipColor: "#7dd3fc",
+        authorColor: "#7dd3fc"
+      },
+      sakura: {
+        name: "SAKURA",
+        font: "'Comic Sans MS', 'Segoe UI', sans-serif",
+        msgBg: "rgba(43, 16, 29, 0.82)",
+        msgBorder: "#f472b6",
+        msgText: "#fce7f3",
+        ownerColor: "#fbcfe8",
+        modColor: "#ec4899",
+        vipColor: "#f9a8d4",
+        authorColor: "#f9a8d4"
+      },
+      toxic: {
+        name: "TOXIC",
+        font: "'Courier New', monospace",
+        msgBg: "rgba(13, 23, 6, 0.82)",
+        msgBorder: "#84cc16",
+        msgText: "#ecfccb",
+        ownerColor: "#bef264",
+        modColor: "#a3e635",
+        vipColor: "#d9f99d",
+        authorColor: "#d9f99d"
+      },
+      blood_moon: {
+        name: "BLOOD MOON",
+        font: "'Georgia', serif",
+        msgBg: "rgba(23, 4, 4, 0.82)",
+        msgBorder: "#dc2626",
+        msgText: "#fee2e2",
+        ownerColor: "#fca5a5",
+        modColor: "#ef4444",
+        vipColor: "#f87171",
+        authorColor: "#f87171"
+      },
+      synthwave: {
+        name: "SYNTHWAVE",
+        font: "'Verdana', sans-serif",
+        msgBg: "rgba(30, 9, 43, 0.82)",
+        msgBorder: "#e879f9",
+        msgText: "#fae8ff",
+        ownerColor: "#22d3ee",
+        modColor: "#d946ef",
+        vipColor: "#e879f9",
+        authorColor: "#f0abfc"
+      },
+      diamond: {
+        name: "DIAMOND",
+        font: "'Segoe UI', sans-serif",
+        msgBg: "rgba(12, 25, 44, 0.82)",
+        msgBorder: "#60a5fa",
+        msgText: "#dbeafe",
+        ownerColor: "#93c5fd",
+        modColor: "#3b82f6",
+        vipColor: "#93c5fd",
+        authorColor: "#bfdbfe"
+      },
+      coffee: {
+        name: "COFFEE",
+        font: "'Georgia', serif",
+        msgBg: "rgba(28, 17, 10, 0.82)",
+        msgBorder: "#d97706",
+        msgText: "#fef3c7",
+        ownerColor: "#fcd34d",
+        modColor: "#f59e0b",
+        vipColor: "#fbbf24",
+        authorColor: "#fde68a"
+      },
+      cosmos: {
+        name: "COSMOS",
+        font: "'Trebuchet MS', sans-serif",
+        msgBg: "rgba(7, 9, 25, 0.82)",
+        msgBorder: "#818cf8",
+        msgText: "#e0e7ff",
+        ownerColor: "#fde047",
+        modColor: "#6366f1",
+        vipColor: "#818cf8",
+        authorColor: "#c7d2fe"
+      },
+      magic: {
+        name: "MAGIC",
+        font: "'Georgia', serif",
+        msgBg: "rgba(25, 11, 46, 0.82)",
+        msgBorder: "#a855f7",
+        msgText: "#f3e8ff",
+        ownerColor: "#e879f9",
+        modColor: "#9333ea",
+        vipColor: "#c084fc",
+        authorColor: "#ddd6fe"
+      },
+      champion: {
+        name: "CHAMPION",
+        font: "'Impact', sans-serif",
+        msgBg: "rgba(21, 8, 8, 0.82)",
+        msgBorder: "#ef4444",
+        msgText: "#fef2f2",
+        ownerColor: "#fca5a5",
+        modColor: "#dc2626",
+        vipColor: "#f87171",
+        authorColor: "#fecaca"
+      },
+      love: {
+        name: "LOVE",
+        font: "'Comic Sans MS', cursive",
+        msgBg: "rgba(46, 11, 29, 0.82)",
+        msgBorder: "#f472b6",
+        msgText: "#fdf2f8",
+        ownerColor: "#f9a8d4",
+        modColor: "#ec4899",
+        vipColor: "#f472b6",
+        authorColor: "#fbcfe8"
+      },
+      phantom: {
+        name: "PHANTOM",
+        font: "'Courier New', monospace",
+        msgBg: "rgba(15, 23, 42, 0.82)",
+        msgBorder: "#6366f1",
+        msgText: "#e0e7ff",
+        ownerColor: "#818cf8",
+        modColor: "#4f46e5",
+        vipColor: "#6366f1",
+        authorColor: "#c7d2fe"
+      },
+      starlight: {
+        name: "STARLIGHT",
+        font: "'Segoe UI', sans-serif",
+        msgBg: "rgba(12, 25, 44, 0.82)",
+        msgBorder: "#38bdf8",
+        msgText: "#e0f2fe",
+        ownerColor: "#7dd3fc",
+        modColor: "#0ea5e9",
+        vipColor: "#38bdf8",
+        authorColor: "#bae6fd"
+      },
+      ocean: {
+        name: "OCEAN",
+        font: "'Trebuchet MS', sans-serif",
+        msgBg: "rgba(6, 28, 41, 0.82)",
+        msgBorder: "#0ea5e9",
+        msgText: "#ecfeff",
+        ownerColor: "#22d3ee",
+        modColor: "#0891b2",
+        vipColor: "#0ea5e9",
+        authorColor: "#a5f3fc"
+      },
+      music_vibe: {
+        name: "MUSIC VIBE",
+        font: "'Verdana', sans-serif",
+        msgBg: "rgba(30, 9, 43, 0.82)",
+        msgBorder: "#8b5cf6",
+        msgText: "#f5f3ff",
+        ownerColor: "#c4b5fd",
+        modColor: "#7c3aed",
+        vipColor: "#8b5cf6",
+        authorColor: "#ddd6fe"
+      },
+      neon: {
+        name: "NEON",
+        font: "'Courier New', monospace",
+        msgBg: "rgba(0, 10, 20, 0.82)",
+        msgBorder: "#00ff9d",
+        msgText: "#e6fffa",
+        ownerColor: "#ff00ff",
+        modColor: "#00ff9d",
+        vipColor: "#ffaa00",
+        authorColor: "#80ffea"
+      },
+      matrix: {
+        name: "MATRIX",
+        font: "'Courier New', monospace",
+        msgBg: "rgba(0, 20, 0, 0.82)",
+        msgBorder: "#00ff41",
+        msgText: "#ccffcc",
+        ownerColor: "#00ff41",
+        modColor: "#009900",
+        vipColor: "#00cc00",
+        authorColor: "#66ff66"
+      },
+      sunset: {
+        name: "SUNSET",
+        font: "'Georgia', serif",
+        msgBg: "rgba(30, 15, 0, 0.82)",
+        msgBorder: "#ff6b35",
+        msgText: "#ffe5d9",
+        ownerColor: "#ffd166",
+        modColor: "#ff6b35",
+        vipColor: "#ff8c42",
+        authorColor: "#ffb677"
+      },
+      nordic: {
+        name: "NORDIC",
+        font: "'Segoe UI', sans-serif",
+        msgBg: "rgba(46, 52, 64, 0.82)",
+        msgBorder: "#81a1c1",
+        msgText: "#d8dee9",
+        ownerColor: "#8fbcbb",
+        modColor: "#5e81ac",
+        vipColor: "#88c0d0",
+        authorColor: "#a3be8c"
+      },
+      candy: {
+        name: "CANDY",
+        font: "'Comic Sans MS', cursive",
+        msgBg: "rgba(255, 230, 240, 0.82)",
+        msgBorder: "#ff85a2",
+        msgText: "#590d22",
+        ownerColor: "#ff5d8f",
+        modColor: "#ff97b7",
+        vipColor: "#ffacc5",
+        authorColor: "#ff5d8f"
+      }
+    };
+
+    const themeGrid = document.getElementById('themeGrid');
+    let allChatContainers = [];
+
+    // Генерация карточек тем с реальными превью
+    function renderThemes() {
+      themeGrid.innerHTML = '';
+      allChatContainers = [];
+      
+      Object.entries(CHAT_THEMES).forEach(([id, theme]) => {
+        const card = document.createElement('div');
+        card.className = 'theme-card';
+        card.innerHTML = `
+          <div class="theme-header">
+            <span class="theme-name">${theme.name}</span>
+            <span class="theme-id">ID: ${id}</span>
+            <div class="theme-actions">
+              <button class="small" onclick="useTheme('${id}')">Использовать</button>
+            </div>
+          </div>
+          <div class="preview-container">
+            <div class="chat-preview" data-theme="${id}" id="preview-${id}">
+              <!-- Контейнер для превью чата будет создан динамически -->
+            </div>
+          </div>
+          <div class="theme-properties">
+            <div>Параметры темы:</div>
+            <div class="prop-grid">
+              <div class="prop-item">
+                <span class="prop-label">Фон:</span>
+                <span class="prop-value"><span class="color-preview" style="background: ${theme.msgBg}"></span> ${theme.msgBg}</span>
+              </div>
+              <div class="prop-item">
+                <span class="prop-label">Граница:</span>
+                <span class="prop-value"><span class="color-preview" style="background: ${theme.msgBorder}"></span> ${theme.msgBorder}</span>
+              </div>
+              <div class="prop-item">
+                <span class="prop-label">Автор:</span>
+                <span class="prop-value"><span class="color-preview" style="background: ${theme.ownerColor}"></span> ${theme.ownerColor}</span>
+              </div>
+              <div class="prop-item">
+                <span class="prop-label">Мод:</span>
+                <span class="prop-value"><span class="color-preview" style="background: ${theme.modColor}"></span> ${theme.modColor}</span>
+              </div>
+            </div>
+          </div>
+        `;
+        themeGrid.appendChild(card);
+        
+        // Создаем контейнер для превью чата с текущей темой
+        const previewDiv = document.getElementById(`preview-${id}`);
+        const chatContainer = document.createElement('div');
+        chatContainer.className = 'preview-chat-container';
+        chatContainer.style.fontFamily = theme.font;
+        previewDiv.appendChild(chatContainer);
+        
+        // Сохраняем контейнер и тему для дальнейшего использования
+        allChatContainers.push({
+          container: chatContainer,
+          theme: theme,
+          themeId: id
+        });
+      });
+      
+      // Добавляем начальные тестовые сообщения
+      addInitialMessages();
+    }
+
+    // Функция для добавления сообщения в конкретный превью
+    function addMessageToPreview(chatContainer, theme, author, text, type) {
+      const messageDiv = document.createElement('div');
+      messageDiv.className = `preview-message ${type}`;
+      
+      // Применяем стили темы
+      messageDiv.style.backgroundColor = theme.msgBg;
+      messageDiv.style.borderLeftColor = theme.msgBorder;
+      messageDiv.style.color = theme.msgText;
+      
+      if (type === 'owner') {
+        messageDiv.style.borderLeftColor = theme.ownerColor;
+      } else if (type === 'mod') {
+        messageDiv.style.borderLeftColor = theme.modColor;
+      } else if (type === 'vip') {
+        messageDiv.style.borderLeftColor = theme.vipColor;
+      }
+      
+      let badge = '';
+      if (type === 'owner') badge = '<span class="preview-badge">АВТОР</span>';
+      else if (type === 'mod') badge = '<span class="preview-badge">МОД</span>';
+      else if (type === 'vip') badge = '<span class="preview-badge">VIP</span>';
+      
+      const authorSpan = document.createElement('span');
+      authorSpan.className = 'preview-author';
+      authorSpan.textContent = author + ':';
+      
+      // Применяем цвет автора в зависимости от типа
+      if (type === 'owner') authorSpan.style.color = theme.ownerColor;
+      else if (type === 'mod') authorSpan.style.color = theme.modColor;
+      else if (type === 'vip') authorSpan.style.color = theme.vipColor;
+      else authorSpan.style.color = theme.authorColor;
+      
+      const textSpan = document.createElement('span');
+      textSpan.textContent = ' ' + text;
+      
+      messageDiv.appendChild(document.createRange().createContextualFragment(badge));
+      messageDiv.appendChild(authorSpan);
+      messageDiv.appendChild(textSpan);
+      
+      chatContainer.appendChild(messageDiv);
+      
+      // Ограничение количества сообщений
+      while (chatContainer.children.length > 5) {
+        chatContainer.removeChild(chatContainer.firstChild);
+      }
+      
+      // Автоудаление через 30 секунд (только для тестовых сообщений)
+      setTimeout(() => {
+        messageDiv.style.opacity = '0';
+        messageDiv.style.transform = 'translateY(-5px)';
+        setTimeout(() => {
+          if (messageDiv.parentNode) {
+            messageDiv.remove();
+          }
+        }, 300);
+      }, 30000);
+    }
+
+    // Функции для тестирования
+    function addTestMessage(type) {
+      const authors = {
+        viewer: ['Зритель_01', 'Новый_подписчик', 'Гость', 'Фанат'],
+        vip: ['VIP_Зритель', 'Донатер', 'Постоянный', 'Суперфан'],
+        mod: ['Модератор', 'Админ', 'Помощник', 'Охранник'],
+        owner: ['Автор', 'Стример', 'Хозяин', 'Ведущий']
+      };
+      const messages = {
+        viewer: ['Привет!', 'Интересный контент', 'Как дела?', '👍', 'Классно!'],
+        vip: ['Спасибо за стрим!', 'Отличная работа!', 'Держи донат!', '❤️', 'Супер!'],
+        mod: ['Пожалуйста, не спамьте', 'Добро пожаловать!', 'Вопросы в чат', 'Следим за порядком'],
+        owner: ['Всем привет!', 'Спасибо за поддержку', 'Ответы на вопросы', 'Рад вас видеть!']
+      };
+      
+      const author = authors[type][Math.floor(Math.random() * authors[type].length)];
+      const message = messages[type][Math.floor(Math.random() * messages[type].length)];
+      
+      // Добавляем сообщение во все превью чата
+      allChatContainers.forEach(({ container, theme }) => {
+        addMessageToPreview(container, theme, author, message, type);
+      });
+    }
+
+    function addInitialMessages() {
+      // Добавляем по одному сообщению каждого типа в каждое превью
+      allChatContainers.forEach(({ container, theme }) => {
+        addMessageToPreview(container, theme, 'Зритель123', 'Привет, отличный стрим!', 'viewer');
+        addMessageToPreview(container, theme, 'VIP_Друг', 'Классный контент!', 'vip');
+        addMessageToPreview(container, theme, 'Модератор', 'Соблюдайте правила чата', 'mod');
+        addMessageToPreview(container, theme, 'Автор', 'Всем спасибо за просмотр!', 'owner');
+      });
+    }
+
+    function clearAllChats() {
+      allChatContainers.forEach(({ container }) => {
+        container.innerHTML = '';
+      });
+      
+      // Через секунду добавляем начальные сообщения снова
+      setTimeout(addInitialMessages, 1000);
+    }
+
+    function useTheme(themeId) {
+      alert(`Используйте тему "${themeId}" в OBS:\n\nURL: http://localhost:3456/chat-widget-full.html?theme=${themeId}`);
+    }
+
+    // Инициализация
+    window.addEventListener('DOMContentLoaded', () => {
+      renderThemes();
+    });
+  </script>
+</body>
+</html>

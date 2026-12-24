@@ -502,6 +502,19 @@
           </label>
         </div>
       </div>
+
+      <div class="card">
+        <h3>💬 Стиль чата</h3>
+        <div class="field">
+          <label>Тема чата</label>
+          <select id="chat-theme-select">
+            <option value="">— Выберите тему —</option>
+          </select>
+          <div id="chat-theme-hint" style="font-size:11px; color:#7d869e; margin-top:4px;"></div>
+          <div style="font-size:11px; color:#7d869e; margin-top:4px;">Текущая тема: <span id="current-chat-theme-name">—</span></div>
+        </div>
+        <button class="btn" onclick="applyChatTheme()" title="Применить">💾 Применить</button>
+      </div>
     </div>
   </div>
 

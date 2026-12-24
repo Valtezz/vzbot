@@ -296,6 +296,7 @@
   let currentTab = 'main';
   let currentStyle = '';
   let isMinimal = false;
+  let currentChatTheme = 'default';
 
   // ==========================================
   // ОБНОВЛЕНИЕ ВКЛАДКИ (REFRESH)
@@ -1017,6 +1018,24 @@
     
     // Загружаем стили — они сами восстановят выбор
     loadStyles();
+    
+    // Инициализация темы чата
+    if (cfg.CHAT_THEME) {
+      currentChatTheme = cfg.CHAT_THEME;
+    }
+    
+    const currentChatThemeName = document.getElementById('current-chat-theme-name');
+    if (currentChatThemeName) {
+      currentChatThemeName.textContent = currentChatTheme.replace(/_/g, ' ');
+    }
+    
+    // Обновляем предпросмотр чата с темой
+    if (chatPreview) {
+      chatPreview.src = `${location.origin}/chat?theme=${currentChatTheme}&t=${Date.now()}`;
+    }
+    
+    // Загружаем список тем чата
+    loadChatThemes();
   }
 
   function extractStyleFromPath(widgetFile) {
@@ -1115,6 +1134,7 @@
       // Загружаем стили при переключении на вкладку OBS
       if (btn.dataset.tab === 'obs' && currentStyle) {
         loadStyles();
+        loadChatThemes();
       }
       
       // Загружаем сцены OBS при переключении на вкладку
@@ -2466,6 +2486,96 @@
     }
   }
   loadStyles._pending = false;
+
+  // Загрузка списка тем чата
+  async function loadChatThemes() {
+    const select = document.getElementById('chat-theme-select');
+    const hint = document.getElementById('chat-theme-hint');
+    
+    if (!select) {
+      console.warn('loadChatThemes: chat-theme-select не найден');
+      return;
+    }
+
+    try {
+      const res = await fetch('/api/chat/themes');
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      const data = await res.json();
+      
+      if (!data.themes || !Array.isArray(data.themes) || data.themes.length === 0) {
+        hint.textContent = 'Темы не найдены';
+        return;
+      }
+
+      // Очищаем и заполняем select
+      select.innerHTML = '<option value="">— Выберите тему —</option>';
+      
+      data.themes.forEach(theme => {
+        const opt = document.createElement('option');
+        opt.value = theme;
+        opt.textContent = theme.replace(/_/g, ' ').replace(' default', '').toUpperCase();
+        select.appendChild(opt);
+      });
+      
+      // Восстанавливаем выбранную тему
+      if (currentChatTheme) {
+        const option = [...select.options].find(o => o.value === currentChatTheme);
+        if (option) {
+          const nativeInputValueSetter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set;
+          nativeInputValueSetter.call(select, currentChatTheme);
+          console.log('loadChatThemes: восстановлена тема', currentChatTheme);
+        }
+      }
+      
+      hint.textContent = `Всего тем: ${data.themes.length}`;
+      console.log('loadChatThemes: загружено', data.themes.length, 'тем');
+    } catch (e) {
+      console.error('loadChatThemes error:', e);
+      if (hint) hint.textContent = 'Ошибка загрузки: ' + e.message;
+    }
+  }
+
+  // Применить выбранную тему чата
+  async function applyChatTheme() {
+    const select = document.getElementById('chat-theme-select');
+    if (!select || !select.value) {
+      alert('Выберите тему чата');
+      return;
+    }
+    
+    try {
+      const res = await fetch('/api/chat/theme', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ theme: select.value })
+      });
+      
+      const data = await res.json();
+      if (data.ok) {
+        currentChatTheme = select.value;
+        
+        const nameEl = document.getElementById('current-chat-theme-name');
+        if (nameEl) nameEl.textContent = select.value.replace(/_/g, ' ');
+        
+        // Обновляем предпросмотр чата
+        const chatPreview = document.getElementById('chat-preview');
+        if (chatPreview) {
+          chatPreview.src = `${location.origin}/chat?theme=${currentChatTheme}&t=${Date.now()}`;
+        }
+        
+        showToast('Тема чата применена', 'success');
+        console.log('Тема чата применена:', currentChatTheme);
+      } else {
+        showToast('Ошибка применения темы: ' + (data.error || 'неизвестная ошибка'), 'error');
+      }
+    } catch (e) {
+      console.error('applyChatTheme error:', e);
+      showToast('Ошибка сети: ' + e.message, 'error');
+    }
+  }
+  window.applyChatTheme = applyChatTheme;
 
   // Обёртка для HTML onchange — вызывается из dashboard.html
   function applyWidgetStyle() {

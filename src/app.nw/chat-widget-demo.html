@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <title>OBS Chat Widget Demo (Локальная демо)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: transparent;
+      overflow: hidden;
+      font-family: var(--font-family, 'Segoe UI', system-ui, sans-serif);
+    }
+    #chat-container {
+      position: fixed;
+      bottom: 16px;
+      left: 16px;
+      right: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      justify-content: flex-end;
+    }
+    .msg {
+      background: var(--msg-bg, rgba(15, 17, 23, 0.82));
+      border-left: 4px solid var(--msg-border, #6b7280);
+      color: var(--msg-text, #f3f4f6);
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 18px;
+      line-height: 1.35;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+      animation: slideIn 0.28s ease-out forwards;
+      transition: opacity 0.4s ease, transform 0.4s ease;
+    }
+    .msg.owner { border-left-color: var(--owner-color, #f59e0b); }
+    .msg.mod { border-left-color: var(--mod-color, #3b82f6); }
+    .msg.vip { border-left-color: var(--vip-color, #ec4899); }
+    .msg.hiding { opacity: 0; transform: translateY(-8px); }
+    .author { font-weight: 700; margin-right: 8px; color: var(--author-color, #93c5fd); }
+    .msg.owner .author { color: var(--owner-color, #fbbf24); }
+    .msg.mod .author { color: var(--mod-color, #60a5fa); }
+    .msg.vip .author { color: var(--vip-color, #f472b6); }
+    .badge {
+      display: inline-block;
+      font-size: 11px;
+      text-transform: uppercase;
+      padding: 2px 6px;
+      border-radius: 4px;
+      margin-right: 6px;
+      background: rgba(255,255,255,0.14);
+      vertical-align: middle;
+    }
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(14px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    
+    /* Стили для демо-панели */
+    .demo-panel {
+      position: fixed;
+      top: 20px;
+      right: 20px;
+      background: rgba(15, 23, 42, 0.9);
+      padding: 15px;
+      border-radius: 10px;
+      border: 1px solid #334155;
+      z-index: 1000;
+      max-width: 300px;
+    }
+    .demo-panel h3 {
+      margin-top: 0;
+      color: #fbbf24;
+      font-size: 16px;
+    }
+    .demo-controls {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .demo-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .demo-btn {
+      background: #8b5cf6;
+      color: white;
+      border: none;
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 12px;
+      cursor: pointer;
+      flex: 1;
+    }
+    .demo-btn:hover { background: #7c3aed; }
+    .demo-btn.secondary { background: #eab308; color: #000; }
+  </style>
+</head>
+<body>
+  <!-- Демо-панель для тестирования -->
+  <div class="demo-panel">
+    <h3>Демо-управление</h3>
+    <div class="demo-controls">
+      <div class="demo-row">
+        <button class="demo-btn" onclick="addDemoMessage('viewer')">Зритель</button>
+        <button class="demo-btn" onclick="addDemoMessage('vip')">VIP</button>
+      </div>
+      <div class="demo-row">
+        <button class="demo-btn" onclick="addDemoMessage('mod')">Модератор</button>
+        <button class="demo-btn" onclick="addDemoMessage('owner')">Автор</button>
+      </div>
+      <div class="demo-row">
+        <button class="demo-btn secondary" onclick="clearAllMessages()">Очистить</button>
+        <button class="demo-btn" onclick="autoTest()">Авто-тест</button>
+      </div>
+    </div>
+  </div>
+  
+  <!-- Основной контейнер чата -->
+  <div id="chat-container"></div>
+
+  <script>
+    // Темы для демо (основные)
+    const DEMO_THEMES = {
+      default: {
+        name: "По умолчанию",
+        font: "'Segoe UI', system-ui, sans-serif",
+        msgBg: "rgba(15, 17, 23, 0.82)",
+        msgBorder: "#6b7280",
+        msgText: "#f3f4f6",
+        ownerColor: "#f59e0b",
+        modColor: "#3b82f6",
+        vipColor: "#ec4899",
+        authorColor: "#93c5fd"
+      },
+      gothic: {
+        name: "GOTHIC",
+        font: "'Georgia', serif",
+        msgBg: "rgba(20, 15, 29, 0.82)",
+        msgBorder: "#8b5cf6",
+        msgText: "#f3e8ff",
+        ownerColor: "#fbbf24",
+        modColor: "#c084fc",
+        vipColor: "#ec4899",
+        authorColor: "#d8b4fe"
+      },
+      cyberpunk: {
+        name: "CYBERPUNK",
+        font: "'Courier New', monospace",
+        msgBg: "rgba(9, 13, 22, 0.82)",
+        msgBorder: "#06b6d4",
+        msgText: "#cffafe",
+        ownerColor: "#f43f5e",
+        modColor: "#22d3ee",
+        vipColor: "#ec4899",
+        authorColor: "#67e8f9"
+      },
+      inferno: {
+        name: "INFERNO",
+        font: "'Impact', 'Arial Black', sans-serif",
+        msgBg: "rgba(31, 9, 9, 0.82)",
+        msgBorder: "#f97316",
+        msgText: "#ffedd5",
+        ownerColor: "#fde047",
+        modColor: "#ea580c",
+        vipColor: "#fb923c",
+        authorColor: "#fed7aa"
+      },
+      emerald: {
+        name: "EMERALD",
+        font: "'Trebuchet MS', sans-serif",
+        msgBg: "rgba(6, 28, 20, 0.82)",
+        msgBorder: "#10b981",
+        msgText: "#d1fae5",
+        ownerColor: "#6ee7b7",
+        modColor: "#34d399",
+        vipColor: "#a7f3d0",
+        authorColor: "#a7f3d0"
+      }
+    };
+
+    // Применение темы из параметра URL
+    function applyTheme() {
+      const params = new URLSearchParams(window.location.search);
+      let themeName = params.get('theme') || 'default';
+      
+      // Для демо можно переключать темы через параметр ?theme=
+      if (!DEMO_THEMES[themeName]) {
+        themeName = 'default';
+      }
+      
+      const theme = DEMO_THEMES[themeName];
+
+      const root = document.documentElement;
+      root.style.setProperty('--font-family', theme.font);
+      root.style.setProperty('--msg-bg', theme.msgBg);
+      root.style.setProperty('--msg-border', theme.msgBorder);
+      root.style.setProperty('--msg-text', theme.msgText);
+      root.style.setProperty('--owner-color', theme.ownerColor);
+      root.style.setProperty('--mod-color', theme.modColor);
+      root.style.setProperty('--vip-color', theme.vipColor);
+      root.style.setProperty('--author-color', theme.authorColor);
+
+      document.title = `OBS Chat Demo - ${theme.name}`;
+      
+      // Обновляем заголовок демо-панели
+      const panelTitle = document.querySelector('.demo-panel h3');
+      if (panelTitle) {
+        panelTitle.textContent = `Демо: ${theme.name}`;
+      }
+    }
+
+    // Основная логика чата
+    const container = document.getElementById('chat-container');
+    let messageCounter = 0;
+
+    function addDemoMessage(type) {
+      const authors = {
+        viewer: ['Зритель_01', 'Новый_подписчик', 'Гость', 'Фанат_123'],
+        vip: ['VIP_Друг', 'Донатер_Pro', 'Постоянный', 'Суперфан'],
+        mod: ['Модератор', 'Админ_Бот', 'Помощник', 'Охранник'],
+        owner: ['Автор_Канала', 'Стример', 'Хозяин', 'Ведущий']
+      };
+      
+      const messages = {
+        viewer: ['Привет всем!', 'Интересный контент 👍', 'Как дела у зрителей?', 'Классный стрим!'],
+        vip: ['Спасибо за стрим!', 'Отличная работа ведущего!', 'Держите донат! 💰', 'Супер контент!'],
+        mod: ['Пожалуйста, не спамьте в чате', 'Добро пожаловать новых зрителей!', 'Вопросы задавайте в чат', 'Следим за порядком 👮'],
+        owner: ['Всем привет, рад вас видеть!', 'Спасибо всем за поддержку!', 'Отвечаю на вопросы в чате', 'Отличная сегодня аудитория!']
+      };
+      
+      const author = authors[type][Math.floor(Math.random() * authors[type].length)];
+      const message = messages[type][Math.floor(Math.random() * messages[type].length)];
+      
+      addMessage({
+        author: author,
+        text: message,
+        isOwner: type === 'owner',
+        isMod: type === 'mod',
+        isVip: type === 'vip'
+      });
+    }
+
+    function addMessage(data) {
+      const el = document.createElement('div');
+      let roleClass = '';
+      let badgeText = '';
+      
+      if (data.isOwner) { 
+        roleClass = 'owner'; 
+        badgeText = 'АВТОР'; 
+      } else if (data.isMod) { 
+        roleClass = 'mod'; 
+        badgeText = 'МОД'; 
+      } else if (data.isVip) { 
+        roleClass = 'vip'; 
+        badgeText = 'VIP'; 
+      }
+
+      el.className = `msg ${roleClass}`;
+      const badgeHtml = badgeText ? `<span class="badge">${badgeText}</span>` : '';
+      el.innerHTML = `${badgeHtml}<span class="author">${data.author}:</span>${data.text}`;
+
+      container.appendChild(el);
+      messageCounter++;
+      
+      // Ограничение количества сообщений
+      while (container.children.length > 15) {
+        container.removeChild(container.firstChild);
+      }
+      
+      // Автоудаление через 15 секунд
+      setTimeout(() => {
+        el.classList.add('hiding');
+        setTimeout(() => {
+          if (el.parentNode) {
+            el.remove();
+          }
+        }, 420);
+      }, 15000);
+    }
+
+    function clearAllMessages() {
+      container.innerHTML = '';
+      messageCounter = 0;
+    }
+
+    function autoTest() {
+      // Добавляем по одному сообщению каждого типа с интервалом
+      const types = ['viewer', 'vip', 'mod', 'owner'];
+      let delay = 0;
+      
+      types.forEach(type => {
+        setTimeout(() => {
+          addDemoMessage(type);
+        }, delay);
+        delay += 1000; // 1 секунда между сообщениями
+      });
+    }
+
+    // Инициализация демо
+    function initDemo() {
+      applyTheme();
+      
+      // Добавляем начальные сообщения для демонстрации
+      setTimeout(() => {
+        addDemoMessage('viewer');
+        addDemoMessage('vip');
+        addDemoMessage('mod');
+        addDemoMessage('owner');
+      }, 500);
+      
+      // Периодически добавляем случайные сообщения
+      setInterval(() => {
+        const types = ['viewer', 'vip', 'mod', 'owner'];
+        const randomType = types[Math.floor(Math.random() * types.length)];
+        
+        // 30% шанс добавить сообщение
+        if (Math.random() < 0.3) {
+          addDemoMessage(randomType);
+        }
+      }, 5000);
+    }
+
+    // Запуск демо при загрузке
+    window.addEventListener('DOMContentLoaded', initDemo);
+  </script>
+</body>
+</html>
