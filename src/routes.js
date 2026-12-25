@@ -383,7 +383,11 @@ function startServer(cfg) {
         const { google } = require('googleapis');
         const token = CONFIG.BOT_REFRESH_TOKEN || CONFIG.STREAMER_REFRESH_TOKEN;
         if (token) {
-          const oauth2 = new google.auth.OAuth2();
+          const oauth2 = new google.auth.OAuth2(
+            CONFIG.CLIENT_ID,
+            CONFIG.CLIENT_SECRET,
+            CONFIG.REDIRECT_URI
+          );
           oauth2.setCredentials({ refresh_token: token });
           const yt = google.youtube({ version: 'v3', auth: oauth2 });
           const vidRes = await yt.videos.list({ part: ['statistics'], id: [liveVideoId] });
