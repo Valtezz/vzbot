@@ -214,67 +214,87 @@
     }
   };
 
-  /** Перезапустить приложение NW.js */
+  /** Показать кнопку перезапуска приложения в шапке */
+  function showRestartButton() {
+    if (document.getElementById('btn-restart-app')) return;
+    const restartBtn = document.createElement('button');
+    restartBtn.id = 'btn-restart-app';
+    restartBtn.className = 'btn warning';
+    restartBtn.textContent = '♻️ Перезапустить приложение';
+    restartBtn.onclick = restartApp;
+    const container = document.querySelector('.header-right');
+    if (container) container.insertBefore(restartBtn, container.firstChild);
+  }
+
+  /**
+   * Перезапустить приложение NW.js.
+   * В NW.js нет надёжного App.restart(), поэтому запускаем новый экземпляр
+   * приложения через detached-процесс с задержкой (чтобы старый успел
+   * освободить порт 3456) и завершаем текущий процесс.
+   */
   window.restartApp = function() {
     console.log('[restartApp] Перезапуск приложения...');
-    console.log('[restartApp] nw available:', typeof window.nw !== 'undefined', 'nwWin:', nwWin ? 'OK' : 'NULL');
-    console.log('[restartApp] window.nw:', window.nw);
-    if (window.nw && window.nw.App) {
-      console.log('[restartApp] nw.App methods:', Object.keys(window.nw.App).join(', '));
+
+    // Не в NW.js (обычный браузер) — просто перезагружаем страницу
+    if (typeof window.nw === 'undefined' || !window.nw.App) {
+      console.log('[restartApp] NW.js API недоступен — перезагрузка страницы');
+      setTimeout(() => location.reload(), 200);
+      return;
     }
-    // Используем NW.js API для перезапуска
+
     try {
-      if (typeof window.nw !== 'undefined' && window.nw.App) {
-        // Пробуем разные методы перезапуска в порядке предпочтения
-        if (typeof window.nw.App.restart === 'function') {
-          console.log('[restartApp] Используем nw.App.restart()');
-          window.nw.App.restart();
-          return;
-        }
-        if (typeof window.nw.App.relaunch === 'function') {
-          console.log('[restartApp] Используем nw.App.relaunch()');
-          window.nw.App.relaunch();
-          return;
-        }
-        if (typeof window.nw.App.quit === 'function') {
-          console.log('[restartApp] Используем nw.App.quit() и открываем новое окно');
-          // Закрываем текущее приложение и открываем новое окно
-          nwWin.get().close(true);
-          window.nw.App.quit();
-          setTimeout(() => {
-            if (window.nw.Window && typeof window.nw.Window.open === 'function') {
-              window.nw.Window.open(window.location.href, {}, function(win) {
-                console.log('[restartApp] Новое окно открыто');
-              });
-            }
-          }, 500);
-          return;
-        }
+      const cp = require('child_process');
+      const path = require('path');
+      const exe = process.execPath;
+      const cwd = process.cwd();
+      const exeName = path.basename(exe).toLowerCase();
+      // В dev-режиме (nw .) нужно передать путь к приложению;
+      // в собранном VzBot.exe приложение встроено и аргументы не нужны
+      const isNwDev = exeName === 'nw.exe' || exeName === 'nwjs.exe' || exeName === 'nw' || exeName === 'nwjs';
+      const args = isNwDev ? [cwd] : [];
+
+      console.log('[restartApp] Запуск нового экземпляра:', exe, args.join(' '));
+
+      const quote = (s) => '"' + String(s).replace(/"/g, '\\"') + '"';
+      if (process.platform === 'win32') {
+        // cmd запустится отдельно от приложения, подождёт ~2 секунды
+        // (старый процесс завершится и освободит порт) и откроет VzBot.exe заново
+        const startCmd = 'start "" ' + [exe, ...args].map(quote).join(' ');
+        const helperCmd = 'ping -n 3 127.0.0.1 >nul & ' + startCmd;
+        const child = cp.spawn('cmd.exe', ['/c', helperCmd], {
+          cwd,
+          detached: true,
+          stdio: 'ignore',
+          windowsHide: true
+        });
+        child.unref();
+      } else {
+        const child = cp.spawn(exe, args, {
+          cwd,
+          detached: true,
+          stdio: 'ignore'
+        });
+        child.unref();
       }
-      
-      // Альтернатива: закрыть окно, портативный лаунчер должен перезапустить приложение
-      if (nwWin && typeof nwWin.get === 'function') {
-        console.log('[restartApp] Используем nwWin.get().close(true)');
-        nwWin.get().close(true);
-        setTimeout(() => {
-          // Попробуем запустить приложение, если доступен nw.App.start()
-          if (typeof window.nw !== 'undefined' && window.nw.App && typeof window.nw.App.start === 'function') {
-            window.nw.App.start();
-          } else {
-            // Показываем сообщение о необходимости ручного перезапуска
-            showToast('Окно закрыто. Перезапустите приложение вручную.', true);
+
+      showToast('Приложение перезапускается...', false);
+
+      // Даём detached-процессу стартовать и завершаем текущее приложение
+      setTimeout(() => {
+        try {
+          if (window.nw && window.nw.App && typeof window.nw.App.quit === 'function') {
+            console.log('[restartApp] Завершение текущего процесса через nw.App.quit()');
+            window.nw.App.quit();
+          } else if (nwWin && typeof nwWin.get === 'function') {
+            nwWin.get().close(true);
           }
-        }, 1000);
-        return;
-      }
-      
-      console.error('[restartApp] NW.js API недоступен');
-      showToast('Перезапустите приложение вручную', true);
-    } catch(e) {
+        } catch (e) {
+          console.error('[restartApp] Ошибка завершения:', e);
+        }
+      }, 250);
+    } catch (e) {
       console.error('[restartApp] error:', e);
       showToast('Ошибка перезапуска: ' + e.message, true);
-      // Не вызываем shutdown, чтобы приложение осталось работать
-      // Пользователь может перезапустить вручную
     }
   };
 
@@ -1440,16 +1460,30 @@
   }
 
   // Инициализируем SSE и окна после готовности DOM
+  function handleJustUpdated() {
+    let justUpdated = false;
+    try {
+      justUpdated = sessionStorage.getItem('vzbot_updated') === '1';
+      if (justUpdated) sessionStorage.removeItem('vzbot_updated');
+    } catch (e) {}
+    if (justUpdated) {
+      showToast('Обновление применено! Перезапустите приложение.', false);
+      showRestartButton();
+    }
+  }
+
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => {
       initSse();
       initWindowControls();
+      handleJustUpdated();
       // Автоматическая проверка обновлений через 5 секунд после загрузки
       setTimeout(checkForUpdates, 5000);
     });
   } else {
     initSse();
     initWindowControls();
+    handleJustUpdated();
     setTimeout(checkForUpdates, 5000);
   }
 
@@ -2909,17 +2943,11 @@
           badge.style.color = '#4ade80';
         }
         
-        // Если требуется перезапуск, добавляем кнопку перезапуска приложения
+        // Если требуется перезапуск, перезагружаем страницу, чтобы подхватить
+        // обновлённый dashboard.js, и показываем кнопку перезапуска уже из нового кода
         if (data.requiresRestart) {
-          if (!document.getElementById('btn-restart-app')) {
-            const restartBtn = document.createElement('button');
-            restartBtn.id = 'btn-restart-app';
-            restartBtn.className = 'btn warning';
-            restartBtn.textContent = '♻️ Перезапустить приложение';
-            restartBtn.onclick = restartApp;
-            const container = document.querySelector('.header-right');
-            if (container) container.insertBefore(restartBtn, container.firstChild);
-          }
+          try { sessionStorage.setItem('vzbot_updated', '1'); } catch (e) {}
+          setTimeout(() => location.reload(), 600);
         }
       } else if (data.disabled) {
         showToast(data.message || 'Автообновление отключено', false);
