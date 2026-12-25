@@ -1109,7 +1109,7 @@
   // СТИЛИ ВИДЖЕТА ЛАЙКОВ
   // ==========================================
 
-  function initStyles(cfg, widgetStyle, obsSources) {
+  function initStyles(cfg, widgetStyle, obsSources, chatTheme) {
     // Восстанавливаем выбранный стиль
     if (widgetStyle && typeof widgetStyle === 'string' && widgetStyle.length > 0) {
       currentStyle = widgetStyle;
@@ -1158,10 +1158,8 @@
     // Загружаем стили — они сами восстановят выбор
     loadStyles();
     
-    // Инициализация темы чата
-    if (cfg.CHAT_THEME) {
-      currentChatTheme = cfg.CHAT_THEME;
-    }
+    // Инициализация темы чата (сохранённая тема из db.json)
+    currentChatTheme = chatTheme || cfg.CHAT_THEME || 'default';
     
     const currentChatThemeName = document.getElementById('current-chat-theme-name');
     if (currentChatThemeName) {
@@ -1510,7 +1508,7 @@
     initTimers(data.config);
     initGiveaway(data.config);
     initWelcome(data.config);
-    initStyles(data.config, data.widgetStyle, data.obsSources);
+    initStyles(data.config, data.widgetStyle, data.obsSources, data.chatTheme);
     initObs(data.config, data.obsSources);
     
     // Сохраняем obsSources для loadObsScenes

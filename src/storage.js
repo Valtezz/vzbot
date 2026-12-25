@@ -122,6 +122,7 @@ function createCleanDataFields(data = {}) {
     lastTestSoundLikeMilestone: data.lastTestSoundLikeMilestone || 0,
     lastGiveawayLikeMilestone: data.lastGiveawayLikeMilestone || 0,
     widgetStyle: data.widgetStyle || '',
+    chatTheme: typeof data.chatTheme === 'string' && data.chatTheme ? data.chatTheme : 'default',
     obsSources: data.obsSources && typeof data.obsSources === 'object' ? data.obsSources : {},
     // Память приветствий: ID трансляции и поприветствованные пользователи
     welcomeStreamId: typeof data.welcomeStreamId === 'string' ? data.welcomeStreamId : '',
@@ -281,6 +282,7 @@ function _saveDbImpl(pathToUse) {
       lastTestSoundLikeMilestone: state.db.lastTestSoundLikeMilestone != null ? state.db.lastTestSoundLikeMilestone : (existingDb.lastTestSoundLikeMilestone || 0),
       lastGiveawayLikeMilestone: state.db.lastGiveawayLikeMilestone != null ? state.db.lastGiveawayLikeMilestone : (existingDb.lastGiveawayLikeMilestone || 0),
       widgetStyle: state.db.widgetStyle || existingDb.widgetStyle || '',
+      chatTheme: state.db.chatTheme || existingDb.chatTheme || 'default',
       obsSources: state.db.obsSources || existingDb.obsSources || {},
       welcomeStreamId: state.db.welcomeStreamId != null
         ? state.db.welcomeStreamId

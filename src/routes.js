@@ -457,6 +457,7 @@ function startServer(cfg) {
       logs: state.logs,
       users: state.db.users,
       widgetStyle: state.db.widgetStyle || '',
+      chatTheme: state.db.chatTheme || 'default',
       obsSources: state.db.obsSources || {}
     })}\n\n`);
 
@@ -555,6 +556,7 @@ function startServer(cfg) {
     res.json({
       config: CONFIG,
       widgetStyle: state.db.widgetStyle || '',
+      chatTheme: state.db.chatTheme || 'default',
       obsSources: state.db.obsSources || {},
       users: state.db.users || {},
       logs: state.logs || []

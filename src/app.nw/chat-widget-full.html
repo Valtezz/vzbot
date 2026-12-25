@@ -372,7 +372,7 @@
     function initChat() {
       const container = document.getElementById('chat-container');
       let globalHideMs = 15000;
-      let isDemoMode = false;
+      let reconnectTimer = null;
 
       function addMessage(data) {
         const el = document.createElement('div');
@@ -400,49 +400,6 @@
         }
       }
 
-      function startDemoMode() {
-        isDemoMode = true;
-        console.log('[OBS Chat] Starting demo mode');
-        
-        // Добавляем начальные демо-сообщения
-        setTimeout(() => {
-          const demoMessages = [
-            { author: 'Зритель_123', text: 'Привет, отличный стрим!', isOwner: false, isMod: false, isVip: false },
-            { author: 'VIP_Друг', text: 'Классный контент!', isOwner: false, isMod: false, isVip: true },
-            { author: 'Модератор', text: 'Соблюдайте правила чата', isOwner: false, isMod: true, isVip: false },
-            { author: 'Автор', text: 'Всем спасибо за просмотр!', isOwner: true, isMod: false, isVip: false }
-          ];
-          
-          demoMessages.forEach((msg, index) => {
-            setTimeout(() => addMessage(msg), index * 1000);
-          });
-        }, 1000);
-        
-        // Периодически добавляем случайные сообщения
-        setInterval(() => {
-          const authors = ['Новый_зритель', 'Фанат', 'Подписчик', 'Гость'];
-          const messages = ['Интересно!', '👍', 'Класс!', 'Понравилось'];
-          const types = [
-            { isOwner: false, isMod: false, isVip: false },
-            { isOwner: false, isMod: false, isVip: true },
-            { isOwner: false, isMod: true, isVip: false }
-          ];
-          
-          // 20% шанс добавить сообщение
-          if (Math.random() < 0.2) {
-            const author = authors[Math.floor(Math.random() * authors.length)];
-            const message = messages[Math.floor(Math.random() * messages.length)];
-            const type = types[Math.floor(Math.random() * types.length)];
-            
-            addMessage({
-              author: author,
-              text: message,
-              ...type
-            });
-          }
-        }, 8000);
-      }
-
       function connect() {
         console.log('[OBS Chat] Connecting to /api/chat-stream...');
         const es = new EventSource('/api/chat-stream');
@@ -465,28 +422,21 @@
         
         es.onopen = () => {
           console.log('[OBS Chat] Connection established');
-          if (isDemoMode) {
-            // Останавливаем демо-режим при успешном подключении
-            isDemoMode = false;
-            container.innerHTML = '';
-          }
         };
         
         es.onerror = (e) => {
           console.error('[OBS Chat] Connection error:', e);
-          es.close();
-          
-          // Если это первая ошибка подключения, запускаем демо-режим
-          if (!isDemoMode) {
-            startDemoMode();
-          } else {
-            // Переподключаемся через 5 секунд
-            setTimeout(connect, 5000);
+          try { es.close(); } catch (err) {}
+          // Никаких тестовых/демо-сообщений: просто тихо переподключаемся
+          if (!reconnectTimer) {
+            reconnectTimer = setTimeout(() => {
+              reconnectTimer = null;
+              connect();
+            }, 3000);
           }
         };
       }
 
-      // Пытаемся подключиться, при неудаче запускаем демо-режим
       connect();
     }
 
