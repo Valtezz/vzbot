@@ -312,18 +312,21 @@ function startServer(cfg) {
 
   // === Виджет чата OBS ===
   app.get('/chat', (req, res) => {
-    // Получаем тему из параметра запроса или из сохранённой настройки
+    // Виджет читает тему только из параметра ?theme=...
+    // Если параметр не передан (OBS-источник открывает /chat), подставляем сохранённую тему
     const themeParam = req.query.theme;
-    const theme = themeParam || state.db.chatTheme || 'default';
-    
-    // Если тема указана в параметре, используем её (для предпросмотра)
-    // Иначе используем сохранённую тему
-    const chatTheme = themeParam ? theme : (state.db.chatTheme || 'default');
-    
+    if (!themeParam) {
+      const savedTheme = state.db.chatTheme || CONFIG.CHAT_THEME || 'default';
+      const qs = new URLSearchParams(req.query);
+      qs.set('theme', savedTheme);
+      return res.redirect(302, `/chat?${qs.toString()}`);
+    }
+
+    res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
+
     // Отправляем соответствующий HTML файл с поддержкой тем
     const chatWidgetPath = path.join(APP_NW_DIR, 'chat-widget-full.html');
     if (fs.existsSync(chatWidgetPath)) {
-      // Читаем файл и заменяем тему в скрипте или добавляем параметр
       res.sendFile(chatWidgetPath);
     } else {
       // Fallback на оригинальный виджет
