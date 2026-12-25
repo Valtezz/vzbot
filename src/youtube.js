@@ -361,7 +361,8 @@ async function initSingleYouTubeChannel(fallbackConfig) {
 
       // Обрабатываем команду, но игнорируем команды из истории чата (первые 10 секунд после подключения)
       const isHistory = Date.now() < skipCommandsUntil;
-      processCommand(userId, author, text, isOwner, isMod, isVip, `youtube:${config.MANUAL_VIDEO_ID || state.currentStreamId}`, isHistory);
+      const streamId = state.currentStreamId || (config.MANUAL_VIDEO_ID ? `youtube:${config.MANUAL_VIDEO_ID}` : 'youtube:unknown');
+      processCommand(userId, author, text, isOwner, isMod, isVip, streamId, isHistory);
     });
 
     chatInstance.on('error', (err) => {
@@ -452,8 +453,8 @@ async function processCommand(userId, author, text, isOwner, isMod, isVip, strea
   addLog(`[YouTube] Обработка команды от ${user.name} (${userId}): ${text.substring(0, 50)}`, 'info');
 
   // Отправка приветствия новому пользователю
-  console.log(`[YouTube] Calling welcome for user ${user.name} (${userId}), streamId: ${streamId}`);
-  sendWelcomeMessage(userId, user.name, streamId);
+  sendWelcomeMessage(userId, user.name, streamId)
+    .catch(err => addLog(`[YouTube Welcome] Ошибка приветствия для ${user.name}: ${err.message}`, 'error'));
 
   // Проверяем, должно ли сообщение отображаться в виджете чата
   const shouldShow = shouldShowInChatWidget(text, author);
@@ -571,7 +572,7 @@ async function sendChatMessage(text, channelName) {
   if (!liveChatId) {
     addLog('[YouTube] liveChatId не найден — сообщение не отправлено', 'warn');
     addLog('[YouTube] Проверьте, что трансляция активна и чат включён', 'warn');
-    return;
+    return false;
   }
 
   // Пробуем отправить сообщение, используя доступные токены
@@ -581,7 +582,7 @@ async function sendChatMessage(text, channelName) {
   
   if (tokens.length === 0) {
     addLog('[YouTube] Нет доступных токенов для отправки сообщений', 'error');
-    return;
+    return false;
   }
   
   addLog(`[YouTube] Попытка отправить сообщение (${text.substring(0, 50)}${text.length > 50 ? '...' : ''}) в liveChatId: ${liveChatId}`, 'info');
@@ -615,7 +616,7 @@ async function sendChatMessage(text, channelName) {
 
       addLog(`[YouTube] Сообщение успешно отправлено через ${type}`, 'success');
       addLog(`[YouTube] ID сообщения: ${result.data.id}`, 'info');
-      return; // Успешно отправлено
+      return true; // Успешно отправлено
     } catch (err) {
       const errorMsg = err.message || 'Неизвестная ошибка';
       addLog(`[YouTube] Ошибка отправки через ${type}: ${errorMsg}`, 'error');
@@ -638,62 +639,63 @@ async function sendChatMessage(text, channelName) {
       
       // Другие ошибки (нет сети, чат недоступен) — прерываем попытки
       addLog(`[YouTube] Прерываем отправку через ${type} из-за ошибки: ${errorMsg}`, 'error');
-      return;
+      return false;
     }
   }
   
   addLog(`[YouTube] Не удалось отправить сообщение ни через один токен. Проверьте права доступа токенов к чату трансляции.`, 'error');
   addLog(`[YouTube] Убедитесь, что аккаунт, соответствующий токену, имеет доступ к чату трансляции ${liveChatId}`, 'error');
+  return false;
 }
 
 /**
- * Отправить приветствие новому пользователю
- * Приветствие отправляется только один раз за кулдаун
+ * Отправить приветствие зрителю (один раз за трансляцию)
  */
-function sendWelcomeMessage(userId, userName, streamId) {
+async function sendWelcomeMessage(userId, userName, streamId) {
   const config = state.config;
-  
-  console.log(`[YouTube Welcome] Called for user ${userName} (${userId}), stream ${streamId}, WELCOME_ENABLED=${config.WELCOME_ENABLED}`);
-  
+
   // Проверка включены ли приветствия
   if (!config.WELCOME_ENABLED) {
-    console.log(`[YouTube Welcome] Skipped because WELCOME_ENABLED is false or undefined`);
+    addLog(`[YouTube Welcome] Приветствие отключено в настройках (WELCOME_ENABLED=false)`, 'debug');
     return;
   }
-  
+
+  // Приветствия храним в БД по streamId, чтобы не повторять после перезапуска
+  if (!state.db.welcomedUsers || typeof state.db.welcomedUsers !== 'object') {
+    state.db.welcomedUsers = {};
+  }
+  const streamWelcomes = state.db.welcomedUsers[streamId] || {};
+  if (streamWelcomes[userId]) return;
+
   const welcomeMessage = config.WELCOME_MESSAGE || 'Добро пожаловать, {name}! Рады тебя видеть! 🎉';
-  
-  // Ключ приветствия: userId + ':' + streamId (привязка к трансляции)
-  const welcomeKey = `${userId}:${streamId}`;
-  const lastWelcome = state._lastWelcome || {};
-  
-  // Если в рамках ЭТОЙ трансляции уже приветствовали — пропускаем
-  if (lastWelcome[welcomeKey]) return;
-  
-  // Заменяем {name} на имя пользователя
   const welcomeText = welcomeMessage.replace(/\{name\}/g, userName);
-  
-  // Отправляем приветствие
-  console.log(`[YouTube Welcome] chatInstances count: ${chatInstances.length}`);
-  chatInstances.forEach((chat, index) => {
-    console.log(`[YouTube Welcome] Sending via chat instance ${index}`);
-    if (chat.sendMessage) {
-      chat.sendMessage(welcomeText).then(() => {
-        console.log(`[YouTube Welcome] Message sent successfully via instance ${index}`);
-      }).catch(err => {
-        console.error(`[YouTube Welcome] Failed to send via instance ${index}:`, err.message);
-      });
-    } else {
-      console.log(`[YouTube Welcome] Instance ${index} has no sendMessage method`);
+
+  addLog(`[YouTube Welcome] Отправка приветствия для ${userName} (${userId}), stream: ${streamId}`, 'info');
+  const sent = await sendChatMessage(welcomeText);
+
+  if (!sent) {
+    addLog(`[YouTube Welcome] Не удалось отправить приветствие для ${userName}`, 'warn');
+    return;
+  }
+
+  // Отмечаем пользователя как поприветствованного в этой трансляции
+  streamWelcomes[userId] = Date.now();
+  state.db.welcomedUsers[streamId] = streamWelcomes;
+  // Ограничиваем историю последними 5 трансляциями
+  const streamKeys = Object.keys(state.db.welcomedUsers);
+  if (streamKeys.length > 5) {
+    streamKeys.sort((a, b) => {
+      const ta = Math.max(0, ...Object.values(state.db.welcomedUsers[a]));
+      const tb = Math.max(0, ...Object.values(state.db.welcomedUsers[b]));
+      return ta - tb;
+    });
+    for (const oldKey of streamKeys.slice(0, streamKeys.length - 5)) {
+      delete state.db.welcomedUsers[oldKey];
     }
-  });
-  
-  // Сохраняем что приветствовали
-  if (!state._lastWelcome) state._lastWelcome = {};
-  state._lastWelcome[welcomeKey] = Date.now();
-  
-  console.log(`[YouTube Welcome] Successfully sent welcome to ${userName}, key: ${welcomeKey}`);
-  addLog(`[YouTube] Приветствие для ${userName} (stream: ${streamId})`, 'success');
+  }
+  saveDb();
+
+  addLog(`[YouTube] Приветствие отправлено для ${userName} (stream: ${streamId})`, 'success');
 }
 
 async function stopYouTube() {
