@@ -1023,18 +1023,12 @@ function startServer(cfg) {
     addLog(`Тема чата изменена на: ${theme}`, 'success');
     broadcastAdmin('status', getStatusSnapshot());
 
-    // Применяем тему в уже открытом виджете OBS без перезагрузки страницы
+    // Применяем тему в уже открытом виджете OBS без перезагрузки страницы,
+    // чтобы сообщения в чате не сбрасывались — меняется только стиль
     broadcastChat('config', {
       hideMs: Number(CONFIG.CHAT_MESSAGE_HIDE_MS ?? 15000),
       theme
     });
-    
-    // Перезагружаем виджет чата в OBS (для подхвата темы при перезагрузке)
-    try {
-      await restartSource('default', 'BotChatWidget');
-    } catch (e) {
-      console.error('Ошибка перезагрузки виджета чата в OBS:', e.message);
-    }
 
     respond(res, { ok: true, theme }, `Тема чата применена: ${theme}`, 'success');
   });
