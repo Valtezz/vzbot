@@ -287,29 +287,47 @@ async function fetchYouTubeLikesCount() {
   const config = state.config || {};
   const videoId = config.MANUAL_VIDEO_ID || state.currentVideoId;
   const token = config.BOT_REFRESH_TOKEN || config.STREAMER_REFRESH_TOKEN;
-  if (!videoId || !token) return null;
+  
+  console.log(`[fetchYouTubeLikesCount] videoId: ${videoId}, token present: ${!!token}, MANUAL_VIDEO_ID: ${config.MANUAL_VIDEO_ID}, currentVideoId: ${state.currentVideoId}`);
+  
+  if (!videoId || !token) {
+    console.log(`[fetchYouTubeLikesCount] Missing videoId or token, returning null`);
+    return null;
+  }
 
   try {
     const { google } = require('googleapis');
     const oauth2 = new google.auth.OAuth2();
     oauth2.setCredentials({ refresh_token: token });
     const yt = google.youtube({ version: 'v3', auth: oauth2 });
+    console.log(`[fetchYouTubeLikesCount] Fetching likes for video ${videoId}`);
     const vidRes = await yt.videos.list({ part: ['statistics'], id: [videoId] });
     const stats = vidRes.data?.items?.[0]?.statistics;
-    if (!stats || stats.likeCount == null) return null;
+    console.log(`[fetchYouTubeLikesCount] API response items count: ${vidRes.data?.items?.length}, stats:`, stats);
+    if (!stats || stats.likeCount == null) {
+      console.log(`[fetchYouTubeLikesCount] No likeCount in stats`);
+      return null;
+    }
     const count = Number(stats.likeCount);
+    console.log(`[fetchYouTubeLikesCount] Like count: ${count}`);
     return Number.isFinite(count) ? count : null;
   } catch (e) {
-    console.error('Ошибка проверки лайков:', e.message);
+    console.error('[fetchYouTubeLikesCount] Ошибка проверки лайков:', e.message);
     return null;
   }
 }
 
 async function refreshLiveLikes() {
-  if (!state.config || state.config.TEST_MODE) return null;
+  console.log(`[refreshLiveLikes] Called, TEST_MODE: ${state.config?.TEST_MODE}`);
+  if (!state.config || state.config.TEST_MODE) {
+    console.log(`[refreshLiveLikes] Skipping because no config or TEST_MODE is true`);
+    return null;
+  }
   const likes = await fetchYouTubeLikesCount();
+  console.log(`[refreshLiveLikes] Fetched likes: ${likes}, current db.likes: ${state.db.likes}`);
   if (likes == null) return null;
   if (likes !== (Number(state.db.likes) || 0)) {
+    console.log(`[refreshLiveLikes] Likes changed from ${state.db.likes} to ${likes}, calling handleLikeUpdate`);
     await handleLikeUpdate(likes);
   }
   return likes;
