@@ -1145,7 +1145,7 @@
     }
     // P0.4: URL строится от location.origin
     if (preview) preview.src = `${location.origin}/likes?t=${Date.now()}`;
-    if (chatPreview) chatPreview.src = `${location.origin}/chat?t=${Date.now()}`;
+    if (chatPreview) chatPreview.src = `${location.origin}/chat?preview=1&t=${Date.now()}`;
     if (obsSources && obsSources.WIDGET_LIKES) {
       if (likesW) likesW.value = obsSources.WIDGET_LIKES.width || 400;
       if (likesH) likesH.value = obsSources.WIDGET_LIKES.height || 100;
@@ -1168,7 +1168,7 @@
     
     // Обновляем предпросмотр чата с темой
     if (chatPreview) {
-      chatPreview.src = `${location.origin}/chat?theme=${currentChatTheme}&t=${Date.now()}`;
+      chatPreview.src = `${location.origin}/chat?preview=1&theme=${currentChatTheme}&t=${Date.now()}`;
     }
     
     // Загружаем список тем чата
@@ -2708,7 +2708,7 @@
         // Обновляем предпросмотр чата
         const chatPreview = document.getElementById('chat-preview');
         if (chatPreview) {
-          chatPreview.src = `${location.origin}/chat?theme=${currentChatTheme}&t=${Date.now()}`;
+          chatPreview.src = `${location.origin}/chat?preview=1&theme=${currentChatTheme}&t=${Date.now()}`;
         }
         
         showToast('Тема чата применена', 'success');

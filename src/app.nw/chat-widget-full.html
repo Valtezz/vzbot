@@ -56,6 +56,30 @@
       from { opacity: 0; transform: translateY(14px); }
       to { opacity: 1; transform: translateY(0); }
     }
+
+    /* Уменьшенный масштаб только для предпросмотра в дашборде (?preview=1) —
+       в OBS виджет без этого параметра и выглядит как раньше */
+    html.preview-mode #chat-container {
+      bottom: 8px;
+      left: 8px;
+      right: 8px;
+      gap: 4px;
+    }
+    html.preview-mode .msg {
+      font-size: 11px;
+      padding: 6px 8px;
+      border-left-width: 2px;
+      line-height: 1.25;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+    }
+    html.preview-mode .badge {
+      font-size: 7px;
+      padding: 1px 4px;
+      margin-right: 4px;
+    }
+    html.preview-mode .author {
+      margin-right: 5px;
+    }
   </style>
   <script>
     // Полная коллекция тем чата (40+ стилей)
@@ -442,6 +466,9 @@
     // Инициализация
     window.addEventListener('DOMContentLoaded', () => {
       const params = new URLSearchParams(window.location.search);
+      if (params.get('preview') === '1') {
+        document.documentElement.classList.add('preview-mode');
+      }
       applyTheme(params.get('theme') || 'default');
       initChat();
     });
