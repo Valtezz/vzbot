@@ -391,7 +391,7 @@
     }
 
     // Основная логика чата
-    function initChat() {
+    function initChat(isPreview = false) {
       const container = document.getElementById('chat-container');
       let globalHideMs = 15000;
       let reconnectTimer = null;
@@ -420,6 +420,19 @@
             setTimeout(() => el.remove(), 420);
           }, hideMs);
         }
+      }
+
+      // В предпросмотре дашборда показываем только тестовые сообщения,
+      // не подключаясь к реальному чату — в OBS сообщения настоящие
+      if (isPreview) {
+        const previewMessages = [
+          { author: 'Иван', text: 'Привет, отличный стрим!', hideMs: 0 },
+          { author: 'Анна', text: 'Классный контент!', isVip: true, hideMs: 0 },
+          { author: 'Модератор', text: 'Соблюдайте правила чата', isMod: true, hideMs: 0 },
+          { author: 'Автор', text: 'Всем спасибо за просмотр!', isOwner: true, hideMs: 0 }
+        ];
+        previewMessages.forEach((msg) => addMessage(msg));
+        return;
       }
 
       function connect() {
@@ -466,11 +479,12 @@
     // Инициализация
     window.addEventListener('DOMContentLoaded', () => {
       const params = new URLSearchParams(window.location.search);
-      if (params.get('preview') === '1') {
+      const isPreview = params.get('preview') === '1';
+      if (isPreview) {
         document.documentElement.classList.add('preview-mode');
       }
       applyTheme(params.get('theme') || 'default');
-      initChat();
+      initChat(isPreview);
     });
   </script>
 </head>
