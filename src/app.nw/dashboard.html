@@ -175,56 +175,55 @@
     <div class="grid-cards">
       <div class="card">
         <h3>🔊 Общие звуковые команды</h3>
-        <div id="sound-commands-list"></div>
-        <div class="field" style="margin-top:15px;">
+        <div class="field">
           <label>Команда (например: !привет)</label>
           <input type="text" id="new-sound-cmd" placeholder="!команда" />
         </div>
         <div class="field">
           <label>Файл звука</label>
           <input type="text" id="new-sound-file" readonly />
-          <button class="btn" onclick="document.getElementById('new-sound-file-input').click()" style="margin-top:5px;" title="Выбрать файл">📁</button>
+          <button class="btn sm" onclick="document.getElementById('new-sound-file-input').click()" style="margin-top:5px;" title="Выбрать файл">📁</button>
           <input type="file" id="new-sound-file-input" style="display:none;" onchange="onSoundFileSelect(this)" />
         </div>
-        <button class="btn" onclick="addSoundCommand()" style="margin-top:10px;">➕ Добавить команду</button>
+        <button class="btn sm" onclick="addSoundCommand()" style="margin-top:10px;" title="Добавить команду">➕</button>
+        <div id="sound-commands-list" style="margin-top:12px;"></div>
       </div>
 
       <div class="card">
         <h3>⭐ VIP звуковые команды</h3>
-        <div id="vip-sound-commands-list"></div>
-        <div class="field" style="margin-top:15px;">
+        <div class="field">
           <label>Команда (например: !vip_hello)</label>
           <input type="text" id="new-vip-sound-cmd" placeholder="!команда" />
         </div>
         <div class="field">
           <label>Файл звука</label>
           <input type="text" id="new-vip-sound-file" readonly />
-          <button class="btn" onclick="document.getElementById('new-vip-sound-file-input').click()" style="margin-top:5px;" title="Выбрать файл">📁</button>
+          <button class="btn sm" onclick="document.getElementById('new-vip-sound-file-input').click()" style="margin-top:5px;" title="Выбрать файл">📁</button>
           <input type="file" id="new-vip-sound-file-input" style="display:none;" onchange="onVipSoundFileSelect(this)" />
         </div>
-        <button class="btn" onclick="addVipSoundCommand()" style="margin-top:10px;">➕ Добавить VIP команду</button>
+        <button class="btn sm" onclick="addVipSoundCommand()" style="margin-top:10px;" title="Добавить VIP команду">➕</button>
+        <div id="vip-sound-commands-list" style="margin-top:12px;"></div>
       </div>
 
       <div class="card">
         <h3>🛡️ Модератор звуковые команды</h3>
-        <div id="mod-sound-commands-list"></div>
-        <div class="field" style="margin-top:15px;">
+        <div class="field">
           <label>Команда (например: !mod_sound)</label>
           <input type="text" id="new-mod-sound-cmd" placeholder="!команда" />
         </div>
         <div class="field">
           <label>Файл звука</label>
           <input type="text" id="new-mod-sound-file" readonly />
-          <button class="btn" onclick="document.getElementById('new-mod-sound-file-input').click()" style="margin-top:5px;" title="Выбрать файл">📁</button>
+          <button class="btn sm" onclick="document.getElementById('new-mod-sound-file-input').click()" style="margin-top:5px;" title="Выбрать файл">📁</button>
           <input type="file" id="new-mod-sound-file-input" style="display:none;" onchange="onModSoundFileSelect(this)" />
         </div>
-        <button class="btn" onclick="addModSoundCommand()" style="margin-top:10px;">➕ Добавить мод команду</button>
+        <button class="btn sm" onclick="addModSoundCommand()" style="margin-top:10px;" title="Добавить мод команду">➕</button>
+        <div id="mod-sound-commands-list" style="margin-top:12px;"></div>
       </div>
 
       <div class="card">
         <h3>📝 Текстовые команды</h3>
-        <div id="text-commands-list"></div>
-        <div class="field" style="margin-top:15px;">
+        <div class="field">
           <label>Команда (например: !помощь)</label>
           <input type="text" id="new-text-cmd" placeholder="!команда" />
         </div>
@@ -232,7 +231,8 @@
           <label>Ответ</label>
           <input type="text" id="new-text-response" placeholder="Текст ответа" />
         </div>
-        <button class="btn" onclick="addTextCommand()" style="margin-top:10px;">➕ Добавить текстовую команду</button>
+        <button class="btn sm" onclick="addTextCommand()" style="margin-top:10px;" title="Добавить текстовую команду">➕</button>
+        <div id="text-commands-list" style="margin-top:12px;"></div>
       </div>
 
       <div class="card">
