@@ -451,6 +451,7 @@ async function processCommand(userId, author, text, isOwner, isMod, isVip, strea
   addLog(`[YouTube] Обработка команды от ${user.name} (${userId}): ${text.substring(0, 50)}`, 'info');
 
   // Отправка приветствия новому пользователю
+  console.log(`[YouTube] Calling welcome for user ${user.name} (${userId}), streamId: ${streamId}`);
   sendWelcomeMessage(userId, user.name, streamId);
 
   // Проверяем, должно ли сообщение отображаться в виджете чата
@@ -651,8 +652,13 @@ async function sendChatMessage(text, channelName) {
 function sendWelcomeMessage(userId, userName, streamId) {
   const config = state.config;
   
+  console.log(`[YouTube Welcome] Called for user ${userName} (${userId}), stream ${streamId}, WELCOME_ENABLED=${config.WELCOME_ENABLED}`);
+  
   // Проверка включены ли приветствия
-  if (!config.WELCOME_ENABLED) return;
+  if (!config.WELCOME_ENABLED) {
+    console.log(`[YouTube Welcome] Skipped because WELCOME_ENABLED is false or undefined`);
+    return;
+  }
   
   const welcomeMessage = config.WELCOME_MESSAGE || 'Добро пожаловать, {name}! Рады тебя видеть! 🎉';
   
@@ -677,6 +683,7 @@ function sendWelcomeMessage(userId, userName, streamId) {
   if (!state._lastWelcome) state._lastWelcome = {};
   state._lastWelcome[welcomeKey] = Date.now();
   
+  console.log(`[YouTube Welcome] Successfully sent welcome to ${userName}, key: ${welcomeKey}`);
   addLog(`[YouTube] Приветствие для ${userName} (stream: ${streamId})`, 'success');
 }
 

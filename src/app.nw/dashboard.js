@@ -761,6 +761,8 @@
     const enabled = document.getElementById('welcome-enabled').checked;
     const message = document.getElementById('welcome-message').value.trim();
     
+    console.log('[Welcome] Saving settings:', { WELCOME_ENABLED: enabled, WELCOME_MESSAGE: message });
+    
     fetch('/api/config', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -768,8 +770,23 @@
         WELCOME_ENABLED: enabled,
         WELCOME_MESSAGE: message
       })
+    })
+    .then(response => {
+      console.log('[Welcome] Response status:', response.status);
+      return response.json();
+    })
+    .then(data => {
+      console.log('[Welcome] Response data:', data);
+      if (data.ok) {
+        showToast('Настройки приветствий сохранены');
+      } else {
+        showToast('Ошибка сохранения: ' + (data.error || 'неизвестная ошибка'), true);
+      }
+    })
+    .catch(error => {
+      console.error('[Welcome] Fetch error:', error);
+      showToast('Ошибка сети при сохранении настроек', true);
     });
-    showToast('Настройки приветствий сохранены');
   }
 
   function testObs() {
@@ -1702,6 +1719,7 @@
 
   function initWelcome(cfg) {
     const el = (id) => document.getElementById(id);
+    console.log('[Welcome] Initializing with cfg.WELCOME_ENABLED:', cfg.WELCOME_ENABLED);
     if (el('welcome-enabled')) el('welcome-enabled').checked = cfg.WELCOME_ENABLED || false;
     if (el('welcome-message')) el('welcome-message').value = cfg.WELCOME_MESSAGE || 'Добро пожаловать, {name}! Рады тебя видеть! 🎉';
   }

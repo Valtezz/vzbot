@@ -418,7 +418,8 @@ function startServer(cfg) {
       'GIVEAWAY_AUTO_THRESHOLDS', 'GIVEAWAY_PRIZE_MANUAL', 'GIVEAWAY_PRIZE_AUTO',
       'LIKE_CHECK_INTERVAL_MS', 'POST_INTERVAL_MS', 'POST_GAP_MS',
       'INACTIVITY_LIMIT_MS', 'COMMAND_COOLDOWN_MS', 'TEXT_COMMANDS', 'LINKS',
-      'OBS_SOURCES', 'OBS_AUTO_ADD_SOURCES', 'OBS_SCENES', 'WIDGET_FILE', 'CHAT_THEME'];
+      'OBS_SOURCES', 'OBS_AUTO_ADD_SOURCES', 'OBS_SCENES', 'WIDGET_FILE', 'CHAT_THEME',
+      'WELCOME_ENABLED', 'WELCOME_MESSAGE'];
     for (let i = 0; i < syncKeys.length; i++) {
       const k = syncKeys[i];
       if (state.db[k] !== undefined) CONFIG[k] = state.db[k];
@@ -534,7 +535,8 @@ function startServer(cfg) {
       'GIVEAWAY_AUTO_THRESHOLDS', 'GIVEAWAY_PRIZE_MANUAL', 'GIVEAWAY_PRIZE_AUTO',
       'LIKE_CHECK_INTERVAL_MS', 'POST_INTERVAL_MS', 'POST_GAP_MS',
       'INACTIVITY_LIMIT_MS', 'COMMAND_COOLDOWN_MS', 'TEXT_COMMANDS', 'LINKS',
-      'OBS_SOURCES', 'OBS_AUTO_ADD_SOURCES', 'OBS_SCENES'];
+      'OBS_SOURCES', 'OBS_AUTO_ADD_SOURCES', 'OBS_SCENES',
+      'WELCOME_ENABLED', 'WELCOME_MESSAGE'];
     for (const key of syncKeys) {
       if (state.db[key] !== undefined) {
         CONFIG[key] = state.db[key];
