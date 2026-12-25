@@ -209,6 +209,7 @@ async function initSingleYouTubeChannel(fallbackConfig) {
 
   // Запоминаем ID видео, чтобы обновлять лайки даже при автоопределении стрима
   state.currentVideoId = videoId;
+  state.currentStreamId = `youtube:${videoId}`;
 
   // Получаем channelId и liveChatId через YouTube API
   let liveChatId = null;
@@ -673,9 +674,17 @@ function sendWelcomeMessage(userId, userName, streamId) {
   const welcomeText = welcomeMessage.replace(/\{name\}/g, userName);
   
   // Отправляем приветствие
-  chatInstances.forEach(chat => {
+  console.log(`[YouTube Welcome] chatInstances count: ${chatInstances.length}`);
+  chatInstances.forEach((chat, index) => {
+    console.log(`[YouTube Welcome] Sending via chat instance ${index}`);
     if (chat.sendMessage) {
-      chat.sendMessage(welcomeText).catch(() => {});
+      chat.sendMessage(welcomeText).then(() => {
+        console.log(`[YouTube Welcome] Message sent successfully via instance ${index}`);
+      }).catch(err => {
+        console.error(`[YouTube Welcome] Failed to send via instance ${index}:`, err.message);
+      });
+    } else {
+      console.log(`[YouTube Welcome] Instance ${index} has no sendMessage method`);
     }
   });
   
