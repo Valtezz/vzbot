@@ -422,7 +422,9 @@ async function autoAddBotSound(cfg) {
     {
       name: 'BotSound',
       kind: 'ffmpeg_source',
-      settings: { local_file: config.GIVEAWAY_SOUND_FILE || '', close_when_inactive: 0, restart_on_activate: 0, monitoring_type: 1 }
+      // Не подставляем звук раздачи при старте — иначе OBS воспроизведёт его автоматически.
+      // Реальный файл задаётся в playOneSound() перед каждым воспроизведением.
+      settings: { local_file: '', close_when_inactive: 0, restart_on_activate: 0, monitoring_type: 1 }
     },
     {
       name: 'BotLikesWidget',
@@ -436,7 +438,7 @@ async function autoAddBotSound(cfg) {
     }
   ];
   
-  addLog(`[autoAddBotSound] Config для BotSound: local_file="${config.GIVEAWAY_SOUND_FILE || ''}"`, 'info');
+  addLog(`[autoAddBotSound] BotSound local_file сбрасывается в пустое значение, чтобы избежать звука при старте`, 'info');
 
   // Получаем список всех существующих input'ов
   let allInputs = [];

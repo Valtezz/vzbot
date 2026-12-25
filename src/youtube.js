@@ -211,6 +211,9 @@ async function initSingleYouTubeChannel(fallbackConfig) {
   state.currentVideoId = videoId;
   state.currentStreamId = `youtube:${videoId}`;
 
+  // Сверяем ID трансляции с памятью приветствий (сброс при смене трансляции)
+  syncWelcomeMemory(state.currentStreamId);
+
   // Получаем channelId и liveChatId через YouTube API
   let liveChatId = null;
   let channelId = null;
@@ -308,6 +311,7 @@ async function initSingleYouTubeChannel(fallbackConfig) {
     chatInstance.on('connected', () => {
       addLog(`[YouTube] YouTube чат подключён к чату`, 'success');
       state.ytConnected = true;
+      syncWelcomeMemory(state.currentStreamId);
       broadcastAdmin('status', getStatusSnapshot());
     });
 
@@ -649,6 +653,46 @@ async function sendChatMessage(text, channelName) {
 }
 
 /**
+ * Память приветствий:
+ * храним ID трансляции и список уже поприветствованных пользователей.
+ * При подключении к чату:
+ *  - если ID трансляции совпадает с сохранённым — память сохраняется;
+ *  - если ID другой — память обнуляется (начинаем здороваться со всеми заново).
+ */
+function syncWelcomeMemory(streamId) {
+  if (!state.db || !streamId) return;
+  const storedStreamId = state.db.welcomeStreamId;
+  if (storedStreamId === streamId) {
+    if (!state.db.welcomedUsers || typeof state.db.welcomedUsers !== 'object' || Array.isArray(state.db.welcomedUsers)) {
+      state.db.welcomedUsers = {};
+    }
+    return;
+  }
+
+  // Миграция со старого формата { [streamId]: { [userId]: ts } }
+  const oldMemory = state.db.welcomedUsers;
+  if (!storedStreamId && oldMemory && typeof oldMemory === 'object' &&
+      oldMemory[streamId] && typeof oldMemory[streamId] === 'object') {
+    state.db.welcomeStreamId = streamId;
+    state.db.welcomedUsers = oldMemory[streamId];
+    saveDb();
+    addLog(`[YouTube Welcome] Память приветствий загружена для трансляции ${streamId} (уже поприветствовано: ${Object.keys(state.db.welcomedUsers).length})`, 'info');
+    return;
+  }
+
+  const hadOldStream = !!storedStreamId && storedStreamId !== streamId;
+  state.db.welcomeStreamId = streamId;
+  state.db.welcomedUsers = {};
+  saveDb();
+  addLog(
+    hadOldStream
+      ? `[YouTube Welcome] Новая трансляция ${streamId} (была ${storedStreamId}) — память приветствий обнулена`
+      : `[YouTube Welcome] Сохранена трансляция ${streamId} — память приветствий пуста`,
+    'info'
+  );
+}
+
+/**
  * Отправить приветствие зрителю (один раз за трансляцию)
  */
 async function sendWelcomeMessage(userId, userName, streamId) {
@@ -660,12 +704,13 @@ async function sendWelcomeMessage(userId, userName, streamId) {
     return;
   }
 
-  // Приветствия храним в БД по streamId, чтобы не повторять после перезапуска
+  syncWelcomeMemory(streamId);
+
   if (!state.db.welcomedUsers || typeof state.db.welcomedUsers !== 'object') {
     state.db.welcomedUsers = {};
   }
-  const streamWelcomes = state.db.welcomedUsers[streamId] || {};
-  if (streamWelcomes[userId]) return;
+  // Уже здоровались с этим пользователем в этой трансляции — пропускаем
+  if (state.db.welcomedUsers[userId]) return;
 
   const welcomeMessage = config.WELCOME_MESSAGE || 'Добро пожаловать, {name}! Рады тебя видеть! 🎉';
   const welcomeText = welcomeMessage.replace(/\{name\}/g, userName);
@@ -678,21 +723,8 @@ async function sendWelcomeMessage(userId, userName, streamId) {
     return;
   }
 
-  // Отмечаем пользователя как поприветствованного в этой трансляции
-  streamWelcomes[userId] = Date.now();
-  state.db.welcomedUsers[streamId] = streamWelcomes;
-  // Ограничиваем историю последними 5 трансляциями
-  const streamKeys = Object.keys(state.db.welcomedUsers);
-  if (streamKeys.length > 5) {
-    streamKeys.sort((a, b) => {
-      const ta = Math.max(0, ...Object.values(state.db.welcomedUsers[a]));
-      const tb = Math.max(0, ...Object.values(state.db.welcomedUsers[b]));
-      return ta - tb;
-    });
-    for (const oldKey of streamKeys.slice(0, streamKeys.length - 5)) {
-      delete state.db.welcomedUsers[oldKey];
-    }
-  }
+  // Запоминаем пользователя, с которым уже поздоровались в этой трансляции
+  state.db.welcomedUsers[userId] = Date.now();
   saveDb();
 
   addLog(`[YouTube] Приветствие отправлено для ${userName} (stream: ${streamId})`, 'success');
