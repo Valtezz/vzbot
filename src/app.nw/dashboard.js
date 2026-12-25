@@ -243,17 +243,45 @@
 
       console.log('[restartApp] Запуск нового экземпляра:', exe, args.join(' '));
 
-      const quote = (s) => '"' + String(s).replace(/"/g, '\\"') + '"';
       if (process.platform === 'win32') {
-        // cmd запустится отдельно от приложения, подождёт ~2 секунды
-        // (старый процесс завершится и освободит порт) и откроет VzBot.exe заново
-        const startCmd = 'start "" ' + [exe, ...args].map(quote).join(' ');
-        const helperCmd = 'ping -n 3 127.0.0.1 >nul & ' + startCmd;
-        const child = cp.spawn('cmd.exe', ['/c', helperCmd], {
+        // Надёжный перезапуск через VBScript-хелпер и wscript.exe:
+        // - wscript.exe — GUI-процесс, консольное окно не появляется;
+        // - detached-процесс переживает выход приложения;
+        // - хелпер ждёт 2 секунды (старый процесс освобождает порт 3456),
+        //   запускает VzBot.exe заново и удаляет сам себя.
+        const fs = require('fs');
+        const os = require('os');
+        const cmdLine = [exe, ...args]
+          .map((p) => '"' + String(p).replace(/"/g, '""') + '"')
+          .join(' ');
+        const vbsCmd = '"' + cmdLine.replace(/"/g, '""') + '"';
+        const vbsContent = [
+          'Option Explicit',
+          'Dim sh',
+          'Set sh = CreateObject("WScript.Shell")',
+          'WScript.Sleep 2000',
+          'sh.Run ' + vbsCmd + ', 1, False',
+          'On Error Resume Next',
+          'CreateObject("Scripting.FileSystemObject").DeleteFile WScript.ScriptFullName',
+          ''
+        ].join('\r\n');
+        // WSH корректно читает Unicode-скрипты только с UTF-16LE BOM
+        const vbsPath = path.join(os.tmpdir(), `vzbot-restart-${process.pid}-${Date.now()}.vbs`);
+        const vbsBuffer = Buffer.concat([
+          Buffer.from([0xFF, 0xFE]),
+          Buffer.from(vbsContent, 'utf16le')
+        ]);
+        fs.writeFileSync(vbsPath, vbsBuffer);
+
+        const child = cp.spawn('wscript.exe', ['//B', '//Nologo', vbsPath], {
           cwd,
           detached: true,
           stdio: 'ignore',
           windowsHide: true
+        });
+        child.on('error', (err) => {
+          console.error('[restartApp] Не удалось запустить wscript:', err.message);
+          showToast('Ошибка перезапуска: ' + err.message, true);
         });
         child.unref();
       } else {
