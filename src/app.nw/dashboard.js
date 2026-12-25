@@ -214,18 +214,6 @@
     }
   };
 
-  /** Показать кнопку перезапуска приложения в шапке */
-  function showRestartButton() {
-    if (document.getElementById('btn-restart-app')) return;
-    const restartBtn = document.createElement('button');
-    restartBtn.id = 'btn-restart-app';
-    restartBtn.className = 'btn warning';
-    restartBtn.textContent = '♻️ Перезапустить приложение';
-    restartBtn.onclick = restartApp;
-    const container = document.querySelector('.header-right');
-    if (container) container.insertBefore(restartBtn, container.firstChild);
-  }
-
   /**
    * Перезапустить приложение NW.js.
    * В NW.js нет надёжного App.restart(), поэтому запускаем новый экземпляр
@@ -1460,30 +1448,16 @@
   }
 
   // Инициализируем SSE и окна после готовности DOM
-  function handleJustUpdated() {
-    let justUpdated = false;
-    try {
-      justUpdated = sessionStorage.getItem('vzbot_updated') === '1';
-      if (justUpdated) sessionStorage.removeItem('vzbot_updated');
-    } catch (e) {}
-    if (justUpdated) {
-      showToast('Обновление применено! Перезапустите приложение.', false);
-      showRestartButton();
-    }
-  }
-
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => {
       initSse();
       initWindowControls();
-      handleJustUpdated();
       // Автоматическая проверка обновлений через 5 секунд после загрузки
       setTimeout(checkForUpdates, 5000);
     });
   } else {
     initSse();
     initWindowControls();
-    handleJustUpdated();
     setTimeout(checkForUpdates, 5000);
   }
 
@@ -2930,8 +2904,7 @@
       const data = await res.json();
       
       if (data.success) {
-        showToast('Обновление применено! Перезапустите сервер.', false);
-        addLog('Обновление применено! Перезапустите сервер.', 'success');
+        addLog('Обновление применено!', 'success');
         
         // Удаляем кнопку обновления
         if (btn) btn.remove();
@@ -2943,11 +2916,10 @@
           badge.style.color = '#4ade80';
         }
         
-        // Если требуется перезапуск, перезагружаем страницу, чтобы подхватить
-        // обновлённый dashboard.js, и показываем кнопку перезапуска уже из нового кода
+        // Если требуется перезапуск — перезапускаем приложение автоматически
         if (data.requiresRestart) {
-          try { sessionStorage.setItem('vzbot_updated', '1'); } catch (e) {}
-          setTimeout(() => location.reload(), 600);
+          showToast('Обновление применено! Приложение перезапускается...', false);
+          setTimeout(() => restartApp(), 800);
         }
       } else if (data.disabled) {
         showToast(data.message || 'Автообновление отключено', false);
