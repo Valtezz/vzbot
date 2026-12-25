@@ -349,10 +349,8 @@
       }
     };
 
-    // Применение темы из параметра URL
-    function applyTheme() {
-      const params = new URLSearchParams(window.location.search);
-      const themeName = params.get('theme') || 'default';
+    // Применение темы по имени (из URL или SSE-события config)
+    function applyTheme(themeName) {
       const theme = CHAT_THEMES[themeName] || CHAT_THEMES.default;
 
       const root = document.documentElement;
@@ -408,6 +406,7 @@
           console.log('[OBS Chat] Config received:', e.data);
           const cfg = JSON.parse(e.data);
           if (cfg.hideMs !== undefined) globalHideMs = Number(cfg.hideMs);
+          if (cfg.theme) applyTheme(cfg.theme);
         });
         
         es.addEventListener('chatMsg', (e) => {
@@ -442,7 +441,8 @@
 
     // Инициализация
     window.addEventListener('DOMContentLoaded', () => {
-      applyTheme();
+      const params = new URLSearchParams(window.location.search);
+      applyTheme(params.get('theme') || 'default');
       initChat();
     });
   </script>

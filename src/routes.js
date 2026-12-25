@@ -314,6 +314,7 @@ function startServer(cfg) {
   app.get('/chat', (req, res) => {
     // Виджет читает тему только из параметра ?theme=...
     // Если параметр не передан (OBS-источник открывает /chat), подставляем сохранённую тему
+    res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
     const themeParam = req.query.theme;
     if (!themeParam) {
       const savedTheme = state.db.chatTheme || CONFIG.CHAT_THEME || 'default';
@@ -321,8 +322,6 @@ function startServer(cfg) {
       qs.set('theme', savedTheme);
       return res.redirect(302, `/chat?${qs.toString()}`);
     }
-
-    res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
 
     // Отправляем соответствующий HTML файл с поддержкой тем
     const chatWidgetPath = path.join(APP_NW_DIR, 'chat-widget-full.html');
@@ -473,7 +472,8 @@ function startServer(cfg) {
 
     state.chatClients.add(res);
     res.write(`event: config\ndata: ${JSON.stringify({
-      hideMs: Number(CONFIG.CHAT_MESSAGE_HIDE_MS ?? 15000)
+      hideMs: Number(CONFIG.CHAT_MESSAGE_HIDE_MS ?? 15000),
+      theme: state.db.chatTheme || CONFIG.CHAT_THEME || 'default'
     })}\n\n`);
 
     req.on('close', () => state.chatClients.delete(res));
@@ -1022,8 +1022,14 @@ function startServer(cfg) {
     
     addLog(`Тема чата изменена на: ${theme}`, 'success');
     broadcastAdmin('status', getStatusSnapshot());
+
+    // Применяем тему в уже открытом виджете OBS без перезагрузки страницы
+    broadcastChat('config', {
+      hideMs: Number(CONFIG.CHAT_MESSAGE_HIDE_MS ?? 15000),
+      theme
+    });
     
-    // Перезагружаем виджет чата в OBS
+    // Перезагружаем виджет чата в OBS (для подхвата темы при перезагрузке)
     try {
       await restartSource('default', 'BotChatWidget');
     } catch (e) {
