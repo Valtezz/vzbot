@@ -651,3 +651,43 @@ function createLikeWidget(themeId, mode = 'classic') {
 
   return widget;
 }
+
+// Уменьшенный масштаб только для предпросмотра в дашборде (?preview=1).
+// В OBS виджет открывается без этого параметра и сохраняет оригинальный размер.
+(function setupLikesPreviewMode() {
+  let isPreview = false;
+  try {
+    isPreview = new URLSearchParams(window.location.search).get('preview') === '1';
+  } catch (e) {
+    isPreview = false;
+  }
+  if (!isPreview) return;
+
+  function fitPreview() {
+    const container = document.getElementById('mount');
+    const widget = container ? container.querySelector('.widget') : null;
+    if (!container || !widget) return;
+    const containerWidth = container.clientWidth;
+    const containerHeight = container.clientHeight;
+    if (!containerWidth || !containerHeight) return;
+
+    // Базовые размеры виджета как в resizeWidget(), но с запасом 15%,
+    // чтобы виджет целиком помещался в окно предпросмотра
+    const baseWidth = 900;
+    const baseHeight = 120;
+    const scale = Math.min(containerWidth / baseWidth, containerHeight / baseHeight) * 0.85;
+    widget.style.transform = 'scale(' + scale + ')';
+  }
+
+  // Запускаем после встроенного resizeWidget(), чтобы наш масштаб был итоговым
+  function initPreviewResize() {
+    fitPreview();
+    window.addEventListener('resize', fitPreview);
+  }
+
+  if (document.readyState === 'complete') {
+    initPreviewResize();
+  } else {
+    window.addEventListener('load', initPreviewResize);
+  }
+})();

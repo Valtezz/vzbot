@@ -1121,7 +1121,7 @@
     
     const nameEl = document.getElementById('current-style-name');
     const minimalToggle = document.getElementById('minimal-toggle');
-    const preview = document.getElementById('style-preview');
+    const likesPreview = document.getElementById('likes-preview');
     const chatPreview = document.getElementById('chat-preview');
     const chatPortDisplay = document.getElementById('chat-port-display');
     const likesPortDisplay = document.getElementById('likes-port-display');
@@ -1143,8 +1143,8 @@
         });
       }
     }
-    // P0.4: URL строится от location.origin
-    if (preview) preview.src = `${location.origin}/likes?t=${Date.now()}`;
+    // P0.4: URL строится от location.origin (preview=1 — уменьшенный масштаб только в предпросмотре)
+    if (likesPreview) likesPreview.src = `${location.origin}/likes?preview=1&t=${Date.now()}`;
     if (chatPreview) chatPreview.src = `${location.origin}/chat?preview=1&t=${Date.now()}`;
     if (obsSources && obsSources.WIDGET_LIKES) {
       if (likesW) likesW.value = obsSources.WIDGET_LIKES.width || 400;
@@ -2749,8 +2749,8 @@
         const nameEl = document.getElementById('current-style-name');
         if (nameEl) nameEl.textContent = style.replace(/_/g, ' ');
         
-        const preview = document.getElementById('style-preview');
-        if (preview) preview.src = data.url + '?t=' + Date.now();
+        const preview = document.getElementById('likes-preview');
+        if (preview) preview.src = `${location.origin}/likes?preview=1&t=${Date.now()}`;
         
         // Показываем toast только если это не повторный вызов (защита от дубликатов)
         if (!applyStyle._lastCalled || Date.now() - applyStyle._lastCalled > 2000) {
