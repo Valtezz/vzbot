@@ -181,11 +181,13 @@
         </div>
         <div class="field">
           <label>Файл звука</label>
-          <input type="text" id="new-sound-file" readonly />
-          <button class="btn sm" onclick="document.getElementById('new-sound-file-input').click()" style="margin-top:5px;" title="Выбрать файл">📁</button>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <input type="text" id="new-sound-file" readonly style="flex:1; min-width:0;" />
+            <button class="btn sm" onclick="document.getElementById('new-sound-file-input').click()" title="Выбрать файл">📁</button>
+            <button class="btn sm" onclick="addSoundCommand()" title="Добавить команду">➕</button>
+          </div>
           <input type="file" id="new-sound-file-input" style="display:none;" onchange="onSoundFileSelect(this)" />
         </div>
-        <button class="btn sm" onclick="addSoundCommand()" style="margin-top:10px;" title="Добавить команду">➕</button>
         <div id="sound-commands-list" style="margin-top:12px;"></div>
       </div>
 
@@ -197,11 +199,13 @@
         </div>
         <div class="field">
           <label>Файл звука</label>
-          <input type="text" id="new-vip-sound-file" readonly />
-          <button class="btn sm" onclick="document.getElementById('new-vip-sound-file-input').click()" style="margin-top:5px;" title="Выбрать файл">📁</button>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <input type="text" id="new-vip-sound-file" readonly style="flex:1; min-width:0;" />
+            <button class="btn sm" onclick="document.getElementById('new-vip-sound-file-input').click()" title="Выбрать файл">📁</button>
+            <button class="btn sm" onclick="addVipSoundCommand()" title="Добавить VIP команду">➕</button>
+          </div>
           <input type="file" id="new-vip-sound-file-input" style="display:none;" onchange="onVipSoundFileSelect(this)" />
         </div>
-        <button class="btn sm" onclick="addVipSoundCommand()" style="margin-top:10px;" title="Добавить VIP команду">➕</button>
         <div id="vip-sound-commands-list" style="margin-top:12px;"></div>
       </div>
 
@@ -213,11 +217,13 @@
         </div>
         <div class="field">
           <label>Файл звука</label>
-          <input type="text" id="new-mod-sound-file" readonly />
-          <button class="btn sm" onclick="document.getElementById('new-mod-sound-file-input').click()" style="margin-top:5px;" title="Выбрать файл">📁</button>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <input type="text" id="new-mod-sound-file" readonly style="flex:1; min-width:0;" />
+            <button class="btn sm" onclick="document.getElementById('new-mod-sound-file-input').click()" title="Выбрать файл">📁</button>
+            <button class="btn sm" onclick="addModSoundCommand()" title="Добавить мод команду">➕</button>
+          </div>
           <input type="file" id="new-mod-sound-file-input" style="display:none;" onchange="onModSoundFileSelect(this)" />
         </div>
-        <button class="btn sm" onclick="addModSoundCommand()" style="margin-top:10px;" title="Добавить мод команду">➕</button>
         <div id="mod-sound-commands-list" style="margin-top:12px;"></div>
       </div>
 
