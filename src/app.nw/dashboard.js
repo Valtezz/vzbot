@@ -1277,6 +1277,21 @@
       // Загружаем сцены OBS при переключении на вкладку
       if (btn.dataset.tab === 'obs') {
         loadObsScenes();
+        // Предпросмотр лайков загружается скрытым (display:none), поэтому
+        // при показе вкладки просим iframe пересчитать масштаб виджета
+        const likesPreview = document.getElementById('likes-preview');
+        if (likesPreview && likesPreview.contentWindow) {
+          requestAnimationFrame(() => {
+            try {
+              const win = likesPreview.contentWindow;
+              if (typeof win.__fitLikesPreview === 'function') {
+                win.__fitLikesPreview();
+              } else {
+                win.dispatchEvent(new win.Event('resize'));
+              }
+            } catch (e) { /* iframe ещё не готов */ }
+          });
+        }
       }
       
       // Загружаем список пользователей при переключении на вкладку Валюты

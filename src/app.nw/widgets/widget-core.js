@@ -671,6 +671,10 @@ function createLikeWidget(themeId, mode = 'classic') {
     const containerHeight = container.clientHeight;
     if (!containerWidth || !containerHeight) return;
 
+    // В предпросмотре вкладка OBS может быть скрыта при загрузке iframe.
+    // После показа контейнер получает размеры — пересчитываем масштаб.
+    widget.style.flexShrink = '0';
+
     // Базовые размеры виджета как в resizeWidget(), но с запасом 15%,
     // чтобы виджет целиком помещался в окно предпросмотра
     const baseWidth = 900;
@@ -683,6 +687,34 @@ function createLikeWidget(themeId, mode = 'classic') {
   function initPreviewResize() {
     fitPreview();
     window.addEventListener('resize', fitPreview);
+  }
+
+  function fitPreviewWhenVisible(attempts) {
+    attempts = attempts || 0;
+    const mount = document.getElementById('mount');
+    const widget = mount ? mount.querySelector('.widget') : null;
+    if (mount && widget && mount.clientWidth > 0 && mount.clientHeight > 0) {
+      fitPreview();
+      return;
+    }
+    if (attempts < 30) {
+      setTimeout(() => fitPreviewWhenVisible(attempts + 1), 100);
+    }
+  }
+
+  // Дашборд вызывает это при открытии вкладки OBS, когда iframe становится видимым
+  window.__fitLikesPreview = function () {
+    fitPreview();
+    fitPreviewWhenVisible(0);
+  };
+
+  // Следим за появлением/изменением размеров контейнера (вкладка предпросмотра
+  // может быть скрыта в момент загрузки iframe, тогда clientWidth/Height = 0)
+  if (typeof ResizeObserver !== 'undefined') {
+    const mount = document.getElementById('mount');
+    if (mount) {
+      new ResizeObserver(fitPreview).observe(mount);
+    }
   }
 
   if (document.readyState === 'complete') {
