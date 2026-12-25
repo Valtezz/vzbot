@@ -359,9 +359,16 @@ async function initSingleYouTubeChannel(fallbackConfig) {
         });
       }
 
-      const isOwner = chatItem.authorBadges?.some(b => b.name === 'Owner') || false;
-      const isMod = chatItem.authorBadges?.some(b => b.name === 'Moderator') || false;
+      // youtube-chat отдаёт флаги владельца/модератора в isOwner/isModerator,
+      // оставляем проверку authorBadges как fallback для старых версий/других событий
+      const isOwner = chatItem.isOwner === true ||
+        chatItem.authorBadges?.some(b => b.name === 'Owner') || false;
+      const isMod = chatItem.isModerator === true ||
+        chatItem.authorBadges?.some(b => b.name === 'Moderator') || false;
       const isVip = state.db.users[userId]?.isVip || false;
+      if (isMod) {
+        addLog(`[YouTube] Модератор определён: ${author} (${userId})`, 'debug');
+      }
 
       // Обрабатываем команду, но игнорируем команды из истории чата (первые 10 секунд после подключения)
       const isHistory = Date.now() < skipCommandsUntil;
