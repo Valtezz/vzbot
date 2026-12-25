@@ -122,7 +122,12 @@ function createCleanDataFields(data = {}) {
     lastTestSoundLikeMilestone: data.lastTestSoundLikeMilestone || 0,
     lastGiveawayLikeMilestone: data.lastGiveawayLikeMilestone || 0,
     widgetStyle: data.widgetStyle || '',
-    obsSources: data.obsSources && typeof data.obsSources === 'object' ? data.obsSources : {}
+    obsSources: data.obsSources && typeof data.obsSources === 'object' ? data.obsSources : {},
+    // Память приветствий: ID трансляции и поприветствованные пользователи
+    welcomeStreamId: typeof data.welcomeStreamId === 'string' ? data.welcomeStreamId : '',
+    welcomedUsers: data.welcomedUsers && typeof data.welcomedUsers === 'object' && !Array.isArray(data.welcomedUsers)
+      ? data.welcomedUsers
+      : {}
   };
 }
 
@@ -276,7 +281,13 @@ function _saveDbImpl(pathToUse) {
       lastTestSoundLikeMilestone: state.db.lastTestSoundLikeMilestone != null ? state.db.lastTestSoundLikeMilestone : (existingDb.lastTestSoundLikeMilestone || 0),
       lastGiveawayLikeMilestone: state.db.lastGiveawayLikeMilestone != null ? state.db.lastGiveawayLikeMilestone : (existingDb.lastGiveawayLikeMilestone || 0),
       widgetStyle: state.db.widgetStyle || existingDb.widgetStyle || '',
-      obsSources: state.db.obsSources || existingDb.obsSources || {}
+      obsSources: state.db.obsSources || existingDb.obsSources || {},
+      welcomeStreamId: state.db.welcomeStreamId != null
+        ? state.db.welcomeStreamId
+        : (existingDb.welcomeStreamId || ''),
+      welcomedUsers: state.db.welcomedUsers != null
+        ? state.db.welcomedUsers
+        : (existingDb.welcomedUsers || {})
     };
     
     // Добавляем все ключи настроек из DEFAULTS
