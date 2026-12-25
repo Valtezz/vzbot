@@ -2667,6 +2667,14 @@
         }
       }
       
+      // Автоматически применяем тему при выборе в списке
+      if (!select.dataset.listenerAttached) {
+        select.dataset.listenerAttached = 'true';
+        select.addEventListener('change', () => {
+          if (select.value) applyChatTheme();
+        });
+      }
+      
       hint.textContent = `Всего тем: ${data.themes.length}`;
       console.log('loadChatThemes: загружено', data.themes.length, 'тем');
     } catch (e) {
