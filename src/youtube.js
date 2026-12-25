@@ -7,6 +7,26 @@ const { playSoundInOBS } = require('./obs.js');
 let chatInstances = [];
 // ID уже обработанных сообщений YouTube (защита от повторной обработки при переподключении)
 const processedMessageIds = new Set();
+// ID сообщений, отправленных самим ботом через API (эхо из чата не считается активностью)
+const sentMessageIds = new Set();
+
+function rememberSentMessageId(id) {
+  if (!id) return;
+  sentMessageIds.add(String(id));
+  if (sentMessageIds.size > 1000) {
+    const oldest = sentMessageIds.values().next().value;
+    sentMessageIds.delete(oldest);
+  }
+}
+
+function isAutopostText(text, config) {
+  if (!config || !Array.isArray(config.LINKS)) return false;
+  const normalize = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const normalizedText = normalize(text);
+  if (!normalizedText) return false;
+  const fragments = config.LINKS.join(',').split(/[,;]/).map(normalize).filter(Boolean);
+  return fragments.includes(normalizedText);
+}
 
 function setYoutubeConfig(cfg) {
   state.config = cfg;
@@ -372,8 +392,9 @@ async function initSingleYouTubeChannel(fallbackConfig) {
 
       // Обрабатываем команду, но игнорируем команды из истории чата (первые 10 секунд после подключения)
       const isHistory = Date.now() < skipCommandsUntil;
+      const isOwnEcho = chatItem.id != null && sentMessageIds.has(String(chatItem.id));
       const streamId = state.currentStreamId || (config.MANUAL_VIDEO_ID ? `youtube:${config.MANUAL_VIDEO_ID}` : 'youtube:unknown');
-      processCommand(userId, author, text, isOwner, isMod, isVip, streamId, isHistory);
+      processCommand(userId, author, text, isOwner, isMod, isVip, streamId, isHistory, isOwnEcho);
     });
 
     chatInstance.on('error', (err) => {
@@ -427,7 +448,7 @@ async function stopChat() {
   addLog('Все YouTube чаты остановлены', 'info');
 }
 
-async function processCommand(userId, author, text, isOwner, isMod, isVip, streamId, isHistory = false) {
+async function processCommand(userId, author, text, isOwner, isMod, isVip, streamId, isHistory = false, isOwnEcho = false) {
   addLog(`[YouTube] processCommand ENTRY: userId=${userId}, author=${author}, text="${text.substring(0, 100)}", isHistory=${isHistory}`, 'debug');
   
   // Если это сообщение из истории чата (первые 10 секунд после подключения), пропускаем обработку команд
@@ -450,6 +471,15 @@ async function processCommand(userId, author, text, isOwner, isMod, isVip, strea
       });
     }
     return;
+  }
+
+  // Обновляем время активности чата для автопостинга.
+  // Эхо собственных сообщений бота (включая автопост) не считаем активностью,
+  // иначе автопост сам себя «оживлял» бы и никогда не останавливался.
+  const isBotAutopostEcho = isAutopostText(text, state.config) &&
+    (userId === state.config?.BOT_CHANNEL_ID || author === state.config?.BOT_NAME);
+  if (!isOwnEcho && !isBotAutopostEcho) {
+    state.lastChatActivity = Date.now();
   }
   
   const user = getOrCreateUser(userId, author, { isOwner, isMod, isVip });
@@ -627,6 +657,7 @@ async function sendChatMessage(text, channelName) {
 
       addLog(`[YouTube] Сообщение успешно отправлено через ${type}`, 'success');
       addLog(`[YouTube] ID сообщения: ${result.data.id}`, 'info');
+      rememberSentMessageId(result.data?.id);
       return true; // Успешно отправлено
     } catch (err) {
       const errorMsg = err.message || 'Неизвестная ошибка';
