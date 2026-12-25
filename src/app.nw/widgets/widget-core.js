@@ -661,7 +661,14 @@ function createLikeWidget(themeId, mode = 'classic') {
   } catch (e) {
     isPreview = false;
   }
-  if (!isPreview) return;
+  if (!isPreview) {
+    // В OBS виджет растягивается на весь размер источника (100vw x 100vh).
+    // В preview-режиме дашборда оставляем уменьшенный масштаб.
+    if (document.body && document.body.classList.contains('obs-body')) {
+      document.documentElement.classList.add('likes-obs-mode');
+    }
+    return;
+  }
 
   function fitPreview() {
     const container = document.getElementById('mount');

@@ -314,3 +314,70 @@ body.obs-body .widget-wrapper .widget {
     transform: scale(2.35);
   }
 }
+
+/* =========================================================
+   РЕЖИМ OBS: виджет занимает весь источник (100vw x 100vh)
+   Класс likes-obs-mode ставится только вне предпросмотра
+   ========================================================= */
+html.likes-obs-mode body.obs-body,
+html.likes-obs-mode body.obs-body #mount {
+  width: 100vw !important;
+  height: 100vh !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  overflow: hidden !important;
+}
+
+html.likes-obs-mode body.obs-body #mount .widget {
+  width: 100vw !important;
+  height: 100vh !important;
+  max-width: none !important;
+  max-height: none !important;
+  transform: none !important;
+  flex-shrink: 0 !important;
+  overflow: hidden !important;
+  box-sizing: border-box !important;
+  --particle-size: min(23.33vh, 7vw);
+}
+
+html.likes-obs-mode body.obs-body #mount .widget.classic {
+  --classic-padding: min(6.67vh, 4vw) min(26.67vh, 8vw);
+  --classic-gap: min(20vh, 5vw);
+  --classic-radius: min(10vh, 4vw);
+  --classic-border-width: min(2.5vh, 1vw);
+  --classic-icon-size: min(46.67vh, 13vw);
+  --classic-label-size: min(18.33vh, 5.5vw);
+  --classic-label-spacing: min(2.5vh, 0.7vw);
+  --classic-count-size: min(60vh, 16vw);
+  --classic-banner-size: min(16.67vh, 5vw);
+  padding: var(--classic-padding) !important;
+  border-radius: var(--classic-radius) !important;
+  border-width: var(--classic-border-width) !important;
+}
+
+html.likes-obs-mode body.obs-body #mount .widget.minimal {
+  --minimal-padding: min(6.67vh, 4vw) min(16.67vh, 6vw);
+  --minimal-gap: min(11.67vh, 4vw);
+  --minimal-radius: min(8.33vh, 3vw);
+  --minimal-border-width: min(2.5vh, 1vw);
+  --minimal-icon-size: min(40vh, 12vw);
+  --minimal-count-size: min(56.67vh, 15vw);
+  --minimal-banner-size: min(16.67vh, 5vw);
+  padding: var(--minimal-padding) !important;
+  border-radius: var(--minimal-radius) !important;
+  border-width: var(--minimal-border-width) !important;
+}
+
+html.likes-obs-mode body.obs-body #mount .widget.minimal .main-row {
+  gap: var(--minimal-gap) !important;
+}
+
+html.likes-obs-mode body.obs-body #mount .widget .label {
+  margin-bottom: min(1.67vh, 0.5vw);
+}
+
+html.likes-obs-mode body.obs-body #mount .widget .giveaway-banner {
+  padding: min(5vh, 1.5vw) min(8.33vh, 2.5vw);
+  border-radius: min(5vh, 2vw);
+  border-width: min(0.83vh, 0.3vw);
+}
