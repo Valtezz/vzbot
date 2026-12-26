@@ -802,6 +802,25 @@ tr:hover td { background: rgba(79, 110, 247, 0.08); }
   grid-row: span 2;
 }
 
+/* Карточка общего чата: всегда в 3-й (правой) колонке */
+.card.pin-right {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  align-self: start;
+}
+@media (max-width: 940px) {
+  .card.pin-right {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+}
+@media (max-width: 640px) {
+  .card.pin-right {
+    grid-column: auto;
+    grid-row: auto;
+  }
+}
+
 /* ===== RESPONSIVE ===== */
 @media (max-width: 900px) {
   .header { flex-direction: column; align-items: stretch; }
