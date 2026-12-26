@@ -781,18 +781,6 @@
     refreshCurrentTab();
   }
 
-  function saveChatConfig() {
-    const chatHideMs = Number(document.getElementById('chat-hide-ms').value) || 5000;
-    fetch('/api/config', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        CHAT_MESSAGE_HIDE_MS: chatHideMs
-      })
-    });
-    showToast('Настройки чата сохранены');
-  }
-
   function saveWelcomeSettings() {
     const enabled = document.getElementById('welcome-enabled').checked;
     const message = document.getElementById('welcome-message').value.trim();
@@ -2000,18 +1988,6 @@
       });
     });
     showToast('Размер виджета чата применён');
-  }
-
-  function saveHideTime() {
-    var el = document.getElementById('chat-hide-ms');
-    var ms = el ? Number(el.value) : 0;
-    if (ms < 1000) ms = 1000;
-    fetch('/api/config', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ CHAT_MESSAGE_HIDE_MS: ms })
-    });
-    showToast('Время скрытия обновлено');
   }
 
   // ==========================================

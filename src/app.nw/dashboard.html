@@ -82,15 +82,6 @@
         <button class="btn" onclick="saveWelcomeSettings()" title="Сохранить">💾</button>
       </div>
 
-      <div class="card">
-        <h3>🎬 Видео</h3>
-        <div class="field">
-          <label>ID видео (MANUAL_VIDEO_ID)</label>
-          <input type="text" id="stream-video-id" placeholder="Вставьте ID YouTube видео" />
-        </div>
-        <button class="btn" onclick="saveStreamVideoId()" title="Сохранить">💾</button>
-      </div>
-
       <!-- ОБЩИЙ ЧАТ -->
       <div class="card tall">
         <h3>💬 Общий чат</h3>
@@ -414,8 +405,8 @@
 
       <div class="card">
         <h3>🎮 Управление раздачей <span style="position:relative; display:inline-block; cursor:help;" title="Запуск и остановка ручной раздачи. Статус отображает текущее состояние раздачи">ⓘ</span></h3>
-        <button class="btn" onclick="startGiveawayManual()" style="background: #22c55e; margin-right: 5px;" title="Начать ручную раздачу">▶️</button>
-        <button class="btn danger" onclick="stopGiveaway()" style="margin-left: 10px;" title="Остановить раздачу">⏹️</button>
+        <button class="btn" onclick="startGiveawayManual()" style="background: #22c55e;" title="Начать ручную раздачу">▶️</button>
+        <button class="btn danger" onclick="stopGiveaway()" style="margin-left: 4px;" title="Остановить раздачу">⏹️</button>
         <div class="field" style="margin-top:12px;">
           <label>Сообщение при старте раздачи</label>
           <textarea id="gw-start-message" rows="2" placeholder="🎉 РАЗДАЧА на {prize} {currency}! Пишите &quot;{trigger}&quot; в чат ({seconds} сек)!"></textarea>
@@ -448,7 +439,6 @@
           <label>OBS Password</label>
           <input type="password" id="obs-password" placeholder="Пароль" />
         </div>
-        <button class="btn" onclick="testObs()">🔗 Тест подключения</button>
         <button class="btn" onclick="saveObsSettings()" title="Сохранить">💾</button>
       </div>
 
@@ -549,6 +539,15 @@
       </div>
 
       <div class="card">
+        <h3>🎬 Видео</h3>
+        <div class="field">
+          <label>ID видео (MANUAL_VIDEO_ID)</label>
+          <input type="text" id="stream-video-id" placeholder="Вставьте ID YouTube видео" />
+        </div>
+        <button class="btn" onclick="saveStreamVideoId()" title="Сохранить">💾</button>
+      </div>
+
+      <div class="card">
         <h3>⏱️ Таймеры</h3>
         <div class="field">
           <label>Время скрытия чата (сек)</label>
@@ -563,15 +562,6 @@
           <input type="number" id="tm-like-check" value="15" min="1" />
         </div>
         <button class="btn" onclick="saveAllTimers()" title="Сохранить">💾</button>
-      </div>
-
-      <div class="card">
-        <h3>💬 Чат</h3>
-        <div class="field">
-          <label>Кулдаун чата (мс)</label>
-          <input type="number" id="chat-hide-ms" value="5000" min="1000" step="1000" onchange="saveHideTime()" />
-        </div>
-        <button class="btn" onclick="saveChatConfig()" title="Сохранить">💾</button>
       </div>
 
       <div class="card">
