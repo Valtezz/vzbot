@@ -64,37 +64,6 @@
   <!-- TAB: MAIN -->
   <div class="tab-content active" id="tab-main">
     <div class="grid-cards">
-      <div class="card">
-        <h3 style="display:flex; justify-content:space-between; align-items:center;">
-          <span>👋 Приветствия</span>
-          <span style="position:relative; display:inline-block; cursor:help;" title="Используйте {name} для подстановки имени пользователя&#10;Приветствие работает один раз за стрим на человека">ⓘ</span>
-        </h3>
-        <div class="field">
-          <label>
-            <input type="checkbox" id="welcome-enabled" onchange="saveWelcomeSettings()" />
-            Включить приветствия
-          </label>
-        </div>
-        <div class="field">
-          <label>Сообщение приветствия</label>
-          <textarea id="welcome-message" rows="3" placeholder="Добро пожаловать, {name}! Рады тебя видеть! 🎉" onchange="saveWelcomeSettings()">Добро пожаловать, {name}! Рады тебя видеть! 🎉</textarea>
-        </div>
-        <button class="btn" onclick="saveWelcomeSettings()" title="Сохранить">💾</button>
-      </div>
-
-      <!-- ОБЩИЙ ЧАТ -->
-      <div class="card tall pin-right">
-        <h3>💬 Общий чат</h3>
-        <div id="live-chat-messages" style="height:600px; max-height:600px; overflow-y:auto; padding:10px; background:#0f172a; border-radius:8px;">
-          <p class="text-muted" style="text-align:center; padding:20px;">Сообщения чата будут отображаться здесь</p>
-        </div>
-        <div style="display:flex; gap:10px; margin-top:10px;">
-          <input type="text" id="live-chat-input" placeholder="Отправить сообщение..." style="flex:1;" onkeypress="if(event.key==='Enter')sendLiveChatMessage()" />
-          <button class="btn" onclick="sendLiveChatMessage()">➤</button>
-        </div>
-      </div>
-
-      <!-- OAUTH: ПЛАТФОРМЫ -->
       <div class="card span-2">
         <h3>🔑 Авторизация платформ</h3>
         <div class="oauth-grid">
@@ -157,6 +126,33 @@
           </div>
 
         </div>
+      </div>
+      <div class="card tall pin-right">
+        <h3>💬 Общий чат</h3>
+        <div id="live-chat-messages" style="height:600px; max-height:600px; overflow-y:auto; padding:10px; background:#0f172a; border-radius:8px;">
+          <p class="text-muted" style="text-align:center; padding:20px;">Сообщения чата будут отображаться здесь</p>
+        </div>
+        <div style="display:flex; gap:10px; margin-top:10px;">
+          <input type="text" id="live-chat-input" placeholder="Отправить сообщение..." style="flex:1;" onkeypress="if(event.key==='Enter')sendLiveChatMessage()" />
+          <button class="btn" onclick="sendLiveChatMessage()">➤</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3 style="display:flex; justify-content:space-between; align-items:center;">
+          <span>👋 Приветствия</span>
+          <span style="position:relative; display:inline-block; cursor:help;" title="Используйте {name} для подстановки имени пользователя&#10;Приветствие работает один раз за стрим на человека">ⓘ</span>
+        </h3>
+        <div class="field">
+          <label>
+            <input type="checkbox" id="welcome-enabled" onchange="saveWelcomeSettings()" />
+            Включить приветствия
+          </label>
+        </div>
+        <div class="field">
+          <label>Сообщение приветствия</label>
+          <textarea id="welcome-message" rows="3" placeholder="Добро пожаловать, {name}! Рады тебя видеть! 🎉" onchange="saveWelcomeSettings()">Добро пожаловать, {name}! Рады тебя видеть! 🎉</textarea>
+        </div>
+        <button class="btn" onclick="saveWelcomeSettings()" title="Сохранить">💾</button>
       </div>
     </div>
   </div>
