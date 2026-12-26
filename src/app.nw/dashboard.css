@@ -610,6 +610,16 @@ tr:hover td { background: rgba(79, 110, 247, 0.08); }
   background: rgba(79, 110, 247, 0.08);
 }
 .cmd-item input { flex: 1; min-width: 80px; }
+
+/* Список команд: показываем 4 строки, остальное — скроллом */
+.commands-list {
+  max-height: 220px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.commands-list .cmd-item:last-child {
+  margin-bottom: 0;
+}
 .timer-item label { min-width: 120px; margin: 0; }
 .timer-item input { width: 64px; flex-shrink: 0; }
 

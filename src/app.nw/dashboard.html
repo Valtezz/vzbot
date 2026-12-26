@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <title>Vz_Bot — Панель управления</title>
   <link rel="icon" href="icon.ico?v=2" type="image/x-icon" />
-  <link rel="stylesheet" href="/dashboard.css?v=20" />
+  <link rel="stylesheet" href="/dashboard.css?v=21" />
   <script type="module" src="boot.js" defer></script>
 </head>
 <body>
@@ -179,7 +179,7 @@
           </div>
           <input type="file" id="new-sound-file-input" style="display:none;" onchange="onSoundFileSelect(this)" />
         </div>
-        <div id="sound-commands-list" style="margin-top:12px;"></div>
+        <div id="sound-commands-list" class="commands-list" style="margin-top:12px;"></div>
       </div>
 
       <div class="card">
@@ -197,7 +197,7 @@
           </div>
           <input type="file" id="new-vip-sound-file-input" style="display:none;" onchange="onVipSoundFileSelect(this)" />
         </div>
-        <div id="vip-sound-commands-list" style="margin-top:12px;"></div>
+        <div id="vip-sound-commands-list" class="commands-list" style="margin-top:12px;"></div>
       </div>
 
       <div class="card">
@@ -215,7 +215,7 @@
           </div>
           <input type="file" id="new-mod-sound-file-input" style="display:none;" onchange="onModSoundFileSelect(this)" />
         </div>
-        <div id="mod-sound-commands-list" style="margin-top:12px;"></div>
+        <div id="mod-sound-commands-list" class="commands-list" style="margin-top:12px;"></div>
       </div>
 
       <div class="card">
@@ -229,7 +229,7 @@
           <input type="text" id="new-text-response" placeholder="Текст ответа" />
         </div>
         <button class="btn sm" onclick="addTextCommand()" style="margin-top:10px;" title="Добавить текстовую команду">➕</button>
-        <div id="text-commands-list" style="margin-top:12px;"></div>
+        <div id="text-commands-list" class="commands-list" style="margin-top:12px;"></div>
       </div>
 
       <div class="card compact">

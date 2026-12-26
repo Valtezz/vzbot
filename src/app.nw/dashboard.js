@@ -2775,14 +2775,14 @@
           chatPreview.src = `${location.origin}/chat?preview=1&theme=${currentChatTheme}&t=${Date.now()}`;
         }
         
-        showToast('Тема чата применена', 'success');
+        showToast('Тема чата применена');
         console.log('Тема чата применена:', currentChatTheme);
       } else {
-        showToast('Ошибка применения темы: ' + (data.error || 'неизвестная ошибка'), 'error');
+        showToast('Ошибка применения темы: ' + (data.error || 'неизвестная ошибка'), true);
       }
     } catch (e) {
       console.error('applyChatTheme error:', e);
-      showToast('Ошибка сети: ' + e.message, 'error');
+      showToast('Ошибка сети: ' + e.message, true);
     }
   }
   window.applyChatTheme = applyChatTheme;
