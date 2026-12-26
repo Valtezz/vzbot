@@ -105,15 +105,16 @@ function getVisibleLikes() {
 }
 
 // Отправка состояния виджета (лайки + раздачи) всем клиентам /events
-function broadcastWidgetState() {
+function broadcastWidgetState(overrides = {}) {
   const gw = state.giveaway;
   const data = {
     likes: getVisibleLikes(),
     giveawayActive: gw.active,
-    giveawayTrigger: state.config?.GIVEAWAY_TRIGGER || '+',
+    giveawayTrigger: state.config?.GIVEAWAY_TRIGGERS || state.config?.GIVEAWAY_TRIGGER || '+',
     giveawayReward: gw.prize,
     currencyName: state.config?.CURRENCY_NAME || 'коины',
-    claimedCount: gw.participants?.size || 0
+    claimedCount: gw.participants?.size || 0,
+    ...overrides
   };
   const payload = `data: ${JSON.stringify(data)}\n\n`;
   // Импортируем widgetClients из state

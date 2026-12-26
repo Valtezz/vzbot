@@ -1,0 +1,346 @@
+/* ==========================================================================
+   ОБЩИЕ СТИЛИ 3D-ВИДЖЕТОВ ЛАЙКОВ И РАЗДАЧИ (OBS BROWSER SOURCE)
+   ========================================================================== */
+:root {
+  --digit-height: 96px;
+  --digit-width: 58px;
+  --digit-font-size: 84px;
+  --roll-duration: 1.25s;
+  --shift-duration: 0.48s;
+  --heart-pulse-duration: 1.3s;
+
+  /* Цветовые переменные переопределяются в каждом конкретном HTML-виджете */
+  --obj-primary: #1d1f26;
+  --obj-secondary: #0d0e12;
+  --obj-edge: #585c6b;
+  --glow-core: #b565ff;
+  --glow-rgba: rgba(168, 85, 247, 0.95);
+  --glow-soft: rgba(157, 78, 221, 0.45);
+  --digit-color: #eceef5;
+  --digit-outline: #08080b;
+
+  --font-gothic: 'New Rocker', 'Cinzel Decorative', 'Palatino Linotype', Georgia, serif;
+}
+
+@font-face {
+  font-family: 'New Rocker';
+  src: local('New Rocker'), local('NewRocker-Regular'), url('./NewRocker-Regular.ttf') format('truetype');
+  font-weight: normal;
+  font-style: normal;
+  font-display: swap;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: transparent;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+  overflow: hidden;
+  user-select: none;
+}
+
+.widget-root {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 36px 76px;
+}
+
+.main-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 24px;
+  height: var(--digit-height);
+}
+
+/* ==========================================================================
+   3D-ОБЪЕКТ (БЕЗ ОБРЕЗАНИЯ И С ЦВЕТНОЙ ПОДСВЕТКОЙ)
+   ========================================================================== */
+.heart-stage {
+  position: relative;
+  width: 130px;
+  height: 130px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  perspective: 900px;
+  flex-shrink: 0;
+  transition: transform var(--shift-duration) cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.heart-3d-object {
+  position: relative;
+  width: 86px;
+  height: 86px;
+  transform-style: preserve-3d;
+  animation: idleHover 3.6s ease-in-out infinite;
+  will-change: transform;
+}
+
+.widget-root.giveaway-active .heart-3d-object {
+  animation: giveawaySpin 3.4s linear infinite;
+}
+
+.heart-aura {
+  position: absolute;
+  inset: -16px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--glow-rgba) 0%, var(--glow-soft) 45%, transparent 72%);
+  opacity: 0;
+  transform: translateZ(-14px) scale(0.8);
+  pointer-events: none;
+  filter: blur(8px);
+}
+
+.heart-3d-object.like-flash .heart-aura {
+  animation: colorFlash var(--heart-pulse-duration) cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.widget-root.giveaway-active .heart-aura {
+  animation: colorBreathing 2.2s ease-in-out infinite;
+}
+
+.heart-layers {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+}
+
+.heart-layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  backface-visibility: visible;
+}
+
+.heart-layer svg {
+  width: 80px;
+  height: 80px;
+  overflow: visible;
+}
+
+.heart-layer.front svg path {
+  fill: url(#objGrad);
+  stroke: var(--obj-edge);
+  stroke-width: 1.5;
+  transition: stroke 0.6s ease, filter 0.6s ease;
+}
+
+.heart-3d-object.like-flash .heart-layer.front svg path,
+.widget-root.giveaway-active .heart-layer.front svg path {
+  stroke: var(--glow-core);
+  filter: drop-shadow(0 0 14px var(--glow-rgba));
+}
+
+.heart-layer.mid svg path {
+  fill: var(--obj-secondary);
+  stroke: #1c1e26;
+  stroke-width: 1;
+}
+
+.heart-layer.back svg path {
+  fill: #08090c;
+  stroke: var(--obj-primary);
+  stroke-width: 1.2;
+}
+
+/* ==========================================================================
+   БЕЗРАМОЧНЫЙ МЕХАНИЧЕСКИЙ ОДОМЕТР (NEW ROCKER + 5-СЛОЙНАЯ 3D-ЭКСТРУЗИЯ)
+   ========================================================================== */
+.odometer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  height: var(--digit-height);
+  overflow: hidden;
+}
+
+.digit-column {
+  position: relative;
+  width: var(--digit-width);
+  height: var(--digit-height);
+  overflow: hidden;
+  flex-shrink: 0;
+  transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.55s ease;
+}
+
+.digit-column.entering-hidden {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(100%);
+}
+
+.digit-column.entering-visible {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0%);
+}
+
+.digit-reel {
+  display: flex;
+  flex-direction: column;
+  will-change: transform;
+}
+
+.digit-cell {
+  width: var(--digit-width);
+  height: var(--digit-height);
+  line-height: var(--digit-height);
+  font-family: var(--font-gothic) !important;
+  font-size: var(--digit-font-size);
+  font-weight: 400;
+  color: var(--digit-color);
+  text-align: center;
+  text-shadow:
+    -1.5px -1.5px 0 var(--digit-outline),
+     1.5px -1.5px 0 var(--digit-outline),
+    -1.5px  1.5px 0 var(--digit-outline),
+     1.5px  1.5px 0 var(--digit-outline),
+     0      1px   0 #525661,
+     0      2px   0 #3e414a,
+     0      3px   0 #2b2d34,
+     0      4px   0 #1a1b20,
+     0      5px   0 #0d0e11,
+     0      8px   6px rgba(0, 0, 0, 0.7);
+}
+
+/* ==========================================================================
+   БЕГУЩАЯ СТРОКА АКТИВНОЙ РАЗДАЧИ
+   ========================================================================== */
+.giveaway-banner {
+  margin-top: 14px;
+  width: 340px;
+  height: 36px;
+  border-radius: 8px;
+  background: linear-gradient(90deg, rgba(12, 12, 18, 0.9), rgba(24, 22, 34, 0.94), rgba(12, 12, 18, 0.9));
+  border-top: 1px solid var(--glow-core);
+  border-bottom: 1px solid var(--glow-soft);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.65), 0 0 16px var(--glow-soft);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+
+  opacity: 0;
+  transform: translateY(18px) scale(0.96);
+  pointer-events: none;
+  transition: opacity 0.5s ease, transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 10%, #000 90%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 10%, #000 90%, transparent 100%);
+}
+
+.widget-root.giveaway-active .giveaway-banner {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.marquee-track {
+  display: flex;
+  width: max-content;
+  animation: marqueeScroll 14s linear infinite;
+}
+
+.marquee-content {
+  font-family: 'Segoe UI', Roboto, Arial, sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #e4e6f0;
+  white-space: nowrap;
+  padding-right: 48px;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+}
+
+.marquee-content .hl {
+  color: var(--glow-core);
+  text-shadow: 0 0 8px var(--glow-rgba), 0 1px 2px #000;
+}
+
+@keyframes idleHover {
+  0%, 100% { transform: translateY(0px) rotateY(-12deg) rotateX(4deg); }
+  50% { transform: translateY(-6px) rotateY(12deg) rotateX(-4deg); }
+}
+
+@keyframes giveawaySpin {
+  0% { transform: translateY(-2px) rotateY(0deg) rotateX(6deg); }
+  50% { transform: translateY(-6px) rotateY(180deg) rotateX(-6deg); }
+  100% { transform: translateY(-2px) rotateY(360deg) rotateX(6deg); }
+}
+
+@keyframes colorFlash {
+  0% { opacity: 0; transform: translateZ(-14px) scale(0.8); }
+  35% { opacity: 1; transform: translateZ(-14px) scale(1.22); }
+  100% { opacity: 0; transform: translateZ(-14px) scale(0.9); }
+}
+
+@keyframes colorBreathing {
+  0%, 100% { opacity: 0.45; transform: translateZ(-14px) scale(0.95); }
+  50% { opacity: 1; transform: translateZ(-14px) scale(1.18); }
+}
+
+@keyframes marqueeScroll {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
+}
+
+/* Встроенная мини-панель (скрыта в OBS и внутри iframe предпросмотра) */
+.debug-panel {
+  position: fixed;
+  bottom: 16px;
+  display: flex;
+  gap: 8px;
+  background: rgba(15, 14, 22, 0.9);
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.debug-btn {
+  background: #231d33;
+  color: #f0eff5;
+  border: 1px solid var(--glow-core);
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+body.is-obs .debug-panel,
+body.is-embed .debug-panel {
+  display: none !important;
+}
+
+/* ==========================================================================
+   АДАПТАЦИЯ ПОД 100vw x 100vh (КАК У ОСТАЛЬНЫХ ВИДЖЕТОВ)
+   ========================================================================== */
+html,
+body {
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+}
+
+body {
+  min-height: 100vh;
+}
+
+.widget-root {
+  flex-shrink: 0;
+  transform-origin: center center;
+  will-change: transform;
+}

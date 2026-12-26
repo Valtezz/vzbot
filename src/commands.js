@@ -244,12 +244,13 @@ async function startGiveaway(prize, durationMs) {
   state.giveaway.startTime = Date.now();
   state.giveaway.endTime = Date.now() + durationMs;
 
-  addLog(`🎉 Раздача на ${prize} ${config.CURRENCY_NAME}! Триггер: "${config.GIVEAWAY_TRIGGER}" (${Math.round((durationMs || 60000) / 1000)} сек)`, 'success');
+  const triggerLabel = config.GIVEAWAY_TRIGGERS || config.GIVEAWAY_TRIGGER || '+';
+  addLog(`🎉 Раздача на ${prize} ${config.CURRENCY_NAME}! Триггер: "${triggerLabel}" (${Math.round((durationMs || 60000) / 1000)} сек)`, 'success');
   addLog(`[startGiveaway] GIVEAWAY_SOUND_FILE: "${config.GIVEAWAY_SOUND_FILE}"`, 'info');
   addLog(`[startGiveaway] GIVEAWAY_SOUND_FILE length: ${config.GIVEAWAY_SOUND_FILE?.length}`, 'info');
   addLog(`[startGiveaway] state.obsConnected: ${state.obsConnected}`, 'info');
   enqueueSound(config.GIVEAWAY_SOUND_FILE, 'Старт раздачи', true);
-  await ytSendChatMessage(`🎉 РАЗДАЧА на ${prize} ${config.CURRENCY_NAME}! Пишите "${config.GIVEAWAY_TRIGGER}" в чат (${Math.round((durationMs || 60000) / 1000)} сек)!`);
+  await ytSendChatMessage(`🎉 РАЗДАЧА на ${prize} ${config.CURRENCY_NAME}! Пишите "${triggerLabel}" в чат (${Math.round((durationMs || 60000) / 1000)} сек)!`);
   broadcastAdmin('status', getStatusSnapshot());
   broadcastWidgetState();
 
@@ -262,6 +263,9 @@ async function startGiveaway(prize, durationMs) {
 
 async function finishGiveaway() {
   const config = state.config;
+  const wasActive = !!state.giveaway.active;
+  const claimedCount = state.giveaway.participants?.size || 0;
+  const finalPrize = Number(state.giveaway.prize) || 0;
   // Очищаем таймер
   if (state.giveaway.timer) {
     clearTimeout(state.giveaway.timer);
@@ -279,7 +283,13 @@ async function finishGiveaway() {
   enqueueSound(config.GIVEAWAY_END_SOUND_FILE, 'Конец раздачи', true);
   await ytSendChatMessage(`🏁 Раздача завершена! Победитель определён.`);
   broadcastAdmin('status', getStatusSnapshot());
-  broadcastWidgetState();
+  broadcastWidgetState(wasActive ? {
+    event: 'giveaway_end',
+    claimedCount,
+    giveawayReward: finalPrize,
+    currencyName: config.CURRENCY_NAME,
+    giveawayTrigger: config.GIVEAWAY_TRIGGERS || config.GIVEAWAY_TRIGGER || '+'
+  } : {});
 }
 
 // === Обновление лайков ===

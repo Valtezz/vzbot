@@ -1109,6 +1109,23 @@
   // СТИЛИ ВИДЖЕТА ЛАЙКОВ
   // ==========================================
 
+  // Новые 3D-стили (без суффикса _classic/_minimal)
+  function is3DStyle(style) {
+    return !!style && !/_(classic|minimal)$/.test(style);
+  }
+
+  function updateMinimalToggleState() {
+    const minimalToggle = document.getElementById('minimal-toggle');
+    if (!minimalToggle) return;
+    const isOldStyle = !!currentStyle && /_(classic|minimal)$/.test(currentStyle);
+    // Для новых 3D-стилей минимального режима нет — полностью скрываем блок галочки.
+    const field = minimalToggle.closest('.field');
+    if (field) field.style.display = isOldStyle ? '' : 'none';
+    minimalToggle.disabled = !isOldStyle;
+    minimalToggle.checked = isOldStyle && isMinimal;
+    minimalToggle.title = isOldStyle ? '' : 'Для 3D-стилей доступен только один режим';
+  }
+
   function initStyles(cfg, widgetStyle, obsSources, chatTheme) {
     // Восстанавливаем выбранный стиль
     if (widgetStyle && typeof widgetStyle === 'string' && widgetStyle.length > 0) {
@@ -1135,7 +1152,6 @@
     if (chatPortDisplay) chatPortDisplay.textContent = cfg.WEB_PORT || 3456;
     if (likesPortDisplay) likesPortDisplay.textContent = cfg.WEB_PORT || 3456;
     if (minimalToggle) {
-      minimalToggle.checked = isMinimal;
       if (!minimalToggle.dataset.listenerAttached) {
         minimalToggle.dataset.listenerAttached = 'true';
         minimalToggle.addEventListener('change', (e) => {
@@ -1143,6 +1159,7 @@
         });
       }
     }
+    updateMinimalToggleState();
     // P0.4: URL строится от location.origin (preview=1 — уменьшенный масштаб только в предпросмотре)
     if (likesPreview) likesPreview.src = `${location.origin}/likes?preview=1&t=${Date.now()}`;
     if (chatPreview) chatPreview.src = `${location.origin}/chat?preview=1&t=${Date.now()}`;
@@ -1177,14 +1194,15 @@
 
   function extractStyleFromPath(widgetFile) {
     if (!widgetFile) return '';
-    // Извлекаем имя_стиля_режим из пути типа .../widgets/01_gothic_minimal.html
-    const match = widgetFile.match(/(\d{2}_.+_minimal|\d{2}_.+_classic)\.html/);
-    if (match) {
-      const filename = match[1];
-      // Удаляем префикс 01_ и режим _minimal/_classic
-      const namePart = filename.replace(/^\d{2}_/, '').replace(/_(minimal|classic)$/, '');
-      const modePart = filename.match(/_(minimal|classic)$/)[1];
-      return namePart + '_' + modePart;
+    // Старый стиль: .../widgets/01_gothic_minimal.html
+    const oldMatch = widgetFile.match(/\d{2}_(.+)_(minimal|classic)\.html/);
+    if (oldMatch) {
+      return oldMatch[1] + '_' + oldMatch[2];
+    }
+    // Новый 3D-стиль: .../widgets/01_gothic_amethyst.html
+    const newMatch = widgetFile.match(/\d{2}_(.+)\.html/);
+    if (newMatch) {
+      return newMatch[1];
     }
     return '';
   }
@@ -2590,22 +2608,39 @@
         throw new Error(`HTTP ${res.status}`);
       }
       const data = await res.json();
+      const allStyles = Array.isArray(data.styles) ? data.styles : [];
       
-      if (!data.styles || !Array.isArray(data.styles) || data.styles.length === 0) {
+      if (!allStyles || allStyles.length === 0) {
         hint.textContent = 'Стили не найдены';
         return;
       }
 
-      // Очищаем и заполняем select — ТОЛЬКО классические стили
+      // Очищаем и заполняем select — новые 3D-стили и старые classic-стили
       select.innerHTML = '<option value="">— Выберите стиль —</option>';
       
-      // Показываем только _classic стили — _minimal включается галочкой
-      const classicStyles = data.styles.filter(s => s && s.endsWith('_classic'));
-      const minimalStyles = data.styles.filter(s => s && s.endsWith('_minimal'));
+      // Новые 3D-стили (без суффиксов _classic/_minimal)
+      const newStyles = Array.isArray(data.newStyles)
+        ? data.newStyles
+        : allStyles.filter(s => s && !s.endsWith('_classic') && !s.endsWith('_minimal'));
+      // Старые стили: показываем только _classic, _minimal включается галочкой
+      const oldStyles = Array.isArray(data.oldStyles) ? data.oldStyles : allStyles;
+      const classicStyles = oldStyles.filter(s => s && s.endsWith('_classic'));
       
+      if (newStyles.length > 0) {
+        const newGroup = document.createElement('optgroup');
+        newGroup.label = '-----new-----';
+        newStyles.forEach(style => {
+          const opt = document.createElement('option');
+          opt.value = style;
+          opt.textContent = style.replace(/_/g, ' ');
+          newGroup.appendChild(opt);
+        });
+        select.appendChild(newGroup);
+      }
+
       if (classicStyles.length > 0) {
         const classicGroup = document.createElement('optgroup');
-        classicGroup.label = `🎭 Стили (${classicStyles.length})`;
+        classicGroup.label = '-------old-----';
         classicStyles.forEach(style => {
           const opt = document.createElement('option');
           opt.value = style;
@@ -2618,19 +2653,24 @@
       // Восстанавливаем выбранный стиль
       // currentStyle может быть "gothic_minimal" — ищем "gothic_classic" в dropdown
       if (currentStyle) {
-        const slug = currentStyle.replace(/_(classic|minimal)$/, '');
-        const classicOption = [...select.options].find(o => o.value === slug + '_classic');
-        if (classicOption) {
+        const nativeInputValueSetter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set;
+        const directOption = [...select.options].find(o => o.value === currentStyle);
+        let valueToSelect = directOption ? currentStyle : null;
+        if (!valueToSelect) {
+          const slug = currentStyle.replace(/_(classic|minimal)$/, '');
+          const classicOption = [...select.options].find(o => o.value === slug + '_classic');
+          if (classicOption) valueToSelect = slug + '_classic';
+        }
+        if (valueToSelect) {
           // Устанавливаем value без триггерки события change
-          const nativeInputValueSetter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set;
-          nativeInputValueSetter.call(select, slug + '_classic');
+          nativeInputValueSetter.call(select, valueToSelect);
           // Не вызываем событие change — это автоматическое восстановление
-          console.log('loadStyles: восстановлен стиль', slug + '_classic', 'minimal=' + isMinimal);
+          console.log('loadStyles: восстановлен стиль', valueToSelect, 'minimal=' + isMinimal);
         }
       }
       
-      hint.textContent = `Всего стилей: ${data.styles.length}`;
-      console.log('loadStyles: загружено', data.styles.length, 'стилей');
+      hint.textContent = `Всего стилей: ${allStyles.length}`;
+      console.log('loadStyles: загружено', allStyles.length, 'стилей (новых:', newStyles.length + ')');
     } catch (e) {
       console.error('loadStyles error:', e);
       if (hint) hint.textContent = 'Ошибка загрузки: ' + e.message;
@@ -2758,8 +2798,7 @@
         currentStyle = style;
         isMinimal = style.includes('_minimal');
         
-        const minimalToggle = document.getElementById('minimal-toggle');
-        if (minimalToggle) minimalToggle.checked = isMinimal;
+        updateMinimalToggleState();
         
         const nameEl = document.getElementById('current-style-name');
         if (nameEl) nameEl.textContent = style.replace(/_/g, ' ');
@@ -2784,6 +2823,10 @@
 
   async function toggleMinimalMode(checked) {
     if (!currentStyle) return;
+    if (is3DStyle(currentStyle)) {
+      updateMinimalToggleState();
+      return;
+    }
     
     // Определяем slug текущего стиля
     const slug = currentStyle.replace(/_(classic|minimal)$/, '');

@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>06. Inferno Flame (Адское пламя)</title>
+  <link rel="stylesheet" href="./widget-style.css">
+  <style>
+    :root {
+      --obj-primary: #5c1d05;
+      --obj-secondary: #240901;
+      --obj-edge: #ff6b00;
+      --glow-core: #ff7b00;
+      --glow-rgba: rgba(255, 107, 0, 0.95);
+      --glow-soft: rgba(255, 107, 0, 0.45);
+      --digit-color: #ffefe3;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="widget-root" id="widgetRoot">
+    <div class="main-row">
+      <div class="heart-stage" id="heartStage">
+        <div class="heart-3d-object" id="heart3D">
+          <div class="heart-aura" id="heartAura"></div>
+          <div class="heart-layers" id="heartLayers"></div>
+        </div>
+      </div>
+      <div class="odometer" id="odometer"></div>
+    </div>
+
+    <div class="giveaway-banner" id="giveawayBanner">
+      <div class="marquee-track">
+        <div class="marquee-content" id="marqueeTextA"></div>
+        <div class="marquee-content" id="marqueeTextB" aria-hidden="true"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="debug-panel">
+    <button class="debug-btn" onclick="addLikes(1)">+1 Лайк</button>
+    <button class="debug-btn" onclick="addLikes(9)">+9 (9→0)</button>
+    <button class="debug-btn" onclick="toggleGiveaway()">Раздача</button>
+  </div>
+
+  <script>
+    window.WIDGET_THEME_CONFIG = {
+      shape: 'flame'
+    };
+  </script>
+  <script src="./widget-3d-core.js"></script>
+</body>
+</html>

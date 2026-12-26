@@ -231,6 +231,54 @@ let CONFIG = { WEB_PORT: 3456 };
 /** Директория файлов UI: в dev это src/app.nw, в собранной плоской сборке — рядом с routes.js */
 const APP_NW_DIR = getUiDir();
 
+/** Экранирование строки для использования в RegExp */
+function escapeRegExp(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** Найти HTML-файл виджета по id стиля (например gothic_classic или gothic_amethyst) */
+function resolveWidgetStyleFile(style) {
+  if (!style || typeof style !== 'string') return null;
+  const safeStyle = style.trim();
+  if (!/^[a-z0-9_]+$/i.test(safeStyle)) return null;
+
+  const widgetsDir = path.join(APP_NW_DIR, 'widgets');
+  try {
+    const files = fs.readdirSync(widgetsDir);
+    const regex = new RegExp(`^\\d{2}_${escapeRegExp(safeStyle)}\\.html$`);
+    const matchingFile = files.find(f => regex.test(f));
+    return matchingFile ? path.join(widgetsDir, matchingFile) : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+/** Список стилей виджета: новые 3D-стили и старые пары classic/minimal */
+function getWidgetStylesList() {
+  const widgetsDir = path.join(APP_NW_DIR, 'widgets');
+  let files;
+  try {
+    files = fs.readdirSync(widgetsDir).sort();
+  } catch (e) {
+    return { newStyles: [], oldStyles: [], styles: [] };
+  }
+
+  const newStyles = [];
+  const oldStyles = [];
+  for (const file of files) {
+    if (!/^\d{2}_.+\.html$/.test(file)) continue;
+    if (/_(classic|minimal)\.html$/.test(file)) {
+      const match = file.match(/^\d{2}_(.+)_(classic|minimal)\.html$/);
+      if (match) oldStyles.push(match[1] + '_' + match[2]);
+    } else {
+      const match = file.match(/^\d{2}_(.+)\.html$/);
+      if (match) newStyles.push(match[1]);
+    }
+  }
+  oldStyles.sort();
+  return { newStyles, oldStyles, styles: [...newStyles, ...oldStyles] };
+}
+
 /** POST-маршрут с автоматическим логированием */
 function postWithLog(path, handler) {
   app.post(path, (req, res) => {
@@ -340,6 +388,15 @@ function startServer(cfg) {
   app.get('/widget-config.css', (req, res) => {
     res.sendFile(path.join(APP_NW_DIR, 'widgets', 'widget-config.css'));
   });
+  app.get('/widget-style.css', (req, res) => {
+    res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.sendFile(path.join(APP_NW_DIR, 'widgets', 'widget-style.css'));
+  });
+  app.get('/widget-3d-core.js', (req, res) => {
+    res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.set('Content-Type', 'application/javascript');
+    res.sendFile(path.join(APP_NW_DIR, 'widgets', 'widget-3d-core.js'));
+  });
 
   // Виджет лайков OBS
   app.get('/likes', (req, res) => {
@@ -349,16 +406,7 @@ function startServer(cfg) {
     if (CONFIG.WIDGET_FILE && fs.existsSync(CONFIG.WIDGET_FILE)) {
       widgetFile = CONFIG.WIDGET_FILE;
     } else if (state.db.widgetStyle) {
-      // style = "gothic_minimal" → ищем 01_gothic_minimal.html
-      const parts = state.db.widgetStyle.split('_');
-      const slug = parts.slice(0, -1).join('_');
-      const mode = parts[parts.length - 1];
-      const widgetsDir = path.join(APP_NW_DIR, 'widgets');
-      const files = fs.readdirSync(widgetsDir);
-      const matchingFile = files.find(f => f.match(new RegExp(`^\\d{2}_${slug}_${mode}\\.html$`)));
-      if (matchingFile) {
-        widgetFile = path.join(widgetsDir, matchingFile);
-      }
+      widgetFile = resolveWidgetStyleFile(state.db.widgetStyle);
     }
     
     if (widgetFile && fs.existsSync(widgetFile)) {
@@ -433,14 +481,9 @@ function startServer(cfg) {
     normalizeStoredYouTubeAvatars();
     // Восстанавливаем WIDGET_FILE из widgetStyle
     if (state.db.widgetStyle) {
-      const parts = state.db.widgetStyle.split('_');
-      const slug = parts.slice(0, -1).join('_');
-      const mode = parts[parts.length - 1];
-      const widgetsDir = path.join(APP_NW_DIR, 'widgets');
-      const files = fs.readdirSync(widgetsDir);
-      const matchingFile = files.find(f => f.match(new RegExp(`^\\d{2}_${slug}_${mode}\\.html$`)));
-      if (matchingFile) {
-        CONFIG.WIDGET_FILE = path.join(widgetsDir, matchingFile);
+      const resolvedWidgetFile = resolveWidgetStyleFile(state.db.widgetStyle);
+      if (resolvedWidgetFile) {
+        CONFIG.WIDGET_FILE = resolvedWidgetFile;
       }
     }
     if (state.db.obsSources && Object.keys(state.db.obsSources).length > 0) {
@@ -512,9 +555,9 @@ function startServer(cfg) {
       const data = {
         likes: getVisibleLikes(),
         giveawayActive: gw.active,
-        giveawayTrigger: CONFIG.GIVEAWAY_TRIGGER,
+        giveawayTrigger: CONFIG.GIVEAWAY_TRIGGERS || CONFIG.GIVEAWAY_TRIGGER || '+',
         giveawayReward: gw.prize,
-        currencyName: CONFIG.CURRENCY_NAME,
+        currencyName: CONFIG.CURRENCY_NAME || 'коины',
         claimedCount: gw.participants?.size || 0
       };
       res.write(`data: ${JSON.stringify(data)}\n\n`);
@@ -594,8 +637,8 @@ function startServer(cfg) {
     broadcastAdmin('status', getStatusSnapshot());
     broadcastAdmin('users', state.db.users);
     broadcastAdmin('config', CONFIG);
+    broadcastWidgetState();
     if (updates.TEST_MODE !== undefined) {
-      broadcastWidgetState();
       broadcastLikes(getVisibleLikes());
     }
   });
@@ -929,20 +972,12 @@ function startServer(cfg) {
 
   // Получить список стилей
   app.get('/api/likes/styles', (req, res) => {
-    const stylesDir = path.join(APP_NW_DIR, 'widgets');
     try {
-      const files = fs.readdirSync(stylesDir)
-        .filter(f => f.match(/^\d{2}_.+_minimal\.html$/) || f.match(/^\d{2}_.+_classic\.html$/))
-        .map(f => {
-          // Извлекаем имя_стиля_режим из 01_gothic_minimal.html
-          const match = f.match(/^\d{2}_(.+)_(minimal|classic)\.html$/);
-          return match ? match[1] + '_' + match[2] : null;
-        })
-        .filter(Boolean)
-        .sort();
-      res.json({ styles: files });
+      const { newStyles, oldStyles, styles } = getWidgetStylesList();
+      res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
+      res.json({ styles, newStyles, oldStyles });
     } catch (err) {
-      res.json({ styles: [], error: err.message });
+      res.json({ styles: [], newStyles: [], oldStyles: [], error: err.message });
     }
   });
 
@@ -951,20 +986,12 @@ function startServer(cfg) {
     const { style } = req.body || {};
     if (!style) return res.status(400).json({ ok: false });
 
-    // style = "gothic_minimal" или "gothic_classic"
-    const parts = style.split('_');
-    const slug = parts.slice(0, -1).join('_');
-    const mode = parts[parts.length - 1];
-    
-    // Ищем файл: 01_gothic_minimal.html
-    const files = fs.readdirSync(path.join(APP_NW_DIR, 'widgets'));
-    const matchingFile = files.find(f => f.match(new RegExp(`^\\d{2}_${slug}_${mode}\\.html$`)));
-    
-    if (!matchingFile) {
+    const widgetPath = resolveWidgetStyleFile(style);
+    if (!widgetPath) {
       return res.status(404).json({ ok: false, error: 'Стиль не найден' });
     }
 
-    CONFIG.WIDGET_FILE = path.join(APP_NW_DIR, 'widgets', matchingFile);
+    CONFIG.WIDGET_FILE = widgetPath;
     addLog(`Стиль виджета изменён на: ${style}`, 'success');
 
     // Сохраняем стиль в базу
