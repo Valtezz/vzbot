@@ -125,6 +125,7 @@ async function handleIncomingMessage(chatItem) {
   const isVip = state.db.users[userId]?.isVip || false;
 
   const user = getOrCreateUser(userId, author, { isOwner, isMod, isVip });
+  if (String(userId).startsWith('sim_')) user.isTestUser = true;
   user.messages += 1;
   user.coins += Number(config.COINS_PER_MESSAGE || 0);
   saveDb();

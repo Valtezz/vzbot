@@ -33,6 +33,18 @@ function respond(res, data, logMsg, logType = 'info') {
 }
 
 /**
+ * Получить пользователя для админских действий (роли/баланс).
+ * Тестовым помечается только пользователь, созданный ботом/симуляцией (id sim_*),
+ * а не реальный пользователь, которому просто изменили роль или баланс.
+ */
+function getOrCreateAdminUser(userId, name) {
+  const id = userId || `sim_${name}`;
+  const u = getOrCreateUser(id, name || userId);
+  u.isTestUser = String(id).startsWith('sim_');
+  return u;
+}
+
+/**
  * Нормализовать и по возможности развернуть путь к звуковому файлу.
  * Абсолютные пути сохраняются как есть (звук может лежать где угодно на компьютере).
  */
@@ -773,8 +785,7 @@ function startServer(cfg) {
   // Изменение баланса пользователя
   app.post('/api/users/coins', (req, res) => {
     const { userId, name, delta = 0 } = req.body || {};
-    const u = getOrCreateUser(userId || `sim_${name}`, name || userId);
-    u.isTestUser = true;
+    const u = getOrCreateAdminUser(userId, name);
     u.coins = Math.max(0, u.coins + Number(delta));
     saveDb();
     broadcastAdmin('users', state.db.users);
@@ -784,8 +795,7 @@ function startServer(cfg) {
   // Установить точное количество баллов
   app.post('/api/users/set-coins', (req, res) => {
     const { userId, name, coins = 0 } = req.body || {};
-    const u = getOrCreateUser(userId || `sim_${name}`, name || userId);
-    u.isTestUser = true;
+    const u = getOrCreateAdminUser(userId, name);
     u.coins = Math.max(0, Number(coins));
     saveDb();
     broadcastAdmin('users', state.db.users);
@@ -795,8 +805,7 @@ function startServer(cfg) {
   // Изменение ролей пользователя
   app.post('/api/users/set-role', (req, res) => {
     const { userId, name, isMod, isOwner, isVip } = req.body || {};
-    const u = getOrCreateUser(userId || `sim_${name}`, name || userId);
-    u.isTestUser = true;
+    const u = getOrCreateAdminUser(userId, name);
     if (isMod !== undefined) u.isMod = !!isMod;
     if (isOwner !== undefined) u.isOwner = !!isOwner;
     if (isVip !== undefined) u.isVip = !!isVip;
@@ -822,8 +831,7 @@ function startServer(cfg) {
   // Изменение баланса (+ или -)
   app.post('/api/users/adjust-coins', (req, res) => {
     const { userId, name, amount = 0 } = req.body || {};
-    const u = getOrCreateUser(userId || `sim_${name}`, name || userId);
-    u.isTestUser = true;
+    const u = getOrCreateAdminUser(userId, name);
     u.coins = Math.max(0, u.coins + Number(amount));
     saveDb();
     broadcastAdmin('users', state.db.users);
