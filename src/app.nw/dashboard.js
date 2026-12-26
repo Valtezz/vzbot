@@ -332,6 +332,22 @@
     // Размеры окна 1000x900
     try { win.resizeTo(1000, 900); } catch(e) { console.warn('resizeTo error:', e.message); }
 
+    // Центрируем окно, если оно в левом верхнем углу (пользователь не перемещал)
+    try {
+      const x = win.x || 0;
+      const y = win.y || 0;
+      if (x <= 10 && y <= 10 && window.screen && window.screen.width && window.screen.height) {
+        const centerX = Math.round((window.screen.width - 1000) / 2);
+        const centerY = Math.round((window.screen.height - 900) / 2);
+        win.moveTo(centerX, centerY);
+        console.log('[initWindowControls] Окно центрировано:', centerX, centerY);
+      } else {
+        console.log('[initWindowControls] Окно уже размещено пользователем:', x, y);
+      }
+    } catch(e) {
+      console.warn('[initWindowControls] Ошибка центрирования:', e.message);
+    }
+
     // Убираем системную тень
     try { win.setShadow(false); } catch(e) {}
 
