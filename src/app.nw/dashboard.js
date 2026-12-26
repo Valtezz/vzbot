@@ -452,7 +452,6 @@
           document.getElementById('mod-sound-price-input').value = cfg.MOD_SOUND_PRICE != null ? cfg.MOD_SOUND_PRICE : 15;
           document.getElementById('coins-per-msg-input').value = cfg.COINS_PER_MESSAGE != null ? cfg.COINS_PER_MESSAGE : 1;
           document.getElementById('currency-name-input').value = cfg.CURRENCY_NAME || 'коины';
-          document.getElementById('currency-label').textContent = cfg.CURRENCY_NAME || 'коины';
           renderUsers();
           break;
 
@@ -1517,12 +1516,10 @@
     const cpm = document.getElementById('coins-per-msg-input');
     const cn = document.getElementById('currency-name-input');
     const mc = document.getElementById('mode-checkbox');
-    const cl = document.getElementById('currency-label');
     const streamId = document.getElementById('stream-video-id');
     if (sp) sp.value = data.config.SOUND_PRICE != null ? data.config.SOUND_PRICE : 10;
     if (cpm) cpm.value = data.config.COINS_PER_MESSAGE != null ? data.config.COINS_PER_MESSAGE : 1;
     if (cn) cn.value = data.config.CURRENCY_NAME || 'коины';
-    if (cl) cl.textContent = data.config.CURRENCY_NAME || 'коины';
     if (mc) mc.checked = !data.config.TEST_MODE;
     if (streamId) streamId.value = data.config.MANUAL_VIDEO_ID || '';
     updateModeLabels(data.config.TEST_MODE);
@@ -1918,7 +1915,6 @@
         MOD_SOUND_PRICE: modSoundPrice
       })
     });
-    document.getElementById('currency-label').textContent = currencyName;
     showToast('Настройки сохранены');
   }
 
