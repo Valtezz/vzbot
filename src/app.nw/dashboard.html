@@ -232,23 +232,6 @@
         <div id="text-commands-list" style="margin-top:12px;"></div>
       </div>
 
-      <div class="card">
-        <h3>🔔 Цены звуков</h3>
-        <div class="field">
-          <label>Цена звука (монеты)</label>
-          <input type="number" id="sound-price-input" value="100" min="1" />
-        </div>
-        <div class="field">
-          <label>VIP цена (монеты)</label>
-          <input type="number" id="vip-sound-price-input" value="50" min="1" />
-        </div>
-        <div class="field">
-          <label>MOD цена (монеты)</label>
-          <input type="number" id="mod-sound-price-input" value="25" min="1" />
-        </div>
-        <button class="btn" onclick="saveAllEconomySettings()" title="Сохранить">💾</button>
-      </div>
-
       <div class="card compact">
         <h3>🎵 Очередь звуков <span id="sound-queue-count" style="color:#7d869e; font-size:12px;">0</span></h3>
         <div id="sound-queue-list" style="max-height:110px; overflow-y:auto; background:rgba(8,10,16,.55); border-radius:8px; padding:6px 8px; border:1px solid rgba(79,110,247,.16);">
@@ -313,7 +296,7 @@
       </div>
 
       <div class="card">
-        <h3>🏆 Лайки</h3>
+        <h3>💰 Настройка валюты</h3>
         <div class="field">
           <label>Монет за сообщение</label>
           <input type="number" id="coins-per-msg-input" value="10" min="1" />
@@ -325,9 +308,22 @@
         <div class="field">
           <label id="currency-label">коины</label>
         </div>
+        <button class="btn" onclick="saveAllEconomySettings()" title="Сохранить">💾</button>
+      </div>
+
+      <div class="card">
+        <h3>🔔 Цены звуков</h3>
         <div class="field">
-          <label>Интервал постов (мин)</label>
-          <input type="number" id="post-interval" value="3" min="1" />
+          <label>Цена звука (монеты)</label>
+          <input type="number" id="sound-price-input" value="100" min="1" />
+        </div>
+        <div class="field">
+          <label>VIP цена (монеты)</label>
+          <input type="number" id="vip-sound-price-input" value="50" min="1" />
+        </div>
+        <div class="field">
+          <label>MOD цена (монеты)</label>
+          <input type="number" id="mod-sound-price-input" value="25" min="1" />
         </div>
         <button class="btn" onclick="saveAllEconomySettings()" title="Сохранить">💾</button>
       </div>
