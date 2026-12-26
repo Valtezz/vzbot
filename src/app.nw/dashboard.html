@@ -416,6 +416,18 @@
         <h3>🎮 Управление раздачей <span style="position:relative; display:inline-block; cursor:help;" title="Запуск и остановка ручной раздачи. Статус отображает текущее состояние раздачи">ⓘ</span></h3>
         <button class="btn" onclick="startGiveawayManual()" style="background: #22c55e; margin-right: 5px;" title="Начать ручную раздачу">▶️</button>
         <button class="btn danger" onclick="stopGiveaway()" style="margin-left: 10px;" title="Остановить раздачу">⏹️</button>
+        <div class="field" style="margin-top:12px;">
+          <label>Сообщение при старте раздачи</label>
+          <textarea id="gw-start-message" rows="2" placeholder="🎉 РАЗДАЧА на {prize} {currency}! Пишите &quot;{trigger}&quot; в чат ({seconds} сек)!"></textarea>
+        </div>
+        <div class="field">
+          <label>Сообщение при завершении раздачи</label>
+          <textarea id="gw-end-message" rows="2" placeholder="🏁 Раздача завершена! Победитель определён."></textarea>
+          <div style="font-size:11px; color:#7d869e; margin-top:4px;">
+            Переменные: <code>{prize}</code> — приз, <code>{currency}</code> — валюта, <code>{trigger}</code> — триггер, <code>{seconds}</code> — длительность (сек), <code>{claimedCount}</code> — участники
+          </div>
+        </div>
+        <button class="btn" onclick="saveGiveawayMessages()" style="margin-top:8px;" title="Сохранить сообщения">💾</button>
         <div id="giveaway-status" style="margin-top:15px; padding:10px; background:#1e293b; border-radius:8px; color:#94a3b8;">
           Раздача не активна
         </div>

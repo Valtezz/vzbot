@@ -1779,6 +1779,8 @@
     if (el('gw-sound-start')) el('gw-sound-start').value = cfg.GIVEAWAY_SOUND_FILE || '';
     if (el('gw-sound-end')) el('gw-sound-end').value = cfg.GIVEAWAY_END_SOUND_FILE || '';
     if (el('gw-sound-like')) el('gw-sound-like').value = cfg.LIKE_SOUND_FILE || '';
+    if (el('gw-start-message')) el('gw-start-message').value = cfg.GIVEAWAY_START_MESSAGE || '🎉 РАЗДАЧА на {prize} {currency}! Пишите "{trigger}" в чат ({seconds} сек)!';
+    if (el('gw-end-message')) el('gw-end-message').value = cfg.GIVEAWAY_END_MESSAGE || '🏁 Раздача завершена! Победитель определён.';
     window['_gwSound_giveaway_start'] = cfg.GIVEAWAY_SOUND_FILE || '';
     window['_gwSound_giveaway_end'] = cfg.GIVEAWAY_END_SOUND_FILE || '';
     window['_gwSound_like_sound'] = cfg.LIKE_SOUND_FILE || '';
@@ -1812,6 +1814,8 @@
       LIKE_MULTIPLIER: el('gw-multiplier') ? (Number(el('gw-multiplier').value) || 1) : 1,
       LIKE_SOUND_STEP: el('gw-sound-step') ? (Number(el('gw-sound-step').value) || 10) : 10
     };
+    if (el('gw-start-message')) updates.GIVEAWAY_START_MESSAGE = el('gw-start-message').value.trim() || '🎉 РАЗДАЧА на {prize} {currency}! Пишите "{trigger}" в чат ({seconds} сек)!';
+    if (el('gw-end-message')) updates.GIVEAWAY_END_MESSAGE = el('gw-end-message').value.trim() || '🏁 Раздача завершена! Победитель определён.';
     fetch('/api/config', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1819,6 +1823,35 @@
     });
     showToast('Настройки раздачи сохранены');
     refreshCurrentTab();
+  }
+
+  function saveGiveawayMessages() {
+    const el = (id) => document.getElementById(id);
+    const startEl = el('gw-start-message');
+    const endEl = el('gw-end-message');
+    const updates = {
+      GIVEAWAY_START_MESSAGE: (startEl ? startEl.value.trim() : '') || '🎉 РАЗДАЧА на {prize} {currency}! Пишите "{trigger}" в чат ({seconds} сек)!',
+      GIVEAWAY_END_MESSAGE: (endEl ? endEl.value.trim() : '') || '🏁 Раздача завершена! Победитель определён.'
+    };
+    fetch('/api/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(updates)
+    })
+      .then(r => r.json())
+      .then(data => {
+        if (data.ok) {
+          if (startEl) startEl.value = updates.GIVEAWAY_START_MESSAGE;
+          if (endEl) endEl.value = updates.GIVEAWAY_END_MESSAGE;
+          showToast('Сообщения раздачи сохранены');
+        } else {
+          showToast('Ошибка: ' + (data.error || 'не удалось сохранить'), true);
+        }
+      })
+      .catch(e => {
+        console.error('saveGiveawayMessages error:', e);
+        showToast('Ошибка сохранения сообщений', true);
+      });
   }
 
   function saveGiveawaySounds() {

@@ -70,6 +70,8 @@ const DEFAULTS = {
   LIKE_MILESTONE_STEP: 100,
   GIVEAWAY_TRIGGER: '+',
   GIVEAWAY_TRIGGERS: '+',
+  GIVEAWAY_START_MESSAGE: '🎉 РАЗДАЧА на {prize} {currency}! Пишите "{trigger}" в чат ({seconds} сек)!',
+  GIVEAWAY_END_MESSAGE: '🏁 Раздача завершена! Победитель определён.',
   GIVEAWAY_SOUND_FILE: '',
   GIVEAWAY_END_SOUND_FILE: '',
   LIKE_MULTIPLIER: 1,

@@ -1,12 +1,18 @@
 const { addLog, broadcastChat, broadcastAdmin, broadcastLikes, broadcastWidgetState, getVisibleLikes, shouldShowInChatWidget, getStatusSnapshot } = require('./utils.js');
 const { state } = require('./state.js');
 const { enqueueSound, playSoundInOBS } = require('./obs.js');
-const { getOrCreateUser, saveDb } = require('./storage.js');
+const { getOrCreateUser, saveDb, DEFAULTS } = require('./storage.js');
 const { checkCooldown, handleGiveawayTrigger } = require('./chat-processor.js');
 const { sendChatMessage: ytSendChatMessage } = require('./youtube.js');
 
 function delay(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+function applyMessageVars(template, vars) {
+  return String(template).replace(/\{(\w+)\}/g, (match, key) => (
+    Object.prototype.hasOwnProperty.call(vars, key) ? String(vars[key]) : match
+  ));
 }
 
 function startTimers(cfg) {
@@ -245,12 +251,25 @@ async function startGiveaway(prize, durationMs) {
   state.giveaway.endTime = Date.now() + durationMs;
 
   const triggerLabel = config.GIVEAWAY_TRIGGERS || config.GIVEAWAY_TRIGGER || '+';
-  addLog(`🎉 Раздача на ${prize} ${config.CURRENCY_NAME}! Триггер: "${triggerLabel}" (${Math.round((durationMs || 60000) / 1000)} сек)`, 'success');
+  const durationSeconds = Math.round((durationMs || 60000) / 1000);
+  const startMessageTemplate = (typeof config.GIVEAWAY_START_MESSAGE === 'string' && config.GIVEAWAY_START_MESSAGE.trim())
+    ? config.GIVEAWAY_START_MESSAGE
+    : DEFAULTS.GIVEAWAY_START_MESSAGE;
+  const startMessage = applyMessageVars(startMessageTemplate, {
+    prize,
+    currency: config.CURRENCY_NAME,
+    trigger: triggerLabel,
+    seconds: durationSeconds,
+    claimedCount: 0
+  }).trim();
+  addLog(`🎉 Раздача на ${prize} ${config.CURRENCY_NAME}! Триггер: "${triggerLabel}" (${durationSeconds} сек)`, 'success');
   addLog(`[startGiveaway] GIVEAWAY_SOUND_FILE: "${config.GIVEAWAY_SOUND_FILE}"`, 'info');
   addLog(`[startGiveaway] GIVEAWAY_SOUND_FILE length: ${config.GIVEAWAY_SOUND_FILE?.length}`, 'info');
   addLog(`[startGiveaway] state.obsConnected: ${state.obsConnected}`, 'info');
   enqueueSound(config.GIVEAWAY_SOUND_FILE, 'Старт раздачи', true);
-  await ytSendChatMessage(`🎉 РАЗДАЧА на ${prize} ${config.CURRENCY_NAME}! Пишите "${triggerLabel}" в чат (${Math.round((durationMs || 60000) / 1000)} сек)!`);
+  if (startMessage) {
+    await ytSendChatMessage(startMessage);
+  }
   broadcastAdmin('status', getStatusSnapshot());
   broadcastWidgetState();
 
@@ -266,6 +285,18 @@ async function finishGiveaway() {
   const wasActive = !!state.giveaway.active;
   const claimedCount = state.giveaway.participants?.size || 0;
   const finalPrize = Number(state.giveaway.prize) || 0;
+  const durationSeconds = Math.round((Number(state.giveaway.duration) || 0) / 1000);
+  const triggerLabel = config.GIVEAWAY_TRIGGERS || config.GIVEAWAY_TRIGGER || '+';
+  const endMessageTemplate = (typeof config.GIVEAWAY_END_MESSAGE === 'string' && config.GIVEAWAY_END_MESSAGE.trim())
+    ? config.GIVEAWAY_END_MESSAGE
+    : DEFAULTS.GIVEAWAY_END_MESSAGE;
+  const endMessage = applyMessageVars(endMessageTemplate, {
+    prize: finalPrize,
+    currency: config.CURRENCY_NAME,
+    trigger: triggerLabel,
+    seconds: durationSeconds,
+    claimedCount
+  }).trim();
   // Очищаем таймер
   if (state.giveaway.timer) {
     clearTimeout(state.giveaway.timer);
@@ -281,14 +312,16 @@ async function finishGiveaway() {
   addLog(`[finishGiveaway] GIVEAWAY_END_SOUND_FILE length: ${config.GIVEAWAY_END_SOUND_FILE?.length}`, 'info');
   addLog(`[finishGiveaway] state.obsConnected: ${state.obsConnected}`, 'info');
   enqueueSound(config.GIVEAWAY_END_SOUND_FILE, 'Конец раздачи', true);
-  await ytSendChatMessage(`🏁 Раздача завершена! Победитель определён.`);
+  if (endMessage) {
+    await ytSendChatMessage(endMessage);
+  }
   broadcastAdmin('status', getStatusSnapshot());
   broadcastWidgetState(wasActive ? {
     event: 'giveaway_end',
     claimedCount,
     giveawayReward: finalPrize,
     currencyName: config.CURRENCY_NAME,
-    giveawayTrigger: config.GIVEAWAY_TRIGGERS || config.GIVEAWAY_TRIGGER || '+'
+    giveawayTrigger: triggerLabel
   } : {});
 }
 
