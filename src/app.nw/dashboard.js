@@ -522,16 +522,19 @@
   // ==========================================
 
   async   function updateOAuthStatus(cfg) {
+    console.log('[updateOAuthStatus] cfg keys:', Object.keys(cfg).filter(k => k.includes('STREAMER') || k.includes('BOT') || k.includes('AVATAR')));
     const streamerToken = cfg.STREAMER_REFRESH_TOKEN;
     const botToken = cfg.BOT_REFRESH_TOKEN;
     const hasStreamer = streamerToken && streamerToken.length > 10;
     const hasBot = botToken && botToken.length > 10;
     const bothAuthorized = hasStreamer && hasBot;
+    console.log('[updateOAuthStatus] hasStreamer:', hasStreamer, 'hasBot:', hasBot);
 
     const streamerStatus = document.getElementById('status-streamer');
     const botStatus = document.getElementById('status-bot');
     const btnStreamerAuth = document.getElementById('btn-oauth-streamer');
     const btnBotAuth = document.getElementById('btn-oauth-bot');
+    console.log('[updateOAuthStatus] elements found:', { streamerStatus: !!streamerStatus, botStatus: !!botStatus, btnStreamerAuth: !!btnStreamerAuth, btnBotAuth: !!btnBotAuth });
 
     // Скрываем/показываем кнопки авторизации
     if (btnStreamerAuth) btnStreamerAuth.style.display = hasStreamer ? 'none' : '';
@@ -541,11 +544,13 @@
     const nameStreamer = document.getElementById('name-streamer');
     const avatarStreamer = document.getElementById('avatar-streamer');
     const btnRevokeStreamer = document.getElementById('btn-revoke-streamer');
+    console.log('[updateOAuthStatus] streamer elements:', { nameStreamer: !!nameStreamer, avatarStreamer: !!avatarStreamer, btnRevokeStreamer: !!btnRevokeStreamer });
 
     // Элементы бота
     const nameBot = document.getElementById('name-bot');
     const avatarBot = document.getElementById('avatar-bot');
     const btnRevokeBot = document.getElementById('btn-revoke-bot');
+    console.log('[updateOAuthStatus] bot elements:', { nameBot: !!nameBot, avatarBot: !!avatarBot, btnRevokeBot: !!btnRevokeBot });
 
     if (hasStreamer) {
       if (streamerStatus) { streamerStatus.textContent = '✅'; streamerStatus.title = 'Авторизован'; streamerStatus.style.color = '#4ade80'; }
@@ -3064,11 +3069,13 @@
   // ==========================================
 
   function updateTwitchStatus(cfg) {
+    console.log('[updateTwitchStatus] cfg.TWITCH_OAUTH:', cfg.TWITCH_OAUTH ? 'yes' : 'no', 'cfg.TWITCH_CHANNEL:', cfg.TWITCH_CHANNEL || 'none');
     const statusEl = document.getElementById('status-twitch');
     const btnAuth = document.getElementById('btn-start-twitch-oauth');
     const btnRevoke = document.getElementById('btn-revoke-twitch');
     const nameEl = document.getElementById('name-twitch');
     const avatarEl = document.getElementById('avatar-twitch');
+    console.log('[updateTwitchStatus] elements:', { statusEl: !!statusEl, btnAuth: !!btnAuth, btnRevoke: !!btnRevoke, nameEl: !!nameEl, avatarEl: !!avatarEl });
     
     if (!statusEl) return;
     
@@ -3280,11 +3287,13 @@
   }
 
   function updateVkplayStatus(cfg) {
+    console.log('[updateVkplayStatus] cfg.VKPLAY_ACCESS_TOKEN:', cfg.VKPLAY_ACCESS_TOKEN ? 'yes' : 'no', 'cfg.VKPLAY_CHANNEL_SLUG:', cfg.VKPLAY_CHANNEL_SLUG || 'none');
     const statusEl = document.getElementById('status-vkplay');
     const btnAuth = document.getElementById('btn-start-vkplay-oauth');
     const btnRevoke = document.getElementById('btn-revoke-vkplay');
     const nameEl = document.getElementById('name-vkplay');
     const avatarEl = document.getElementById('avatar-vkplay');
+    console.log('[updateVkplayStatus] elements:', { statusEl: !!statusEl, btnAuth: !!btnAuth, btnRevoke: !!btnRevoke, nameEl: !!nameEl, avatarEl: !!avatarEl });
     
     if (!statusEl) return;
     
