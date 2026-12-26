@@ -207,7 +207,8 @@ async function main() {
       width: 1000,
       height: 900,
       min_width: 1000,
-      min_height: 900
+      min_height: 900,
+      position: 'center'
     },
     dependencies: rootPkg.dependencies || sourcePkg.dependencies || {},
     scripts: { start: 'node bg-script.js' }

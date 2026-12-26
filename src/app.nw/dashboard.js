@@ -2358,7 +2358,7 @@
       div.innerHTML = '<input value="' + escapeSoundUi(cmd) + '" readonly style="width:100px;" />' +
         '<input value="' + safeFile + '" readonly title="' + safeFile + '" style="flex:1;min-width:0;font-size:12px;color:#aaa;" />' +
         '<button class="success sm" onclick="playSoundCommand(\'' + safeCmd + '\')" title="Воспроизвести">▶</button>' +
-        '<button class="danger sm" onclick="deleteSoundCommand(\'' + safeCmd + '\')">Удалить</button>';
+        '<button class="danger sm" onclick="deleteSoundCommand(\'' + safeCmd + '\')" title="Удалить">🗑</button>';
       list.appendChild(div);
     }
   }
@@ -2375,7 +2375,7 @@
       div.className = 'cmd-item';
       div.innerHTML = '<input value="' + cmd + '" readonly style="width:100px;" />' +
         '<input value="' + text + '" readonly style="flex:1;font-size:12px;color:#888;" />' +
-        '<button class="danger sm" onclick="deleteTextCommand(\'' + cmd.replace(/'/g,"\\'") + '\')">Удалить</button>';
+        '<button class="danger sm" onclick="deleteTextCommand(\'' + cmd.replace(/'/g,"\\'") + '\')" title="Удалить">🗑</button>';
       list.appendChild(div);
     }
   }
@@ -2516,7 +2516,7 @@
       div.innerHTML = '<input value="' + escapeSoundUi(cmd) + '" readonly style="width:100px;" />' +
         '<input value="' + safeFile + '" readonly title="' + safeFile + '" style="flex:1;min-width:0;font-size:12px;color:#aaa;" />' +
         '<button class="success sm" onclick="playVipSoundCommand(\'' + safeCmd + '\')" title="Воспроизвести">▶</button>' +
-        '<button class="danger sm" onclick="deleteVipSoundCommand(\'' + safeCmd + '\')">Удалить</button>';
+        '<button class="danger sm" onclick="deleteVipSoundCommand(\'' + safeCmd + '\')" title="Удалить">🗑</button>';
       list.appendChild(div);
     }
   }
@@ -2585,7 +2585,7 @@
       div.innerHTML = '<input value="' + escapeSoundUi(cmd) + '" readonly style="width:100px;" />' +
         '<input value="' + safeFile + '" readonly title="' + safeFile + '" style="flex:1;min-width:0;font-size:12px;color:#aaa;" />' +
         '<button class="success sm" onclick="playModSoundCommand(\'' + safeCmd + '\')" title="Воспроизвести">▶</button>' +
-        '<button class="danger sm" onclick="deleteModSoundCommand(\'' + safeCmd + '\')">Удалить</button>';
+        '<button class="danger sm" onclick="deleteModSoundCommand(\'' + safeCmd + '\')" title="Удалить">🗑</button>';
       list.appendChild(div);
     }
   }

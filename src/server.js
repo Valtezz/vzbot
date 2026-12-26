@@ -41,6 +41,7 @@ async function launchNwWindow(CONFIG) {
           height: 900,
           show_in_taskbar: true,
           frame: false,
+          position: 'center',
           kiosk: false,
           resizable: false,
           fullscreenable: false,
