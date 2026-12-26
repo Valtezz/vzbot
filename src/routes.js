@@ -659,8 +659,8 @@ function startServer(cfg) {
 
   // Симуляция сообщения из чата
   app.post('/api/simulate/message', async (req, res) => {
-    const { author = 'TestUser', text = 'Привет!', isMod = false, isOwner = false } = req.body || {};
-    await handleIncomingMessage({ userId: `sim_${author}`, author, text, isMod, isOwner });
+    const { author = 'TestUser', text = 'Привет!', isMod, isOwner, isVip } = req.body || {};
+    await handleIncomingMessage({ userId: `sim_${author}`, author, text, isMod, isOwner, isVip });
     respond(res, { ok: true }, 'Симуляция сообщения', 'info');
   });
 

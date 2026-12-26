@@ -59,11 +59,20 @@ async function initTwitch(cfg) {
     twitchClient.on('message', (channel, tags, message, self) => {
       if (self) return; // Пропускаем свои сообщения
       
-      const userId = tags['user-id'] || tags['user-id'] || 'unknown';
+      const userId = tags['user-id'] || 'unknown';
       const author = tags['display-name'] || tags['username'] || 'Unknown';
-      const isMod = tags['mod'] === '1';
-      const isVip = tags['vip'] === '1';
-      const isOwner = tags['subscriber'] === '1' || isMod;
+      // Роли определяем автоматически из параметров сообщения Twitch.
+      // Владелец канала — broadcaster (или совпадение user-id с room-id),
+      // модератор и VIP — по флагам/бейджам сообщения.
+      const badges = tags['badges'] || {};
+      const badgesRaw = String(tags['badges-raw'] || '');
+      const hasBadge = (name) =>
+        badges[name] === '1' || badges[name] === 'true' ||
+        new RegExp(`(^|,)${name}/1(,|$)`).test(badgesRaw);
+      const isOwner = String(tags['room-id'] || '') === String(tags['user-id'] || '') ||
+        hasBadge('broadcaster');
+      const isMod = tags['mod'] === '1' || hasBadge('moderator');
+      const isVip = tags['vip'] === '1' || hasBadge('vip');
       
       if (!message) return;
       

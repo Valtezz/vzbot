@@ -235,10 +235,18 @@ function parseChatEvent(payload) {
     userId: String(rawAuthorId),
     author: author.nick || author.displayName || author.name || inner.userName || 'Unknown',
     text,
-    isOwner: Boolean(author.is_owner ?? author.isOwner ?? (author.role === 'owner')),
-    isMod: Boolean(author.is_moderator ?? author.isModerator ?? author.isMod ?? (author.role === 'moderator')),
-    isVip: Boolean((author.is_vip ?? author.isVip ?? author.isVipUser) || (author.role === 'vip') ||
-      /vip|модер|moder|owner|владел/.test(roleBlob)),
+    isOwner: Boolean(
+      (author.is_owner ?? author.isOwner ?? (author.role === 'owner')) ||
+      /(^|[^a-z])(owner|broadcaster|streamer)([^a-z]|$)|владел|стример/i.test(roleBlob)
+    ),
+    isMod: Boolean(
+      (author.is_moderator ?? author.isModerator ?? author.isMod ?? (author.role === 'moderator')) ||
+      /(^|[^a-z])(moderator|mod)([^a-z]|$)|модер/i.test(roleBlob)
+    ),
+    isVip: Boolean(
+      (author.is_vip ?? author.isVip ?? author.isVipUser) || (author.role === 'vip') ||
+      /(^|[^a-z])(vip|premium)([^a-z]|$)|вип/i.test(roleBlob)
+    ),
   };
 }
 

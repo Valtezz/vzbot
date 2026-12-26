@@ -120,12 +120,18 @@ async function handleIncomingMessage(chatItem) {
   const userId = chatItem.userId || chatItem.externalChannelId;
   const author = chatItem.author || 'Unknown';
   const text = chatItem.text || '';
-  const isOwner = chatItem.isOwner || false;
-  const isMod = chatItem.isMod || false;
-  const isVip = state.db.users[userId]?.isVip || false;
+  // Роли передаются в параметрах сообщения. Если параметр не указан —
+  // сохраняем ранее определённую роль пользователя.
+  const roles = {};
+  if (chatItem.isOwner !== undefined) roles.isOwner = !!chatItem.isOwner;
+  if (chatItem.isMod !== undefined) roles.isMod = !!chatItem.isMod;
+  if (chatItem.isVip !== undefined) roles.isVip = !!chatItem.isVip;
 
-  const user = getOrCreateUser(userId, author, { isOwner, isMod, isVip });
+  const user = getOrCreateUser(userId, author, roles);
   if (String(userId).startsWith('sim_')) user.isTestUser = true;
+  const isOwner = !!user.isOwner;
+  const isMod = !!user.isMod;
+  const isVip = !!user.isVip;
   user.messages += 1;
   user.coins += Number(config.COINS_PER_MESSAGE || 0);
   saveDb();

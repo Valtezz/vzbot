@@ -380,14 +380,19 @@ async function initSingleYouTubeChannel(fallbackConfig) {
       }
 
       // youtube-chat отдаёт флаги владельца/модератора в isOwner/isModerator,
-      // оставляем проверку authorBadges как fallback для старых версий/других событий
+      // плюс владельца определяем по каналу стримера, если бейдж не пришёл
+      const streamerChannelId = state.config?.STREAMER_CHANNEL_ID || config?.STREAMER_CHANNEL_ID || '';
       const isOwner = chatItem.isOwner === true ||
+        (streamerChannelId && String(userId) === String(streamerChannelId)) ||
         chatItem.authorBadges?.some(b => b.name === 'Owner') || false;
       const isMod = chatItem.isModerator === true ||
         chatItem.authorBadges?.some(b => b.name === 'Moderator') || false;
       const isVip = state.db.users[userId]?.isVip || false;
       if (isMod) {
         addLog(`[YouTube] Модератор определён: ${author} (${userId})`, 'debug');
+      }
+      if (isOwner) {
+        addLog(`[YouTube] Автор канала определён: ${author} (${userId})`, 'debug');
       }
 
       // Обрабатываем команду, но игнорируем команды из истории чата (первые 10 секунд после подключения)
@@ -490,6 +495,7 @@ async function processCommand(userId, author, text, isOwner, isMod, isVip, strea
     user.coins += coinsPerMessage;
   }
   saveDb();
+  broadcastAdmin('users', state.db.users);
 
   addLog(`[YouTube] Обработка команды от ${user.name} (${userId}): ${text.substring(0, 50)}`, 'info');
 
